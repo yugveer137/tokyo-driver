@@ -139,7 +139,7 @@ window.Car = (function () {
 
         let interior = null;
         if (window.CarModels && CarModels.buildInterior) {
-            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: mapTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture(), passenger: !!data.isUber }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
+            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: mapTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture(), passenger: data.isUber ? (data.driver || true) : false }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
             if (interior) { interior.visible = false; interior.renderOrder = 999; scene.add(interior); }
         }
         C.body = body; C.vehicle = vehicle; C.group = group; C.wheels = wheels; C.headlights = lights; C.interior = interior;
@@ -151,7 +151,7 @@ window.Car = (function () {
         if (!C.body) return;
         C.vehicle.removeFromWorld(world); world.removeBody(C.body);
         scene.remove(C.group); C.wheels.forEach(w => scene.remove(w));
-        if (C.interior) scene.remove(C.interior);
+        if (C.interior) { scene.remove(C.interior); if (C.interior.userData.driver) Peds.dispose(C.interior.userData.driver); }   // (an Uber's driver)
         C.body = C.vehicle = C.group = C.interior = null; C.wheels = [];
     };
 

@@ -66,7 +66,7 @@ window.Uber = (function () {
     // ...and the one you ride in: the Waymo's running gear under another body, driven by its driver
     function rideData(kind) {
         const base = (window.CARS && CARS.waymo) || CFG.DEFAULT_CAR;
-        return Object.assign({}, base, { id: 'uber', name: kind.name, isWaymo: false, isUber: true, model: kind.model, color: kind.color, bodyColor: kind.color });
+        return Object.assign({}, base, { id: 'uber', name: kind.name, isWaymo: false, isUber: true, driver: U.driver, model: kind.model, color: kind.color, bodyColor: kind.color });
     }
 
     // ---------- where things are ----------
