@@ -76,11 +76,14 @@ window.Features = (function () {
     F.raining = raining;
     F.testRain = function (seconds) { R.testUntil = weatherClock() + (seconds === undefined ? 60 : seconds) * 1000; };   // (console only)
     function rainMesh() {
+        // (the streaks nearest the middle come first in the list: from inside a car those are left
+        // out, R.near of them, or it rained in the cabin between you and the windscreen)
+        const spots = [];
+        for (let i = 0; i < R.count; i++) spots.push([(Math.random() - 0.5) * 80, Math.random() * 40, (Math.random() - 0.5) * 80]);
+        spots.sort((a, b) => (a[0] * a[0] + a[2] * a[2]) - (b[0] * b[0] + b[2] * b[2]));
+        R.near = spots.filter(q => Math.hypot(q[0], q[2]) < 3.4).length;
         const pos = new Float32Array(R.count * 6);
-        for (let i = 0; i < R.count; i++) {
-            const x = (Math.random() - 0.5) * 80, y = Math.random() * 40, z = (Math.random() - 0.5) * 80;
-            pos.set([x, y, z, x, y - 1.5, z], i * 6);
-        }
+        spots.forEach(([x, y, z], i) => pos.set([x, y, z, x, y - 1.5, z], i * 6));
         const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
         const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xaac4e0, transparent: true, opacity: 0, depthWrite: false }));
         m.frustumCulled = false; m.visible = false;
@@ -102,6 +105,8 @@ window.Features = (function () {
         // the rain falls round whoever is looking (the car, or you on foot), and not indoors
         const eye = game.camera.position, indoors = window.Walk && Walk.active && Walk.room;
         R.mesh.visible = !indoors;
+        const inCar = Car.view === 'cockpit' && !(window.Walk && Walk.active) && !(window.Train && Train.riding);   // looking out from inside the car
+        R.mesh.geometry.setDrawRange(inCar ? R.near * 2 : 0, Infinity);
         R.mesh.material.opacity = 0.45 * R.amount;
         const p = R.mesh.geometry.attributes.position, a = p.array;
         for (let i = 0; i < R.count; i++) {

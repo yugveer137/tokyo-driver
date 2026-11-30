@@ -63,8 +63,12 @@ is procedural.
   in, one step cost 10 ms and a slow frame takes three. Nothing else collides with a road, so a
   new thing that needs road physics away from the car has to ask for it.
 - **Draped quads bake world positions** (`Road.drapedQuad`): never scale them, pass `sizeZ`.
-- **Cockpit draw order**: interior meshes have `depthTest: false`; three.js sorts by the nearest
-  Group's `renderOrder` first, so every sub-group must carry 999 and meshes 999 + tier.
+- **Cockpit draw order**: interior meshes never lose the depth test (`depthFunc: AlwaysDepth`; the
+  screens and the glass dome have `depthTest: false`); three.js sorts by the nearest
+  Group's `renderOrder` first, so every sub-group must carry 999 and meshes 999 + tier. They do
+  write depth, so the rain and anything else see-through drawn afterwards is hidden behind the
+  roof and the dash; from inside a car the rain streaks within 3.4 m of the camera are left out
+  too (`R.near` in features.js), or it rains in the cabin.
 
 - **Driver's right**: `frame.right = tan x up` (negative x when heading +z). Rotations built from a
   frame must use `makeBasis(-right, up, tan)`. Lane offsets > 0 are the forward (dir +1) side.

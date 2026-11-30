@@ -1055,7 +1055,12 @@
         };
 
         const _iv = {
-            mat: (c) => new THREE.MeshBasicMaterial({ color: c, depthTest: false }),
+            // A cockpit part never loses to what was drawn before it (the tiers say what covers
+            // what), but it does leave its depth behind: `depthFunc: AlwaysDepth` instead of
+            // `depthTest: false`, which writes none. Without that the rain, the lamp halos and
+            // everything else see-through that is drawn afterwards showed through the roof and
+            // the dash (the owner: why does the rain fall into the car?).
+            mat: (c) => new THREE.MeshBasicMaterial({ color: c, depthFunc: THREE.AlwaysDepth }),
             tMat: (c, op) => new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true, opacity: op }),
             box(g, w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
                 const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
