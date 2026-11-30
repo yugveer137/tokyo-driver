@@ -1680,8 +1680,41 @@
             _iv.box(g, 0.06, 0.12, 1.3, leather, sd * 0.98, 0.62, 0.05);       // door top
             const pil = _iv.box(g, 0.07, 0.6, 0.07, dark, sd * 0.92, 0.9, 0.78); pil.rotation.x = -0.5; pil.rotation.z = sd * 0.25;   // A-pillar
         });
-        _iv.box(g, 1.9, 0.04, 0.8, _iv.mat(0x1c1e22), 0, 1.12, 0.15);        // headliner
-        _iv.box(g, 1.9, 0.08, 0.1, _iv.mat(0x1c1e22), 0, 1.1, 0.5);          // windscreen header
+        const roofY = opts.passenger ? 1.3 : 1.12;                           // (from the back seat a roof this low left a slit of a windscreen)
+        _iv.box(g, 1.9, 0.04, 0.8, _iv.mat(0x1c1e22), 0, roofY, 0.15);       // headliner
+        _iv.box(g, 1.9, 0.08, 0.1, _iv.mat(0x1c1e22), 0, roofY - 0.02, 0.5); // windscreen header
+        if (opts.passenger) backSeatView(g, dark, leather, skin, sleeve, roofY);
+    }
+    // An Uber is seen from the back seat (the owner: "you're not driving the Uber, the person
+    // who's driving it is"): the roof and the doors carry on back to where you sit, the two front
+    // seats stand in front of you, and the driver sits in his: head and shoulders over the seat
+    // back, and the two arms that hold the wheel are his. Nothing in the cockpit tests depth, so
+    // the tiers say what covers what, from the far end forward: cabin, driver, seat backs.
+    // (x is the driver's side at -0.42 here; buildInterior mirrors the lot for right-hand drive)
+    function backSeatView(g, dark, leather, skin, jacket, roofY) {
+        const tier = (m, t) => { m.userData.tier = t; return m; };
+        // (colours as written: the renderer takes a hex as linear and would show these seats beige)
+        const as = (hex) => _iv.mat(new THREE.Color(hex).convertSRGBToLinear().getHex());
+        const seat = as(0x3a302b), seam = as(0x5a4a40), hair = as(0x2a1c14), roof = _iv.mat(0x1c1e22);
+        tier(_iv.box(g, 1.9, 0.04, 1.6, roof, 0, roofY, -1.05), 0.5);                      // the headliner, on back over the rear seat
+        [-1, 1].forEach(sd => {
+            tier(_iv.box(g, 0.06, 0.5, 1.1, dark, sd * 0.98, 0.35, -1.15), 0.5);           // rear door panel
+            tier(_iv.box(g, 0.06, 0.12, 1.1, leather, sd * 0.98, 0.62, -1.15), 0.5);       // ...and its top
+            tier(_iv.box(g, 0.07, roofY - 0.66, 0.09, dark, sd * 0.95, (roofY + 0.68) / 2, -0.62), 0.5);   // the pillar between the doors
+            tier(_iv.box(g, 0.5, 0.62, 0.1, seat, sd * 0.42, 0.33, -0.34), 6);             // a front seat's back
+            tier(_iv.box(g, 0.42, 0.02, 0.105, seam, sd * 0.42, 0.5, -0.34), 6.1);         // ...with a seam across it
+        });
+        tier(_iv.box(g, 0.04, 0.1, 0.04, seam, 0.42, 0.68, -0.36), 5.9);                   // the empty seat's headrest on its stalk
+        tier(_iv.box(g, 0.24, 0.17, 0.09, seat, 0.42, 0.8, -0.36), 6);
+        // the driver, from behind
+        const x = -0.42;
+        tier(_iv.box(g, 0.5, 0.5, 0.2, jacket, x, 0.45, -0.14), 5);                        // back and shoulders
+        [-1, 1].forEach(sd => tier(_iv.box(g, 0.09, 0.4, 0.1, jacket, x + sd * 0.26, 0.44, -0.08), 5));   // upper arms, down to the elbows the sleeves start from
+        tier(_iv.cyl(g, 0.05, 0.055, 0.1, 10, skin, x, 0.73, -0.13), 5.1);                 // neck
+        const ball = (r, mat, y, z, t) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat); m.position.set(x, y, z); g.add(m); return tier(m, t); };
+        ball(0.105, skin, 0.84, -0.12, 5.2);                                               // head
+        [-1, 1].forEach(sd => tier(_iv.box(g, 0.025, 0.055, 0.03, skin, x + sd * 0.108, 0.83, -0.12), 5.25));   // ears
+        ball(0.11, hair, 0.858, -0.14, 5.3);                                               // hair: all you see of a head from behind
     }
 
     function buildInterior(id, dashTexture, opts) {

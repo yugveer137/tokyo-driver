@@ -18,7 +18,7 @@ window.Uber = (function () {
     // (roof: how high the model's roof is at an Uber's length, measured; the sign stands on it)
     const KINDS = [
         { id: 'x', name: 'UberX', car: 'white sedan', model: 'sedan', color: 0xf2f2f2, top: 120, rate: 1, roof: 2.33 },
-        { id: 'comfort', name: 'Uber Comfort', car: 'grey SUV', model: 'suv', color: 0x7d858f, top: 160, rate: 1.5, roof: 2.24 },
+        { id: 'comfort', name: 'Uber Comfort', car: 'silver SUV', model: 'suv', color: 0xb9bec4, top: 160, rate: 1.5, roof: 2.24 },
         { id: 'black', name: 'Uber Black', car: 'black SUV', model: 'suv-luxury', color: 0x0e0e12, top: 200, rate: 2, roof: 2.16 }
     ];
     const DRIVERS = ['Maria', 'Dev', 'Kenji', 'Aisha', 'Carlos', 'Mei', 'Omar', 'Priya', 'Sam', 'Lena'];
@@ -254,6 +254,7 @@ window.Uber = (function () {
         if (Walk.active) Walk.getIn();
         if (SelfDrive.active) SelfDrive.cancel(true);
         scene.remove(U.car); U.car = null;
+        Traffic.clearNear(at, 16);                                           // (room to pull out: the cars that queued up behind you)
         Car.spawn(rideData(U.kind), new THREE.Vector3(at.x, at.y + 1.0, at.z), yaw);
         const t = Car.tuning, ground = t.points[0][1] - t.rest - t.radius;     // the road, as the car's body counts height
         const s = sign(); s.position.set(0, ground + U.kind.roof + 0.17, -0.25); Car.group.add(s);

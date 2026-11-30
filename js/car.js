@@ -139,7 +139,7 @@ window.Car = (function () {
 
         let interior = null;
         if (window.CarModels && CarModels.buildInterior) {
-            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: mapTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture() }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
+            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: mapTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture(), passenger: !!data.isUber }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
             if (interior) { interior.visible = false; interior.renderOrder = 999; scene.add(interior); }
         }
         C.body = body; C.vehicle = vehicle; C.group = group; C.wheels = wheels; C.headlights = lights; C.interior = interior;
@@ -437,9 +437,13 @@ window.Car = (function () {
         const b = C.body;
         tmpQ.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
         if (C.view === 'cockpit') {
-            tmpV.set(0.3, 0.74, -0.08).applyQuaternion(tmpQ).add(b.position);
+            // (in an Uber you sit in the back, between the front seats, and somebody else drives: CarModels' backSeatView)
+            const back = !!(C.data && C.data.isUber);
+            if (back) tmpV.set(0.02, 0.86, -1.0); else tmpV.set(0.3, 0.74, -0.08);
+            tmpV.applyQuaternion(tmpQ).add(b.position);
             camera.position.copy(tmpV);
-            camLook.set(0.3, 0.52, 8).applyQuaternion(tmpQ).add(b.position);
+            if (back) camLook.set(0.25, 0.55, 8); else camLook.set(0.3, 0.52, 8);
+            camLook.applyQuaternion(tmpQ).add(b.position);
             camera.lookAt(camLook);
             camera.fov += ((80 + 12 * Math.min(C.mph / 200, 1)) - camera.fov) * (1 - Math.exp(-dt * 5));
             camera.updateProjectionMatrix();

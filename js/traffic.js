@@ -12,7 +12,10 @@ window.Traffic = (function () {
     let scene, world;
     const rnd = (a, b) => a + Math.random() * (b - a);
     const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-    const COLORS = [0xd8d8d8, 0x202428, 0x8a8f94, 0xb0121b, 0x1a3f8f, 0xf2f2f2, 0x5a6b3a, 0xc27a1e, 0x3a3f44, 0xe8c547];
+    // paint: one black in ten. (Charcoal, dark grey, olive, navy and a deep red made half the
+    // traffic look black on the road; the owner asked why all the cars were black.)
+    // The list keeps its length and order of kinds: a car's colour travels to other players as its place in it.
+    const COLORS = [0xe6e6e6, 0x202428, 0xb9bec4, 0xd0202a, 0x2a62d0, 0xf5f5f5, 0x3fa24a, 0xe8801e, 0x35b0c8, 0xf0c832];
     const tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler();
     let nextId = 1, frame = 0;
     const theirs = {};                                                    // other players' cars here, by owner:id
@@ -335,6 +338,8 @@ window.Traffic = (function () {
     }
 
     T.clear = function () { T.cars.filter(c => !c.fixed).forEach(remove); };
+    // (my own cars within r of a spot go: the Uber pulls up among the cars queued behind you, and one of them boxed it in)
+    T.clearNear = function (pos, r) { T.cars.filter(c => !c.fixed && !c.foreign && c.mesh.position.distanceTo(pos) < r).forEach(remove); };
 
     // ---------- things standing in a lane (road works) ----------
     // T.stand puts something in a lane as if it were a stopped car: a box the player can hit,
