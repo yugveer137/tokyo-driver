@@ -30,13 +30,18 @@ window.Uber = (function () {
     U.init = function (sc) {
         scene = sc;
         statusEl = document.getElementById('uber-status'); fadeEl = document.getElementById('uber-fade'); btn = document.getElementById('uber-btn');
+        initChat();
     };
     U.riding = () => U.phase === 'ride' || U.phase === 'out';
 
     const say = (text, ms) => UI.toast(text, ms || 3000);
     function status(text) { if (!statusEl) return; statusEl.style.display = text ? 'block' : 'none'; if (text) statusEl.textContent = text; }
     function fade(on) { if (fadeEl) fadeEl.style.opacity = on ? 1 : 0; }
-    function label() { if (btn) btn.textContent = U.phase === 'coming' ? 'CANCEL UBER' : U.riding() ? 'GET OUT HERE' : 'UBER'; }
+    function label() {
+        if (btn) btn.textContent = U.phase === 'coming' ? 'CANCEL UBER' : U.riding() ? 'GET OUT HERE' : 'UBER';
+        const talk = document.getElementById('driver-btn'); if (talk) talk.style.display = U.phase === 'ride' ? '' : 'none';
+        if (U.phase !== 'ride') showChat(false);
+    }
     function setPhase(phase) { U.phase = phase; U.t = 0; label(); }
 
     // ---------- the car ----------
@@ -235,7 +240,7 @@ window.Uber = (function () {
         return Road.at(road, best.c, 0).p.clone();
     }
     function go() {
-        const kind = U.kind, opts = { ride: true, quiet: true, top: kind.top, label: U.city.name };
+        const opts = { ride: true, quiet: true, top: U.top, label: U.city.name };
         U.done = false; U.hop = false; U.best = Infinity; U.since = U.t; U.anchor = null;       // (a new goal: the watch for a lost driver starts again)
         if (U.via) SelfDrive.goTo(U.via, Object.assign(opts, { onArrive: () => { U.via = null; U.hop = true; } }));
         else SelfDrive.goTo(dropPoint(U.city), Object.assign(opts, { onArrive: () => { U.done = true; } }));
@@ -260,9 +265,10 @@ window.Uber = (function () {
         const s = sign(); s.position.set(0, ground + U.kind.roof + 0.17, -0.25); Car.group.add(s);
         Car.handsOff = true; Car.cruise = null;
         Game.addCoins(-U.cost);
-        U.via = wayOut(); U.cut = false; U.skip = 0;
+        U.via = wayOut(); U.cut = false; U.skip = 0; U.top = U.kind.top;
         go();
-        say(U.driver + ': "Hi! ' + U.city.name + ', right? Off we go."', 3500);
+        lines.length = 0; waiting.length = 0; U.seen = {}; U.shrugs = 0;
+        driverSays('Hi! ' + U.city.name + ', right? Off we go.');
     }
     // you get out: your own car stands where the Uber stopped, and the Uber pulls away
     function alight() {
@@ -286,6 +292,129 @@ window.Uber = (function () {
             U.car.position.set(p.x + Math.sin(yaw) * 9, ground, p.z + Math.cos(yaw) * 9); U.car.rotation.y = yaw;
         }
         U.speed = 0;
+    }
+
+    // ---------- talking to the driver ----------
+    // The owner asked to be able to talk to the driver. The game is silent, so it is typed: the
+    // TALK TO DRIVER button (there during a ride) opens a small panel that leaves the view
+    // clear, with a line to type in and a row of ready-made things to say. The driver answers
+    // by what is in the message (`answer`: a list of patterns, first match wins) and does
+    // what he is asked: faster, slower, how long, where are we, stop here, another city.
+    const lines = [], waiting = [];                                      // what has been said; and what the driver is about to say: { at, text, then }
+    const QUICK = ['How long?', 'Go faster', 'Slow down', 'Where are we?', 'Tell me a joke', 'Stop here'];
+    const JOKES = [
+        'What do you call a car that never stops? Me, on the freeway!',
+        'Why did the traffic light turn red? You would too if you had to change in the middle of the street.',
+        'What has four wheels and flies? A garbage truck.',
+        'Why can\'t a bicycle stand up by itself? It is two tired.',
+        'What kind of car does a sheep drive? A Lamb-orghini.',
+        'Where do cars go swimming? In the car pool.'
+    ];
+    const SHRUGS = ['Mm-hm.', 'Ha, could be.', 'I mostly just drive. Ask me how long it is, or tell me to go faster.', 'Is that so?', 'You can ask how far it is, tell me to speed up or slow down, ask for a joke, or say stop here.'];
+    function showChat(on) {
+        const el = document.getElementById('uber-chat'); if (!el) return;
+        el.classList.toggle('open', !!on);
+        if (on) { drawChat(); const t = document.getElementById('uber-chat-text'); if (t) t.focus(); }
+    }
+    function drawChat() {
+        const log = document.getElementById('uber-chat-log'); if (!log) return;
+        log.textContent = '';
+        lines.slice(-30).forEach(l => { const d = document.createElement('div'); d.className = l.me ? 'me' : 'them'; d.textContent = (l.me ? 'You: ' : U.driver + ': ') + l.text; log.appendChild(d); });
+        log.scrollTop = log.scrollHeight;
+    }
+    function driverSays(text) {
+        lines.push({ me: false, text });
+        const el = document.getElementById('uber-chat');
+        if (el && el.classList.contains('open')) drawChat(); else say(U.driver + ': "' + text + '"', 3500);
+    }
+    function initChat() {
+        const el = document.getElementById('uber-chat'), talk = document.getElementById('driver-btn'), text = document.getElementById('uber-chat-text');
+        if (!el || !talk || !text) return;
+        talk.onclick = () => showChat(!el.classList.contains('open'));
+        document.getElementById('uber-chat-close').onclick = () => showChat(false);
+        const send = () => { const t = text.value.trim(); text.value = ''; if (t) U.talk(t); };
+        document.getElementById('uber-chat-send').onclick = send;
+        text.addEventListener('keydown', e => { if (e.key === 'Enter') send(); e.stopPropagation(); });
+        const quick = document.getElementById('uber-chat-quick');
+        QUICK.forEach(q => { const b = document.createElement('button'); b.textContent = q; b.onclick = () => U.talk(q); quick.appendChild(b); });
+    }
+    // you say something: the driver takes a moment, then answers (and does it)
+    U.talk = function (text) {
+        if (U.phase !== 'ride') return;
+        text = String(text).slice(0, 120);
+        lines.push({ me: true, text }); drawChat();
+        const a = answer(text.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim());
+        waiting.push({ at: U.t + 0.8, text: a.text, then: a.then });
+    };
+    const kmLeft = () => Car.body.position.distanceTo(dropPoint(U.city)) / 1000;
+    function setTop(mph) { U.top = mph; if (SelfDrive.opts && SelfDrive.opts.ride) SelfDrive.opts.top = mph; }
+    // what the driver says to a message (lower case, no punctuation), and what he then does
+    function answer(m) {
+        const has = (re) => re.test(m), me = U.driver;
+        // another city
+        const city = World.cities.slice().sort((a, b) => b.name.length - a.name.length).find(c => m.indexOf(c.name.toLowerCase()) !== -1);
+        if (city && has(/\b(go|take|drive|change|instead|actually|lets|let's|want|rather|head)\b/)) {
+            if (city === U.city) return { text: 'That is where we are going!' };
+            const more = pay(dropPoint(city).distanceTo(Car.body.position) / 1000, U.kind);
+            if (more > Game.state.coins) return { text: city.name + ' would be ' + more + ' more coins, and you do not have that. We stay on course.' };
+            return { text: 'Change of plan: ' + city.name + '. That is ' + more + ' more coins. On our way.', then: () => { Game.addCoins(-more); U.cost += more; U.city = city; U.cut = false; U.via = wayOut(); go(); } };
+        }
+        if (has(/\b(stop|let me out|get out|pull over|drop me)\b/)) return { text: 'Sure, I\'ll pull over here.', then: () => { if (U.phase === 'ride') { SelfDrive.cancel(true); U.early = true; setPhase('out'); } } };
+        if (has(/\b(fast|faster|hurry|speed up|step on it|floor it|quick|quicker|late|go go)\b/) && !has(/too fast|so fast|not so fast/)) {
+            if (U.top >= 200) return { text: 'This is as fast as she goes: 200 on the freeway.' };
+            const top = Math.min(200, U.top + 40);
+            return { text: 'You got it. ' + top + ' on the freeway. Hold on!', then: () => setTop(top) };
+        }
+        if (has(/\b(slow|slower|careful|too fast|so fast|scared|scary|easy)\b/)) {
+            if (U.top <= 70) return { text: 'Any slower and we would be walking.' };
+            const top = Math.max(70, U.top - 40);
+            return { text: 'No problem, I\'ll take it easy. ' + top + ' on the freeway.', then: () => setTop(top) };
+        }
+        if (has(/how long|how far|there yet|how much longer|how many|eta|when do we|when will|minutes|almost there/)) {
+            const km = kmLeft(), min = Math.max(1, Math.round((90 + km * 1000 / (U.top / CFG.MPH * 0.9)) / 60));
+            return { text: km < 0.4 ? 'We are almost there.' : km.toFixed(1) + ' km to go. About ' + min + (min === 1 ? ' minute.' : ' minutes.') };
+        }
+        if (has(/where are we|where am i|what city|which city|what is this place|what road|where is this/)) {
+            const at = UI.area || 'the Bay Area';                            // (a city, a freeway, or the name of a ramp)
+            const here = /u-turn/i.test(at) ? 'We are turning round on the freeway.' : /^exit|ramp/i.test(at) ? 'We are on ' + at + '.' : 'This is ' + at + '.';
+            return { text: here + ' We are going to ' + U.city.name + '.' };
+        }
+        if (has(/\b(joke|funny|make me laugh)\b/)) return { text: JOKES[(U.jokes = (U.jokes || 0) + 1) % JOKES.length] };
+        if (has(/\btip\b|here s \d|here's \d|\d+ coins/)) {
+            const n = Math.min(parseInt((m.match(/\d+/) || ['5'])[0], 10) || 5, 1000);
+            if (n > Game.state.coins) return { text: 'That is kind, but keep your coins: you do not have that many.' };
+            return { text: 'A tip of ' + n + ' coins! Thank you very much.', then: () => Game.addCoins(-n) };
+        }
+        if (has(/how much|price|cost|fare|\bpay\b|expensive/)) return { text: 'This ride is ' + U.cost + ' coins, paid when you got in.' };
+        if (has(/your name|who are you|what are you called/)) return { text: 'I\'m ' + me + '. Nice to meet you.' };
+        if (has(/how are you|how is it going|how's it going|you ok|you okay|how do you do|whats up|what's up/)) return { text: 'Doing well, thanks. Good day for a drive.' };
+        if (has(/what time|the time|clock/)) { const c = document.getElementById('hud-clock'); return { text: 'It is ' + (c ? c.textContent : 'day time') + '.' }; }
+        if (has(/rain|weather|sunny|\bsun\b|cloud/)) return { text: window.Sky && Sky.rain > 0.3 ? 'It is raining. I\'ll keep both hands on the wheel.' : window.Sky && Sky.night > 0.5 ? 'A clear night.' : 'Nice and dry. It rains for a minute now and then.' };
+        if (has(/music|radio|song|sing/)) return { text: 'No radio in this car, I\'m afraid. It is a quiet ride.' };
+        if (has(/robot|waymo|\bai\b|real person|human|self driving/)) return { text: 'A robot? No! The Waymo is the robot. I\'m ' + me + ', and I do my own steering.' };
+        if (has(/police|cops?\b|ticket/)) return { text: 'The police do not bother me. Well, not today.' };
+        if (has(/what car|your car|this car|nice car/)) return { text: 'She is a ' + U.kind.car + '. ' + U.kind.name + '. I wash her every morning.' };
+        if (has(/favou?rite|best city|like best/)) { const c = World.cities[me.length * 3 % World.cities.length]; return { text: 'My favourite place? ' + c.name + '. Best streets in the bay.' }; }
+        if (has(/where are you from|where do you live|your home/)) { const c = World.cities[me.charCodeAt(0) % World.cities.length]; return { text: 'I live in ' + c.name + '. I have driven these roads for years.' }; }
+        if (has(/how old|your age/)) return { text: 'Old enough to drive, young enough to enjoy it.' };
+        if (has(/hungry|food|eat|restaurant|snack/)) return { text: 'There is good food downtown in ' + U.city.name + '. The shops sell a snack for 3 coins.' };
+        if (has(/bridge|golden gate/)) return { text: 'Three bridges cross the bay, and the Golden Gate goes north from San Francisco. I like the Bay Bridge best.' };
+        if (has(/\b(thanks|thank you|thx|ty)\b/)) return { text: 'You are welcome.' };
+        if (has(/\b(good driver|great|awesome|cool|nice|love|like you|best driver|amazing)\b/)) return { text: 'Thank you! Five stars for you too.' };
+        if (has(/\b(bad|stupid|dumb|hate|ugly|worst|terrible|idiot|boring)\b/)) return { text: 'Hey, I am doing my best! I\'ll get you there.' };
+        if (has(/\b(bye|goodbye|see you)\b/)) return { text: 'Not yet! I\'ll tell you when we are there.' };
+        if (has(/^(hi|hello|hey|yo|hiya|good morning|good evening|good afternoon)\b/)) return { text: 'Hello! Sit back and enjoy the ride.' };
+        if (has(/\b(yes|yeah|yep|ok|okay|no|nope)\b/)) return { text: 'All right.' };
+        return { text: SHRUGS[(U.shrugs = (U.shrugs || 0) + 1) % SHRUGS.length] };
+    }
+    // the driver's turn to speak: answers that are due, and a word about the freeway and the bridges as they come
+    function chatter() {
+        while (waiting.length && waiting[0].at <= U.t) { const w = waiting.shift(); driverSays(w.text); if (w.then) w.then(); if (U.phase !== 'ride') return; }
+        const road = SelfDrive.road; if (!road || !SelfDrive.active) return;
+        const once = (key, text) => { if (!U.seen[key]) { U.seen[key] = true; driverSays(text); } };
+        if (road.isBridge) once('b' + road.name, 'Here is the ' + road.name + '. Look at that water.');
+        else if (road.type === 'freeway' && Car.mph > 60) once('f' + road.name, 'We are on ' + road.name + ' now. ' + U.top + ' all the way.');
+        else if (road.isExit && U.city.roads.indexOf(road) !== -1) once('x', 'This is our exit: ' + U.city.name + '.');
     }
 
     U.update = function (dt) {
@@ -333,6 +462,7 @@ window.Uber = (function () {
             status(U.kind.name + ' to ' + U.city.name + ' · ' + (Car.body.position.distanceTo(dropPoint(U.city)) / 1000).toFixed(1) + ' km to go');
             if (Car.mph > 20) U.tries = 0;
             if (U.done) { say('You have arrived in ' + U.city.name + '.', 3000); setPhase('out'); return; }
+            chatter();
             if (U.skip) {                                                    // (mid-shortcut: the screen is dark)
                 if (U.t - U.skip > 0.45) { U.skip = 0; shortcut(); fade(false); }
                 return;

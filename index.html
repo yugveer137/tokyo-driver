@@ -90,6 +90,13 @@
         #uber-options .ride .what { flex: 1; font-size: 0.8rem; opacity: 0.8; }
         #uber-options .ride .cost { font-weight: 800; color: var(--accent); white-space: nowrap; }
         #uber-status { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 20; background: #000d; border: 1px solid #fff4; border-radius: 999px; padding: 7px 16px; font-weight: 700; font-size: 0.8rem; pointer-events: none; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+        #uber-chat { display: none; position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%); z-index: 21; width: min(430px, 94vw); background: #0b0e16e8; border: 1px solid #fff3; border-radius: 14px; padding: 10px; }
+        #uber-chat.open { display: block; }
+        #uber-chat-log { max-height: 132px; overflow-y: auto; font-size: 0.82rem; line-height: 1.35; margin-bottom: 8px; }
+        #uber-chat-log .me { color: #9fd3ff; } #uber-chat-log .them { color: #fff; font-weight: 600; }
+        #uber-chat-quick { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+        #uber-chat-quick button, #uber-chat-send, #uber-chat-close { border: 1px solid #fff4; border-radius: 8px; background: #ffffff1c; color: #fff; font-weight: 700; font-size: 0.72rem; padding: 5px 9px; cursor: pointer; }
+        #uber-chat-text { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid #334; background: #141a26; color: #fff; font-size: 0.85rem; }
         #uber-fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 19; }
         #minimap { position: fixed; right: 16px; bottom: 80px; width: 200px; height: 200px; border-radius: 50%; box-shadow: 0 4px 16px #0008; pointer-events: none; }
         @media (max-width: 768px) { #minimap { width: 120px; height: 120px; bottom: 170px; } }
@@ -194,6 +201,7 @@
         <button class="side-btn" id="garage-btn">GARAGE</button>
         <button class="side-btn" id="travel-btn">FAST TRAVEL</button>
         <button class="side-btn" id="uber-btn" style="background: #000; color: #fff; border: 1px solid #fff5">UBER</button>
+        <button class="side-btn" id="driver-btn" style="display:none;background: #fff; color: #000">TALK TO DRIVER</button>
         <button class="side-btn" id="delivery-btn">DELIVERIES</button>
         <button class="side-btn" id="race-btn">RACE</button>
         <button class="side-btn" id="fwrace-btn">FREEWAY RACE</button>
@@ -265,6 +273,11 @@
     </style>
     <button id="place-btn"></button>
     <div id="uber-status"></div><div id="uber-fade"></div>
+    <div id="uber-chat">
+        <div id="uber-chat-log"></div>
+        <div id="uber-chat-quick"></div>
+        <div style="display:flex;gap:6px"><input id="uber-chat-text" type="text" maxlength="120" placeholder="say something to the driver" autocomplete="off" /><button id="uber-chat-send">SEND</button><button id="uber-chat-close">&times;</button></div>
+    </div>
     <button id="getmoney-big">GET MONEY<small id="getmoney-note">grab it all, and the crew too</small></button>
     <div id="hud-walk" style="position:fixed;left:50%;top:70%;transform:translateX(-50%);max-width:46vw;text-align:center;color:#8ad0ff;font-weight:700;text-shadow:0 1px 4px #000;pointer-events:none"></div>
     <div id="tada"></div>
