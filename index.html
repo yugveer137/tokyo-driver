@@ -135,6 +135,11 @@
         .own-bid { background: #ffffff0d; border-radius: 10px; padding: 10px 12px; margin: 4px 0 8px; color: #dfe6f0; }
         .own-bid input { width: 130px; padding: 7px 10px; border-radius: 8px; border: 1px solid #ffffff44; background: #0b1020; color: #fff; font-size: 1rem; font-weight: 700; }
         .own-note { color: #ffd21e; font-weight: 700; margin-top: 4px; }
+        #rent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+        .rent-note { background: #1b2233; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 0.85rem; }
+        .rent-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+        .rent-what { font-size: 0.72rem; color: #9ab; margin: -2px 0 6px; }
+        .rent-days { display: flex; gap: 5px; } .rent-days .car-btn { padding: 6px 2px; font-size: 0.7rem; line-height: 1.25; } .rent-days small { font-weight: 600; opacity: 0.8; }
         #cars-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
         .car-card { background: #1b2233; border-radius: 12px; padding: 10px; border: 2px solid transparent; }
         .car-card.selected { border-color: var(--accent); }
@@ -202,6 +207,7 @@
         <button class="side-btn" id="travel-btn">FAST TRAVEL</button>
         <button class="side-btn" id="uber-btn" style="background: #000; color: #fff; border: 1px solid #fff5">UBER</button>
         <button class="side-btn" id="driver-btn" style="display:none;background: #fff; color: #000">TALK TO DRIVER</button>
+        <button class="side-btn" id="rent-btn" style="background: linear-gradient(135deg, #ffd21e, #ff8a1e); color: #1a1200">RENT A CAR</button>
         <button class="side-btn" id="delivery-btn">DELIVERIES</button>
         <button class="side-btn" id="race-btn">RACE</button>
         <button class="side-btn" id="fwrace-btn">FREEWAY RACE</button>
@@ -350,6 +356,11 @@
         <div style="display:flex;gap:8px"><button id="mp-join-yes" class="menu-btn" style="margin:0">YES</button><button id="mp-join-no" class="menu-btn menu-btn-ghost" style="margin:0">NO</button></div>
     </div>
 
+    <!-- renting a car by the day (rental.js): not the garage, nothing here is bought -->
+    <div class="modal" id="rent-modal"><div class="modal-box">
+        <div class="modal-head"><h2>RENT A CAR</h2><span id="rent-coins" style="color:#ffd21e;font-weight:800"></span><button class="toggle-btn" data-close="rent-modal">CLOSE</button></div>
+        <div class="modal-body" id="rent-body"></div>
+    </div></div>
     <div class="modal" id="garage-modal"><div class="modal-box">
         <div class="modal-head"><h2>GARAGE</h2><span id="garage-coins" style="color:#ffd21e;font-weight:800"></span><button class="toggle-btn" data-close="garage-modal">CLOSE</button></div>
         <div class="modal-body"><div id="cars-grid"></div></div>
@@ -407,7 +418,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script>
     // Load the game files with a cache-busting stamp so Safari never runs a stale mix of old and new files
-    (function () { const v = Date.now(); ['config','save','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','city','places','shop','cities','traffic','roadworks','world','carmodels','models','car','game','features','races','selfdrive','uber','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
+    (function () { const v = Date.now(); ['config','save','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','city','places','shop','cities','traffic','roadworks','world','carmodels','models','car','game','features','races','selfdrive','uber','rental','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
     </script>
 </body>
 </html>

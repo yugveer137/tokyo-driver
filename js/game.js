@@ -23,6 +23,7 @@ window.Game = (function () {
     };
     G.addCoins = function (n) { G.state.coins += n; G.save(); };
     G.carData = function (id) {
+        if (!id && window.Rental && Rental.driving()) return Rental.data();   // (asked for "the player's car" while a rented one is being driven: rental.js)
         const d = (window.CARS && CARS[id || G.state.selectedCar]) || CFG.DEFAULT_CAR;
         if (!d.id) d.id = id || G.state.selectedCar;
         return d;
@@ -35,6 +36,7 @@ window.Game = (function () {
     G.selectCar = function (id) {
         if (!G.state.ownedCars.includes(id)) return false;
         G.state.selectedCar = id; G.save();
+        if (window.Rental) Rental.parked();                                  // (a car of your own from the garage: the rented one is left standing)
         if (Car.body) {
             const p = Car.body.position, q = Car.body.quaternion;
             const yaw = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));

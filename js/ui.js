@@ -92,6 +92,7 @@ window.UI = (function () {
         $('train-btn').onclick = () => { if (Game.started) Train.toggle(); };
         $('map-btn').onclick = () => { SelfDrive.pick = null; if (window.Uber) Uber.hideOptions(); SelfDrive.draw(); $('map-modal').classList.add('open'); };
         $('uber-btn').onclick = () => { if (Game.started) Uber.button(); };
+        $('rent-btn').onclick = () => { if (Game.started) Rental.open(); };
         // the Waymo's SELF DRIVE button: open the map to pick a city, then a street
         $('selfdrive-btn').onclick = () => { SelfDrive.pick = null; if (window.Uber) Uber.hideOptions(); SelfDrive.showOverview(); $('map-modal').classList.add('open'); U.toast('Click a city for its street map, then click where to go', 3000); };
         $('map-back').onclick = () => SelfDrive.showOverview();
