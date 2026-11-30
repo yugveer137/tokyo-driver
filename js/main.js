@@ -118,6 +118,7 @@
         Game.initCoins(scene);
         Features.init(scene);
         Races.init(scene);
+        Uber.init(scene);
         UI.init();
         SelfDrive.init();
         Multiplayer.init(scene);
@@ -202,7 +203,7 @@
         if (Car.body) {
             Traffic.update(dt, Car.body.position, Car.mph / CFG.MPH);
             Roadworks.update(dt, Walk.active ? Walk.pos : focus);
-            if (Game.started) Game.updateCoins(dt, Car.body.position);
+            if (Game.started && !Uber.riding()) Game.updateCoins(dt, Car.body.position);   // (a passenger in an Uber picks up no coins: a 6-coin ride paid 100)
             if (frameNo++ % 15 === 0 && !OSM.isReal()) {
                 UI.area = World.areaAt(Car.body.position);
                 UI.limit = World.speedLimitAt(Car.body.position);
@@ -212,6 +213,7 @@
             Walk.update(dt); Places.update(dt); Shop.update(dt); Peds.update(dt, Walk.active ? Walk.pos : focus); Police.update(dt); Robbery.update(dt);
             Races.update(dt);
             SelfDrive.update(dt);
+            Uber.update(dt);
             Multiplayer.update(dt);
         }
         UI.update(fps);

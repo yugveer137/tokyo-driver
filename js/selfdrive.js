@@ -23,6 +23,7 @@ window.SelfDrive = (function () {
     // its street map, a top-down plan of the grid where a click picks the street corner to drive
     // to. Only the Waymo drives itself; the map is still there to look at.
     S.view = { kind: 'overview' };
+    S.pick = null;                                                     // set by the Uber: a click on a city is handed to it instead of opening the street map
     let hits = [];                                                     // city boxes on the overview, for clicks
     const MAP = { z0: -900, z1: 29100, x0: -3300, x1: 5100, top: 22, bottom: 36 };   // the world rectangle shown, and the canvas margins
     const mapX = (z) => PAD + (z - MAP.z0) / (MAP.z1 - MAP.z0) * (W - 2 * PAD);
@@ -40,8 +41,9 @@ window.SelfDrive = (function () {
     S.showCity = function (city) { S.view = { kind: 'city', city }; S.draw(); };
     S.draw = function () {
         const title = document.getElementById('map-title'), back = document.getElementById('map-back');
+        const stop = document.getElementById('map-cancel'); if (stop) stop.style.display = S.pick ? 'none' : '';   // (picking a city for an Uber: nothing to stop)
         if (S.view.kind === 'city') { drawCity(S.view.city); if (title) title.textContent = S.view.city.name.toUpperCase() + ' STREETS'; if (back) back.style.display = ''; return; }
-        if (title) title.textContent = 'MAP'; if (back) back.style.display = 'none';
+        if (title) title.textContent = S.pick ? 'UBER: WHERE TO?' : 'MAP'; if (back) back.style.display = 'none';
         drawOverview();
     };
     function drawOverview() {
@@ -91,7 +93,7 @@ window.SelfDrive = (function () {
         }
         if (S.dest) drawCross(toMap(S.dest));
         ctx.fillStyle = '#9ab'; ctx.font = '12px sans-serif'; ctx.textAlign = 'left';
-        ctx.fillText(canSelfDrive() ? 'North is left. Click a city for its street map, or near a freeway to self-drive there.' : 'North is left. Click a city for its street map. Only the Waymo drives itself (GARAGE).', PAD, H - 12);
+        ctx.fillText(S.pick ? 'North is left. Click the city you want a ride to.' : canSelfDrive() ? 'North is left. Click a city for its street map, or near a freeway to self-drive there.' : 'North is left. Click a city for its street map. Only the Waymo drives itself (GARAGE).', PAD, H - 12);
     }
     function drawCross(m) {
         ctx.strokeStyle = '#ff5d7a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(m.x - 7, m.y - 7); ctx.lineTo(m.x + 7, m.y + 7); ctx.moveTo(m.x + 7, m.y - 7); ctx.lineTo(m.x - 7, m.y + 7); ctx.stroke();
@@ -182,6 +184,7 @@ window.SelfDrive = (function () {
         const mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
         if (S.view.kind === 'overview') {
             const hit = hits.find(h => mx >= h.x0 && mx <= h.x1 && my >= h.y0 && my <= h.y1);
+            if (S.pick) { if (hit) S.pick(hit.city); else UI.toast('Click a city on the map', 2000); return; }
             if (hit) { S.showCity(hit.city); return; }
             if (!canSelfDrive()) { UI.toast('Only the Waymo drives itself — pick it in the GARAGE. Click a city to see its streets.', 3000); return; }
             S.goTo(fromMap(mx, my));
@@ -198,7 +201,7 @@ window.SelfDrive = (function () {
     // ---------- self-drive ----------
     S.goTo = function (point, opts) {
         opts = opts || {};
-        if (!opts.tow && !canSelfDrive()) { UI.toast('Only the Waymo drives itself — pick it in the GARAGE', 3000); return; }
+        if (!opts.tow && !opts.ride && !canSelfDrive()) { UI.toast('Only the Waymo drives itself — pick it in the GARAGE', 3000); return; }   // (opts.ride: an Uber's driver is driving, see uber.js)
         // snap to the nearest built road
         let best = null, bd = Infinity;
         Road.all.forEach(r => { if (!Object.keys(r.chunks).length) return; const n = Road.nearest(r, point); if (n.dist < bd) { bd = n.dist; best = { r, n }; } });
@@ -444,7 +447,7 @@ window.SelfDrive = (function () {
             if (!S.active && idle > 2) { S.roam(); UI.toast('Waymo: self-driving. Pick a place on the MAP, or just ride along.', 2500); }
         }
         if (!S.active || !Car.body) return;
-        if (!waymo && !(S.opts && S.opts.tow)) { S.cancel(true); S.roaming = false; return; }   // (changed car in the garage: only the Waymo drives itself; the tow truck pulls any car)
+        if (!waymo && !(S.opts && (S.opts.tow || S.opts.ride))) { S.cancel(true); S.roaming = false; return; }   // (changed car in the garage: only the Waymo drives itself; the tow truck pulls any car)
         if (hands) { S.cancel(S.roaming); S.roaming = false; return; }
         const pos = Car.body.position;
         if (S.roaming) {                                                   // keep the target at the end of whatever road we are on
@@ -625,10 +628,11 @@ window.SelfDrive = (function () {
         // comes up (90 inside 900 m, 45 inside 350 m, so a U-turn loop followed closely by the
         // exit still works), 40 on ramps and streets; the tow truck is in a hurry too: 200 / 90
         const tow = !!(S.opts && S.opts.tow);
-        const limit = S.road.type === 'freeway' ? 200 : (tow ? 90 : 40);
+        const top = (S.opts && S.opts.top) || 200;                               // (an Uber's top speed depends on the ride you paid for)
+        const limit = S.road.type === 'freeway' ? top : (tow ? 90 : 40);
         let target = limit;
-        if (onFreeway && !tow) target = Math.min(target, S.exitDist < 350 ? 45 : S.exitDist < 900 ? 90 : 200);
-        if ((S.road.isBridge || (S.roaming && onFreeway)) && !tow) target = Math.min(target, toEnd < 350 ? 45 : toEnd < 900 ? 90 : 200);   // (a roaming Waymo also eases off before a freeway's open end)   // the end of a bridge is a ramp: slow for it as for an exit
+        if (onFreeway && !tow) target = Math.min(target, S.exitDist < 350 ? 45 : S.exitDist < 900 ? 90 : top);
+        if ((S.road.isBridge || (S.roaming && onFreeway)) && !tow) target = Math.min(target, toEnd < 350 ? 45 : toEnd < 900 ? 90 : top);   // (a roaming Waymo also eases off before a freeway's open end)   // the end of a bridge is a ramp: slow for it as for an exit
         if (bend > 0.12) target = Math.min(target, tow ? 60 : 25);
         // and a bend further on (a tight ramp curve needs braking well before 40 m)
         const t3 = Road.at(S.road, Math.max(0, Math.min(S.road.length, n.s + S.dir * 90)), 0).tan;
@@ -669,7 +673,7 @@ window.SelfDrive = (function () {
         Car.cruise = target;
         // stuck watchdog: 4 s without moving -> give up rather than sit there
         S.stuck = Car.mph < 2 ? (S.stuck || 0) + dt : 0;
-        if (S.stuck > 4) { S.cancel(true); UI.toast('Self-drive got stuck — you have the wheel', 3000); return; }
+        if (S.stuck > 4) { const ride = S.opts && S.opts.ride; S.cancel(true); if (!ride) UI.toast('Self-drive got stuck — you have the wheel', 3000); return; }   // (an Uber tries again by itself)
         // traffic ahead in our lane on this road
         let ahead = null, lead = null;
         Traffic.cars.forEach(c => {

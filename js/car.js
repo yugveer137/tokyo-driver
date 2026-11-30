@@ -303,6 +303,7 @@ window.Car = (function () {
     C.update = function (dt) {
         const b = C.body, v = C.vehicle, d = C.data, t = C.tuning;
         if (!b) return;
+        if (C.handsOff) keys.fwd = keys.back = keys.left = keys.right = keys.drift = false;   // a passenger in an Uber: the driving keys do nothing
         if (C.frozen) {                              // riding the train: Train moves the body + camera
             for (let i = 0; i < 4; i++) { v.applyEngineForce(0, i); v.setBrake(50, i); }
             C.group.position.copy(b.position); C.group.quaternion.copy(b.quaternion);

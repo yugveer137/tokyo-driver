@@ -17,6 +17,7 @@ window.Models = (function () {
         tesla: 'sedan-sports', model3: 'sedan', modely: 'suv', modelx: 'suv-luxury', cybertruck: 'truck-flat', waymo: 'suv-luxury'
     };
     M.nameFor = function (d) {
+        if (d.model) return d.model;                                       // (a car that says which model it is: the Ubers)
         if (BY_ID[d.id]) return BY_ID[d.id];
         if (d.isTruck) return 'truck';
         if (d.isPickup) return 'truck-flat';

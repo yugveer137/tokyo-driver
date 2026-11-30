@@ -35,6 +35,7 @@ window.Walk = (function () {
     W.toggle = function () {
         if (!Car.body || !Game.started) return;
         if (window.Train && Train.riding) { UI.toast('Press T to get off the train first'); return; }
+        if (window.Uber && Uber.riding()) { UI.toast('You are in an Uber. The Uber button lets you out.'); return; }
         if (W.active) {
             if (W.ride) { UI.toast('You are in the back of a police car. Sit tight.'); return; }
             if (W.cuffed) { UI.toast('You are handcuffed.'); return; }

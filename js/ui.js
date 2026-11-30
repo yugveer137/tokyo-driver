@@ -63,7 +63,7 @@ window.UI = (function () {
             if (e.code === 'KeyT') Train.toggle();
             if (e.code === 'KeyP' && window.Shop) Shop.parkKey();           // back into your garage, when stopped by its drive
             if (e.code === 'KeyR') Car.reset();
-            if (e.code === 'KeyM') { SelfDrive.draw(); $('map-modal').classList.toggle('open'); }
+            if (e.code === 'KeyM') { SelfDrive.pick = null; if (window.Uber) Uber.hideOptions(); SelfDrive.draw(); $('map-modal').classList.toggle('open'); }
             if (e.code === 'Escape') U.closeModals();
         });
         window.addEventListener('keyup', e => { if (keyMap[e.code]) Car.keys[keyMap[e.code]] = false; if (e.code === 'KeyE' && window.Robbery) Robbery.release(); });
@@ -90,9 +90,10 @@ window.UI = (function () {
         $('cruise-btn').onclick = () => { if (Game.started) Features.toggleCruise(); };
         $('race-btn').onclick = () => { if (Game.started) Races.startStreet(); };
         $('train-btn').onclick = () => { if (Game.started) Train.toggle(); };
-        $('map-btn').onclick = () => { SelfDrive.draw(); $('map-modal').classList.add('open'); };
+        $('map-btn').onclick = () => { SelfDrive.pick = null; if (window.Uber) Uber.hideOptions(); SelfDrive.draw(); $('map-modal').classList.add('open'); };
+        $('uber-btn').onclick = () => { if (Game.started) Uber.button(); };
         // the Waymo's SELF DRIVE button: open the map to pick a city, then a street
-        $('selfdrive-btn').onclick = () => { SelfDrive.showOverview(); $('map-modal').classList.add('open'); U.toast('Click a city for its street map, then click where to go', 3000); };
+        $('selfdrive-btn').onclick = () => { SelfDrive.pick = null; if (window.Uber) Uber.hideOptions(); SelfDrive.showOverview(); $('map-modal').classList.add('open'); U.toast('Click a city for its street map, then click where to go', 3000); };
         $('map-back').onclick = () => SelfDrive.showOverview();
         $('friends-btn').onclick = () => Robbery.callFriends();             // robbery mode only (shown by Robbery.setEnabled)
         $('msg-btn').onclick = () => { Robbery.renderMessages(); $('msg-modal').classList.add('open'); };

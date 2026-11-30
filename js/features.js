@@ -288,6 +288,7 @@ window.Features = (function () {
     // A hard hit (walls, buildings, traffic) adds damage with the speed of the hit: a 30 mph
     // wall is about 15%, a flat-out crash about 40%. Little bumps and kerbs cost nothing.
     F.onImpact = function (speedAlongNormal) {
+        if (window.Uber && Uber.riding()) return;                         // (a knock in an Uber is not damage to your car)
         const now = performance.now();
         if (speedAlongNormal < 8 || now - Damage.lastImpact < 1500) return;
         Damage.lastImpact = now;
@@ -451,7 +452,7 @@ window.Features = (function () {
     // "TA-DA!" banner each time you blow past a new speed milestone
     const Tada = { next: 65, el: null };
     function updateTada() {
-        if ((window.Train && Train.riding) || Car.towed) return;         // the train's or the tow truck's speed is not your doing
+        if ((window.Train && Train.riding) || Car.towed || (window.Uber && Uber.riding())) return;         // the train's, the tow truck's or an Uber's speed is not your doing
         if (Car.mph >= Tada.next) {
             const el = Tada.el || (Tada.el = document.getElementById('tada'));
             if (el) { el.textContent = 'TA-DA! ' + Tada.next + ' MPH'; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }
