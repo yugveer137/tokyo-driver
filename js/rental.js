@@ -60,7 +60,8 @@ window.Rental = (function () {
         const days = Math.floor(left), hours = Math.floor((left - days) * 24);
         if (days >= 1) return days + (days === 1 ? ' day ' : ' days ') + hours + (hours === 1 ? ' hour' : ' hours');
         if (hours >= 1) return hours + (hours === 1 ? ' hour' : ' hours');
-        return 'under an hour';
+        const minutes = Math.max(1, Math.floor(left * 1440));                // (the last hour, by the minute: a minute on the clock is ten seconds)
+        return minutes + (minutes === 1 ? ' minute' : ' minutes');
     }
     // why a car cannot change hands right now, or null
     function busy() {
@@ -115,6 +116,18 @@ window.Rental = (function () {
     // a car was picked in the garage: the rented one is left standing
     R.parked = function () { load(); if (state && state.driving) { state.driving = false; store(); } };
 
+    // The button under the speed display, there for as long as you rent: the car and the time
+    // left (the owner asked how you can tell how much rent is left). It goes red in the last
+    // hour, and a click opens the RENT A CAR panel.
+    let badge = null, shown = '';
+    function showLeft() {
+        badge = badge || document.getElementById('rental-btn'); if (!badge) return;
+        if (!badge.onclick) badge.onclick = () => { if (Game.started) R.open(); };
+        const text = state ? 'RENTED: ' + car(state.key).name + ' · ' + leftText(state.left) + ' left' : '';
+        if (text !== shown) { shown = text; badge.textContent = text; badge.style.display = text ? 'block' : 'none'; }
+        if (state) badge.classList.toggle('low', state.left < 1 / 24);
+    }
+
     R.update = function (dt) {
         load();
         // how much of a day has gone by on the game's clock (a small step back, as when a guest
@@ -133,6 +146,7 @@ window.Rental = (function () {
                 UI.toast('The time on the ' + f.name + ' is up.' + (due ? ' It goes back when you stop.' : ''), 4000);
             }
         }
+        showLeft();
         // the time is up and you are still in it: it goes back the moment you are standing still
         if (due && Car.body && Car.data && Car.data.rental && !state && Car.mph < 3 && !busy()) {
             due = false; swap(Game.carData());

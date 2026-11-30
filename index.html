@@ -74,6 +74,9 @@
         .mp-box h3 { margin: 0; color: var(--cyan); letter-spacing: 2px; } .mp-box p { margin: 0; color: #c9d2e0; font-size: 0.9rem; }
         .mp-box input { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid #ffffff33; background: #0008; color: #fff; font-family: ui-monospace, monospace; font-size: 0.8rem; }
         /* the free trial: the time-left button under the speed (only for trial players), and the notice when it ends */
+        /* how long is left on a rented car (rental.js): there while you rent, a click opens RENT A CAR */
+        #rental-btn { display: none; order: 8; align-self: flex-start; pointer-events: auto; border: 1px solid #ff8a1e; border-radius: 10px; padding: 6px 10px; background: linear-gradient(135deg, #ffd21e, #ff8a1e); color: #1a1200; font-weight: 800; font-size: 0.74rem; letter-spacing: 0.03em; cursor: pointer; max-width: 320px; text-align: left; }
+        #rental-btn.low { background: linear-gradient(135deg, #ff5d5d, #c81e1e); color: #fff; border-color: #ff5d5d; }
         #trial-btn { display: none; order: 9; align-self: flex-start; pointer-events: auto; border: 1px solid #ffd21e88; border-radius: 10px; padding: 6px 10px; background: rgba(18,24,38,0.9); color: #ffd21e; font-weight: 800; font-size: 0.72rem; letter-spacing: 0.03em; cursor: pointer; max-width: 300px; text-align: left; }
         #trial-over { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(8,12,22,0.94); color: #fff; text-align: center; z-index: 200; padding: 24px; }
         #trial-over b { font-size: 1.8rem; color: #ffd21e; } #trial-over span { font-size: 1rem; color: #c9d2e0; max-width: 30em; }
@@ -196,6 +199,7 @@
     <div id="hud">
         <div class="box"><span id="hud-speed">0</span><span id="hud-speed-unit">mph</span><span id="hud-limit">SPEED<br>LIMIT<b id="hud-limit-v">65</b></span></div>
         <button id="trial-btn"></button>
+        <button id="rental-btn"></button>
         <div class="box row"><span>Coins: <b id="hud-coins">0</b></span><span>Car: <b id="hud-car">—</b></span><span>Area: <b id="hud-area">—</b></span><span>Time: <b id="hud-clock">—</b></span></div>
     </div>
     <div id="gear"><small>GEAR</small><div id="hud-gear">1</div></div>
