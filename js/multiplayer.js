@@ -500,6 +500,7 @@ window.Multiplayer = (function () {
         post({ t: 'msg', to, text });
         log('You' + (to === 'all' ? ' (to everyone)' : ' to ' + labelFor(to)) + ': ' + text, 'mine');
         box.value = '';
+        box.blur();                                                         // (the keys go back to the car: with the box still holding them, W typed a w and the owner's car "got stuck" after every message)
     }
     function giveCoins() {
         const to = $('mp-give-to').value, n = Math.floor(Number($('mp-give-amount').value)), note = $('mp-give-note');
@@ -512,6 +513,7 @@ window.Multiplayer = (function () {
         note.textContent = 'You gave ' + n + ' coins to ' + labelFor(to) + '.';
         log('You gave ' + n + ' coins to ' + labelFor(to), 'gift');
         $('mp-give-amount').value = ''; $('mp-give-have').textContent = 'You have ' + Game.state.coins + ' coins.';
+        $('mp-give-amount').blur();
     }
     // the chat's list of what was said, newest at the bottom
     function log(text, kind) {
@@ -626,7 +628,7 @@ window.Multiplayer = (function () {
         $('mp-give-btn').onclick = (e) => { e.target.blur(); openPanel('mp-give'); };
         $('mp-chat-close').onclick = $('mp-give-close').onclick = () => { $('mp-chat').style.display = 'none'; $('mp-give').style.display = 'none'; document.activeElement.blur(); };
         $('mp-chat-send').onclick = sendMessage;
-        $('mp-chat-text').onkeydown = (e) => { if (e.key === 'Enter') sendMessage(); };
+        $('mp-chat-text').onkeydown = (e) => { if (e.key === 'Enter') sendMessage(); else if (e.key === 'Escape') e.target.blur(); };
         $('mp-give-send').onclick = giveCoins;
         $('mp-pop').onclick = () => { $('mp-pop').style.display = 'none'; if ($('mp-chat').style.display !== 'flex') openPanel('mp-chat'); };
         // join the lobby a moment after the game is up, and leave it cleanly with the page (so
