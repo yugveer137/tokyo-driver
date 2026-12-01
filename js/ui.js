@@ -167,6 +167,14 @@ window.UI = (function () {
         const say = document.createElement('div'); say.className = 'own-row';
         say.textContent = list.length ? 'The game keeps copies of your save as you play. Pick one to go back to it: your coins, cars, houses and things as they were then.' : 'No saved copies yet. One is made when a game starts and every ten minutes after.';
         body.appendChild(say);
+        // the owner's own button: this game, as it is now, onto the public site (Save.carryLink)
+        if (Save.isCreator() && !/github\.io$/.test(location.hostname)) {
+            const row = document.createElement('div'); row.className = 'own-row';
+            const text = document.createElement('span'); text.textContent = 'Take this game to the website: your coins, cars, houses and things. Sign in there as the creator when it asks.';
+            const go = document.createElement('button'); go.className = 'toggle-btn'; go.textContent = 'TAKE IT TO THE WEBSITE';
+            go.onclick = () => { Game.save(); const link = Save.carryLink(); if (link) window.open(link, '_blank'); };
+            row.appendChild(text); row.appendChild(go); body.appendChild(row);
+        }
         const today = new Date().toDateString();
         list.forEach(b => {
             const d = new Date(b.at), day = d.toDateString() === today ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });

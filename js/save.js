@@ -414,6 +414,8 @@
         const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
         if (local && /[#?&]creator\b/i.test(where)) {
             session.set({ type: 'creator', ts: Date.now() });
+            // #creator&carry — and straight on to the public site with this saved game (see #bring)
+            carryOut = /[#?&]carry\b/i.test(where);
             try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
         }
         // #reset — just sign out. Accounts and saved games are kept.
@@ -680,10 +682,61 @@
         try { return JSON.parse(localStorage.getItem(REMEMBER_KEY) || 'null'); } catch (e) { return null; }
     }
 
+    // #bring=<token> — the owner's saved game carried from one site to another (the owner plays
+    // on his own Mac at localhost and wanted his coins, cars and houses on the public site too).
+    // The token is the save alone, no login: {s: {key: stored text}}, made by Save.carryLink()
+    // behind the SAVES panel's button. It is only taken by the creator, once he is signed in on
+    // the site it was opened on (he types the password himself), after he says yes; what was
+    // saved there is backed up first, so the SAVES panel can put it back.
+    let brought = null, carryOut = false;
+    function takeBringLink() {
+        const m = location.hash.match(/[#&]bring=([A-Za-z0-9_-]+)/);
+        if (!m) return;
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}   // (off the address: a reload must not bring it again)
+        try { brought = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))).s; } catch (e) { brought = null; }
+        if (!brought || typeof brought !== 'object') brought = null;
+    }
+    // the question, on the page itself (a browser's own confirm box cannot be answered everywhere)
+    function askBring(coins) {
+        return new Promise(function (resolve) {
+            const box = document.createElement('div');
+            box.id = 'bring-ask';
+            box.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:#000c;font-family:system-ui,sans-serif';
+            box.innerHTML = '<div style="background:#121826;border:1px solid #ffffff33;border-radius:16px;padding:22px;max-width:min(440px,90vw);color:#fff;text-align:center">' +
+                '<div style="font-weight:800;font-size:1.1rem;margin-bottom:8px">Bring your saved game here?</div>' +
+                '<div style="font-size:0.9rem;opacity:0.85;margin-bottom:16px">It has ' + coins.toLocaleString('en-US') + ' coins. The game saved on this site now is kept as a copy under SAVES.</div>' +
+                '<button id="bring-yes" style="padding:10px 22px;border:0;border-radius:10px;font-weight:800;background:#38d66b;color:#04121c;cursor:pointer;margin-right:10px">YES, BRING IT</button>' +
+                '<button id="bring-no" style="padding:10px 22px;border:1px solid #ffffff55;border-radius:10px;font-weight:800;background:none;color:#fff;cursor:pointer">NO</button></div>';
+            document.body.appendChild(box);
+            const done = function (yes) { box.remove(); resolve(yes); };
+            box.querySelector('#bring-yes').onclick = function () { done(true); };
+            box.querySelector('#bring-no').onclick = function () { done(false); };
+        });
+    }
+    async function applyBringLink() {
+        const data = brought; brought = null;
+        if (!data || !isCreator()) return;
+        if (!await askBring(Number(data.coins) || 0)) return;
+        backup();
+        const prefix = 'td:' + account() + ':';
+        try {
+            Object.keys(saveNow()).forEach(function (name) { if (!(name in data)) localStorage.removeItem(prefix + name); });
+            Object.keys(data).forEach(function (name) { if (NOT_BACKED_UP.indexOf(name) === -1 && typeof data[name] === 'string') localStorage.setItem(prefix + name, data[name]); });
+        } catch (e) {}
+    }
+    // the address that carries this account's save to the public site (the creator's only)
+    function carryLink() {
+        if (!isCreator()) return null;
+        const text = JSON.stringify({ s: saveNow() });
+        const token = btoa(unescape(encodeURIComponent(text))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        return ((window.CFG && CFG.SITE) || location.origin + location.pathname) + '#bring=' + token;
+    }
+
     let bootPromise = null;
     function boot() {
         if (bootPromise) return bootPromise;
         bootPromise = new Promise(function (resolve) { whenBody(resolve); }).then(async function () {
+            takeBringLink();
             runUrlSwitches();
             await applyPlayLink();
             if (!session.get() && rememberedLogin()) {                         // this device was set up with a #play link
@@ -695,6 +748,8 @@
             if (!isCreator()) await showSplash();
             if (!session.get()) await showLoginGate();
             if (!isCreator() && !isPaid()) await showPayGate();
+            if (carryOut && isCreator() && carryLink()) { location.href = carryLink(); return new Promise(function () {}); }   // (off to the website: this page never starts)
+            await applyBringLink();
             return { account: account(), isCreator: isCreator() };
         });
         return bootPromise;
@@ -762,6 +817,7 @@
         backup: backup,
         backups: backups,
         restore: restore,
+        carryLink: carryLink,
         boot: boot,
         account: account,
         isCreator: isCreator,
