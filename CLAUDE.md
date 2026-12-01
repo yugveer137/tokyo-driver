@@ -80,6 +80,13 @@ is procedural.
 - The preview pane freezes `requestAnimationFrame` when hidden: test with `game.tick()` loops and
   `game.render()` from the console, never by waiting.
 - Fast steering at speed is tamed by a turning-radius formula + a yaw-rate cap in `car.js`.
+- **The parking brake** (`parkingBrake` in car.js; the owner's car slid off a sloping drive while he
+  stood by it): braked wheels alone do not hold a raycast car on a slope. A car you have got out
+  of settles for a moment and is then put back on the same spot every frame. In the seat it holds
+  too once the car is really still, right way up on three wheels, with no key down, no cruise and
+  no boost (`resting`); any key lets go. A car moved more than 0.3 m by something else (a
+  teleport, the garage, a new car) settles again where it was put, so code that moves a stopped
+  car in small steps must set `Car.frozen` or the brake will fight it.
 - Cities register terrain plateaus at define time; streets/buildings are built lazily within ~2700
   units of the player and dropped beyond ~3900 (towns: 2100 / 3300).
 - Beside the frontage road only the strip toward the freeway (lateral 20..34 from the centreline) is

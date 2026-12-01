@@ -300,6 +300,33 @@ window.Car = (function () {
         camPos.set(x, y + 6, z - 14);
     };
 
+    // The parking brake (the owner: a car left on a sloping drive slid away while he stood by
+    // it). Braked wheels alone do not hold a raycast car on a slope: it creeps sideways. So a
+    // car you have got out of is let settle for a moment and then simply kept where it stands,
+    // put back there every frame, until you get in again. If something else moves it (the
+    // garage, a teleport, a new car) it settles again where it was put.
+    // It holds in the seat as well: stopped, right way up on its wheels, with no key down and
+    // nothing else driving (`resting`), the car crept a metre in ten seconds on a hill. There it
+    // only takes hold once the car really is still (`onlyStill`), and any key lets go.
+    let hold = null, settled = 0, waited = 0;
+    function parkingBrake(b, dt, onlyStill) {
+        if (hold && (hold.body !== b || b.position.distanceTo(hold.p) > 0.3)) { hold = null; settled = waited = 0; }
+        if (!hold) {
+            settled = b.velocity.length() < 0.4 ? settled + dt : 0; waited += dt;
+            if (settled > (onlyStill ? 0.4 : 0.25) || (!onlyStill && waited > 1.5)) hold = { body: b, p: b.position.clone(), q: b.quaternion.clone() };
+            return;
+        }
+        b.position.copy(hold.p); b.quaternion.copy(hold.q);
+        b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+    }
+
+    function resting(b, v) {
+        if (keys.fwd || keys.back || keys.left || keys.right || keys.drift || C.cruise || C.assistReverse || C.boost.active > 0) return false;
+        const q = b.quaternion; if (1 - 2 * (q.x * q.x + q.z * q.z) < 0.7) return false;     // on its side or its roof: leave it to right itself
+        let down = 0; for (let i = 0; i < 4; i++) if (v.wheelInfos[i].raycastResult.hasHit) down++;
+        return down >= 3;
+    }
+
     C.update = function (dt) {
         const b = C.body, v = C.vehicle, d = C.data, t = C.tuning;
         if (!b) return;
@@ -312,6 +339,9 @@ window.Car = (function () {
             return;
         }
 
+        if (C.parked) parkingBrake(b, dt, false);
+        else if (!C.towed && resting(b, v)) parkingBrake(b, dt, true);
+        else { hold = null; settled = waited = 0; }
         if (C.towed || C.parked) {                    // dragged by the tow truck / left parked while you walk
             for (let i = 0; i < 4; i++) { v.applyEngineForce(0, i); v.setBrake(C.parked ? 50 : 0, i); }
             const vel = b.velocity; C.mph = C.parked ? 0 : Math.hypot(vel.x, vel.z) * CFG.MPH;
