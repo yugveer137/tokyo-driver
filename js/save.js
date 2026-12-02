@@ -1,4 +1,4 @@
-// save.js — accounts, per-account saves, login gate and $5 pay gate for tokyo-driver1.
+// save.js — accounts, per-account saves, login gate and $25 pay gate for tokyo-driver1.
 // Ported from the old index.html (login gate, pay gate, tdKey/tdSession). Plain script,
 // no modules: exposes window.Save. Needs nothing else; builds its own DOM + CSS.
 //
@@ -140,7 +140,7 @@
             box-shadow: 0 8px 24px rgba(0, 255, 136, 0.3);
         }
 
-        /* Pay gate ($5 to play) */
+        /* Pay gate ($25 to play) */
         #pay-gate {
             position: fixed;
             inset: 0;
@@ -193,16 +193,14 @@
         #paid-btn { background: linear-gradient(135deg, #ffb347, #ff8c00); color: #201400; }
         #pay-gate .pay-row { display: flex; gap: 8px; }
         #pay-gate .pay-row #pay-btn { flex: 1; }
-        #pay-more { width: 54px; border: none; border-radius: 10px; font-size: 1.3rem; cursor: pointer; background: #1c2a3c; color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.35); }
-        #pay-plans, #pay-more-box { display: none; margin-top: 14px; }
-        #pay-plans.on, #pay-more-box.on { display: block; }
+        #pay-plans { display: none; margin-top: 14px; }
+        #pay-plans.on { display: block; }
         #pay-plans .plans { display: grid; grid-template-columns: minmax(0, 220px); justify-content: center; gap: 8px; margin-bottom: 12px; }
         #pay-plans .plan { background: #101a2e; border: 1px solid rgba(0, 229, 255, 0.25); border-radius: 12px; padding: 12px 6px; }
         #pay-plans .plan b { display: block; font-size: 1.5rem; color: #00ff88; }
         #pay-plans .plan span { display: block; font-size: 0.72rem; color: #8aa; margin: 4px 0 8px; }
         #pay-plans .plan a { display: inline-block; font-size: 0.7rem; padding: 6px 8px; border-radius: 8px; background: #00e5ff22; color: #00e5ff; text-decoration: none; border: 1px solid #00e5ff55; }
-        #trial7, #free3 { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid #ffb34766; border-radius: 10px; font-family: monospace; font-weight: bold; letter-spacing: 1px; cursor: pointer; background: #2a2010; color: #ffb347; }
-        #free3 { background: #10261a; color: #7fe0a0; border-color: #7fe0a066; }
+        #trial7 { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid #ffb34766; border-radius: 10px; font-family: monospace; font-weight: bold; letter-spacing: 1px; cursor: pointer; background: #2a2010; color: #ffb347; }
         #pay-after { display: none; margin-top: 18px; }
         #pay-after .pay-sub { margin: 0 0 10px; }
         #pay-note { color: #ff5d6c; font-size: 0.76rem; min-height: 1em; margin-top: 12px; }
@@ -299,12 +297,12 @@
     const PAY_HTML = `
         <div class="pay-card">
             <h2>Bay Area Driver</h2>
-            <div class="pay-price">PAY $5</div>
-            <p class="pay-sub">Bay Area Driver costs $5, once. Pay the owner by email and you get a money code that opens the game for good. There is nothing to pay for inside the game.</p>
-            <div class="pay-row"><button id="pay-btn">PAY $5</button><button id="pay-more" title="more choices">&#9662;</button></div>
+            <div class="pay-price">PAY $25</div>
+            <p class="pay-sub">Bay Area Driver costs $25, once. Pay the owner by email and you get a money code that opens the game for good. There is nothing to pay for inside the game.</p>
+            <div class="pay-row"><button id="pay-btn">PAY $25</button></div>
             <div id="pay-plans">
                 <div class="plans">
-                    <div class="plan"><b>$5</b><span>once, and the game is yours to keep</span><a id="mail-once" href="#">EMAIL TO PAY</a></div>
+                    <div class="plan"><b>$25</b><span>once, and the game is yours to keep</span><a id="mail-once" href="#">EMAIL TO PAY</a></div>
                 </div>
                 <p class="pay-sub" style="margin-bottom:8px">To play you have to email the owner at<br>
                    <b style="color:#fff;font-size:1.1em">${OWNER_EMAIL}</b><br>
@@ -313,7 +311,6 @@
                    The owner emails you back your money code. Type it below and you can play.</p>
                 <button id="copy-owner" class="toggle-btn">COPY THE OWNER'S EMAIL ADDRESS</button>
             </div>
-            <div id="pay-more-box"><button id="free3">HAVE THE GAME FREE FOR 3 DAYS</button></div>
             <button id="trial7">HAVE A 7-DAY FREE TRIAL</button>
             <div id="pay-note"></div>
             <div id="unlock-row">
@@ -521,7 +518,7 @@
         return { days: Number(readRaw(nsKey('trialDays'), 0)) || 0, leftMs: trialLeftMs() };
     }
 
-    // $5 pay gate. Payment happens on the payment company's own secure site --
+    // $25 pay gate. Payment happens on the payment company's own secure site --
     // this page never asks for card details.
     // Title board: "tokyo-driver1 — PLAY". Shown before the login and pay screens.
     function showSplash() {
@@ -549,21 +546,21 @@
                 if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(OWNER_EMAIL).then(done, done); else done();
             });
 
-            // PAY $5 opens the one price ($5, once: the money code never runs out); EMAIL TO PAY drafts the email to the owner
-            const plans = gate.querySelector('#pay-plans'), more = gate.querySelector('#pay-more-box');
+            // PAY $25 opens the one price ($25, once: the money code never runs out); EMAIL TO PAY drafts the email to the owner
+            const plans = gate.querySelector('#pay-plans');
             const login = account() || '(not signed in)';
-            [['mail-once', '$5, once']].forEach(function (pair) {
+            [['mail-once', '$25, once']].forEach(function (pair) {
                 const a = gate.querySelector('#' + pair[0]);
                 a.href = 'mailto:' + OWNER_EMAIL + '?subject=' + encodeURIComponent('Bay Area Driver: ' + pair[1]) + '&body=' + encodeURIComponent('Hi, I want to play Bay Area Driver: ' + pair[1] + '.\nMy game login: ' + login + '\nPlease send me my money code.');
             });
             gate.querySelector('#pay-btn').addEventListener('click', function () {
-                plans.classList.toggle('on'); more.classList.remove('on');
+                plans.classList.toggle('on');
                 const link = String(getGlobal(PAY_LINK_KEY, '') || '').trim();
                 if (link) window.open(link, '_blank', 'noopener');
-                noteEl.textContent = plans.classList.contains('on') ? 'Email ' + OWNER_EMAIL + ' to pay your $5, and type the money code you get back.' : '';
+                noteEl.textContent = plans.classList.contains('on') ? 'Email ' + OWNER_EMAIL + ' to pay your $25, and type the money code you get back.' : '';
             });
-            gate.querySelector('#pay-more').addEventListener('click', function () { more.classList.toggle('on'); });
-            // the free trials: one per account; the gate comes back when the days are up
+            // the free trial: seven days, one per account; the gate comes back when the days are up
+            // (there was a 3-day one too, under a small arrow by the PAY button: the owner had it taken out, Dec 2026)
             function startTrial(days) {
                 if (readRaw(nsKey('trialUsed'), null) === 'yes') { noteEl.textContent = 'You already had your free trial. Email ' + OWNER_EMAIL + ' for a money code.'; return; }
                 writeRaw(nsKey('trialUsed'), 'yes');
@@ -572,10 +569,9 @@
                 gate.remove(); resolve();
             }
             gate.querySelector('#trial7').addEventListener('click', function () { startTrial(7); });
-            gate.querySelector('#free3').addEventListener('click', function () { startTrial(3); });
-            if (readRaw(nsKey('trialUsed'), null) === 'yes') {                    // one trial per account: the buttons go grey
-                ['#trial7', '#free3'].forEach(function (sel) { var b = gate.querySelector(sel); b.disabled = true; b.style.opacity = '0.45'; b.textContent = 'FREE TRIAL ALREADY USED'; });
-                if (trialLeftMs() <= 0) noteEl.textContent = 'Your free trial has ended. $5, once, keeps you driving for good.';
+            if (readRaw(nsKey('trialUsed'), null) === 'yes') {                    // one trial per account: the button goes grey
+                const b = gate.querySelector('#trial7'); b.disabled = true; b.style.opacity = '0.45'; b.textContent = 'FREE TRIAL ALREADY USED';
+                if (trialLeftMs() <= 0) noteEl.textContent = 'Your free trial has ended. $25, once, keeps you driving for good.';
             }
 
             // Unlock code the owner emails to people who've paid. Only its SHA-256 fingerprint
@@ -583,15 +579,11 @@
             // anyone given the code could pass it on.
             const unlockInput = gate.querySelector('#unlock-input');
             const unlockErr = gate.querySelector('#unlock-err');
-            async function sha256Hex(text) {
-                const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-                return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
-            }
+            const sha256Hex = sha256HexOf;
             async function tryUnlockCode() {
                 // Forgiving: ignore capitals, spaces and dashes ("drift 5744" works)
                 const code = unlockInput.value.toUpperCase().replace(/[\s-]+/g, '');
                 if (!code) { unlockErr.textContent = 'Type the money code the owner emailed you.'; return; }
-                if (!window.crypto || !crypto.subtle) { unlockErr.textContent = 'This browser can\'t check codes.'; return; }
                 if (await sha256Hex(code) === UNLOCK_HASH) {
                     unlock();
                 } else {
@@ -615,7 +607,6 @@
             // Gmail ignores anyway and even a missing @ (autofill drops it) all still sign in.
             function norm(s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ''); }
             async function tryCreator() {
-                if (!window.crypto || !crypto.subtle) { err.textContent = 'This browser can\'t check the sign-in.'; return; }
                 const emailOk = await sha256Hex(norm(input.value)) === CREATOR_EMAIL_HASH;
                 const passOk = await sha256Hex(passInput.value.replace(/\s+/g, '')) === CREATOR_PASS_HASH;
                 if (emailOk && passOk) {
@@ -645,9 +636,47 @@
     // the login on this device (REMEMBER_KEY), so the phone it was scanned on never sees the
     // login screen again (#reset forgets it). The creator password is checked against its
     // hash, the same as typing it in.
+    // The SHA-256 of a text, as hex. The browser's own (crypto.subtle) is only there on https
+    // and on localhost. On a plain http address, as the home Wi-Fi server has (tools/serve.py),
+    // it is missing and the money code could not be checked, so there the sum is done here.
     async function sha256HexOf(text) {
-        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-        return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+        const bytes = new TextEncoder().encode(text);
+        if (window.crypto && crypto.subtle) {
+            const buf = await crypto.subtle.digest('SHA-256', bytes);
+            return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+        }
+        return sha256Plain(bytes);
+    }
+    function sha256Plain(bytes) {
+        // the constants: the fractional parts of the square and cube roots of the first primes
+        const primes = [];
+        for (let n = 2; primes.length < 64; n++) if (primes.every(function (p) { return n % p; })) primes.push(n);
+        const frac = function (x) { return ((x - Math.floor(x)) * 4294967296) >>> 0; };
+        const H = primes.slice(0, 8).map(function (p) { return frac(Math.sqrt(p)); });
+        const K = primes.map(function (p) { return frac(Math.cbrt(p)); });
+        // the message, padded: a 1 bit, zeros, then its length in bits
+        const bits = bytes.length * 8, size = ((bytes.length + 9 + 63) >> 6) << 6;
+        const data = new Uint8Array(size);
+        data.set(bytes); data[bytes.length] = 0x80;
+        const view = new DataView(data.buffer);
+        view.setUint32(size - 8, Math.floor(bits / 4294967296)); view.setUint32(size - 4, bits >>> 0);
+        const rot = function (x, n) { return (x >>> n) | (x << (32 - n)); };
+        const w = new Uint32Array(64);
+        for (let at = 0; at < size; at += 64) {
+            for (let i = 0; i < 16; i++) w[i] = view.getUint32(at + i * 4);
+            for (let i = 16; i < 64; i++) {
+                const s0 = rot(w[i - 15], 7) ^ rot(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = rot(w[i - 2], 17) ^ rot(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+                w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+            }
+            let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+            for (let i = 0; i < 64; i++) {
+                const t1 = (h + (rot(e, 6) ^ rot(e, 11) ^ rot(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+                const t2 = ((rot(a, 2) ^ rot(a, 13) ^ rot(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+                h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+            }
+            [a, b, c, d, e, f, g, h].forEach(function (v, i) { H[i] = (H[i] + v) >>> 0; });
+        }
+        return H.map(function (v) { return v.toString(16).padStart(8, '0'); }).join('');
     }
     async function applyPlayLink() {
         const m = (location.hash + location.search).match(/[#?&]play=([A-Za-z0-9_-]+)/);
@@ -657,7 +686,7 @@
         try { history.replaceState(null, '', location.pathname + q); } catch (e) {}
         let tok = null;
         try { tok = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return; }
-        if (!tok || !window.crypto || !crypto.subtle) return;
+        if (!tok) return;
         let login = null, acct = null;
         if (tok.t === 'creator' && tok.p && await sha256HexOf(String(tok.p).replace(/\s+/g, '')) === CREATOR_PASS_HASH) { login = { type: 'creator', ts: Date.now() }; acct = 'creator'; }
         else if (tok.e && tok.c) {
