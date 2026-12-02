@@ -118,8 +118,10 @@
         .toggle-btn { background: #ffffff22; color: #fff; border: 1px solid #ffffff44; border-radius: 8px; padding: 6px 14px; cursor: pointer; font-weight: 700; }
         #msg-who .toggle-btn.on { background: #1d6fd6; border-color: #3b8bff; }
         #paylink-row { display: none; padding: 10px 0; }
-        #paylink-row label { display: block; font-size: 0.75rem; color: #9ab; margin-bottom: 6px; }
-        #paylink-row input { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid #ffffff33; background: #0008; color: #fff; }
+        #paylink-row label, #login-change label { display: block; font-size: 0.75rem; color: #9ab; margin-bottom: 6px; }
+        #paylink-row input, #login-change input { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px; border: 1px solid #ffffff33; background: #0008; color: #fff; }
+        #login-change { padding: 10px 0; } #login-change input { margin-bottom: 6px; }
+        #set-email, #set-pass { user-select: text; text-align: right; word-break: break-all; }
         #drive-btn { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none; z-index: 40; padding: 20px 60px; font-size: 1.6rem; font-weight: 900; letter-spacing: 3px; border: none; border-radius: 40px; color: #06290f; background: linear-gradient(135deg, #7cf7a8, #38d66b); box-shadow: 0 0 40px #38d66b88; cursor: pointer; }
 
         /* Garage / travel modals */
@@ -318,6 +320,16 @@
                 <div class="setting-row"><span>Game mode</span><button id="mode-toggle" class="toggle-btn">DRIVE</button></div>
                 <div style="opacity:0.7;font-size:0.78rem;margin:-4px 0 10px">ROBBERY: each level is a city with glowing houses to rob. Park, get out (G), walk to the door and hold E. Lose the police to keep the loot.</div>
                 <div class="setting-row"><span>Player</span><span id="who-label">—</span></div>
+                <!-- what you sign in with, and (for a player) changing it: ui.js refreshSettings, Save.loginInfo / changeLogin -->
+                <div class="setting-row"><span>Your email</span><b id="set-email">—</b></div>
+                <div class="setting-row"><span id="set-pass-label">Your password</span><b id="set-pass">—</b></div>
+                <div id="login-change">
+                    <label for="new-email">Change your email or your password (leave one empty to keep it)</label>
+                    <input id="new-email" type="email" placeholder="new email" autocomplete="off" />
+                    <input id="new-code" type="text" placeholder="new password (4 or more characters)" autocomplete="off" />
+                    <button id="login-save" class="toggle-btn">SAVE</button>
+                </div>
+                <div id="login-note" style="font-size:0.75rem;color:#9ab;margin:0 0 10px"></div>
                 <div id="paylink-row">
                     <label for="paylink-input">Payment link (creator only)</label>
                     <input id="paylink-input" type="text" placeholder="https://paypal.me/yourname/1" autocomplete="off" />

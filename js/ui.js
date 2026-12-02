@@ -76,6 +76,13 @@ window.UI = (function () {
         $('multiplayer-btn').onclick = () => Multiplayer.showMenu();
         $('mode-toggle').onclick = () => { Robbery.setEnabled(!Robbery.isOn()); refreshSettings(); };
         $('switch-player-btn').onclick = () => Save.signOut();
+        $('login-save').onclick = () => {
+            const wrong = Save.changeLogin($('new-email').value, $('new-code').value);
+            refreshSettings();
+            $('login-note').textContent = wrong || 'Saved. Sign in with these from now on.';
+            if (!wrong) { $('new-email').value = ''; $('new-code').value = ''; }
+        };
+        ['new-email', 'new-code'].forEach(id => $(id).addEventListener('keydown', e => e.stopPropagation()));   // (typing here is not driving)
         $('paylink-save').onclick = () => {
             const v = $('paylink-input').value.trim();
             if (v && !/^https:\/\//i.test(v)) { $('paylink-note').textContent = 'The link must start with https://'; return; }
@@ -154,6 +161,13 @@ window.UI = (function () {
     function refreshSettings() {
         $('mode-toggle').textContent = (window.Robbery && Robbery.isOn()) ? 'ROBBERY' : 'DRIVE';
         $('who-label').textContent = Save.isCreator() ? 'creator' : Save.account();
+        // your login: the email and the password (a player made his up; the creator's are the game's own)
+        const info = Save.loginInfo() || { email: '', code: null };
+        $('set-email').textContent = info.email || 'not signed in';
+        $('set-pass-label').textContent = info.creator ? 'Creator password' : 'Your password';
+        $('set-pass').textContent = info.code || 'not kept on this device';
+        $('login-change').style.display = info.email && !info.creator ? 'block' : 'none';
+        $('login-note').textContent = info.creator ? 'Your creator email and password are part of the game itself, so they cannot be changed from here. The password shows once you have typed it under I AM CREATOR on this device.' : '';
         $('paylink-row').style.display = Save.isCreator() ? 'block' : 'none';
         $('paylink-input').value = Save.getGlobal('td_pay_link', '') || '';
     }

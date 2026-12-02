@@ -804,6 +804,38 @@
         return { creator: false, email: email, code: readAccounts()[email] || s.code || null };
     }
 
+    // Change what a player signs in with (Settings; the owner asked for it). Leave either one
+    // empty to keep it. The email is the name the saved game is kept under on this device, so a
+    // new email means every key of the save moves to the new name, paid and trial flags with it.
+    // Returns '' when done, or what is wrong. Not for the creator: his email and password are
+    // part of the game's own code (as hashes), the same on every device, and a copy on one
+    // device that the login trusted would let anybody make himself the creator.
+    function changeLogin(newEmail, newCode) {
+        const s = session.get();
+        if (!s || s.type !== 'player') return 'Only a player\'s own login can be changed here.';
+        const old = s.email, accounts = readAccounts();
+        const email = String(newEmail || '').trim().toLowerCase() || old;
+        const code = String(newCode || '') || accounts[old] || '';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Enter a valid email address.';
+        if (code.length < 4) return 'Your password must be at least 4 characters.';
+        if (email !== old && Object.prototype.hasOwnProperty.call(accounts, email)) return 'That email already has a game on this device.';
+        try {
+            if (email !== old) {
+                const from = 'td:' + old + ':', to = 'td:' + email + ':', mine = [];
+                for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(from) === 0) mine.push(k); }
+                mine.forEach(function (k) { localStorage.setItem(to + k.slice(from.length), localStorage.getItem(k)); });
+                mine.forEach(function (k) { localStorage.removeItem(k); });
+                delete accounts[old];
+            }
+            accounts[email] = code;
+            localStorage.setItem(ACCT_KEY, JSON.stringify(accounts));
+            const kept = rememberedLogin();                                    // (a login installed on this device by a #play link follows along)
+            if (kept && kept.type === 'player' && kept.email === old) localStorage.setItem(REMEMBER_KEY, JSON.stringify({ type: 'player', email: email, code: code, ts: Date.now() }));
+        } catch (e) { return 'This browser would not save the change.'; }
+        session.set({ type: 'player', email: email, ts: Date.now() });
+        return '';
+    }
+
     function signOut() {
         session.clear();
         try { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem(CREATOR_PASS_KEY); } catch (e) {}   // (a login installed by a #play link is forgotten too, and the creator password kept for the panel)
@@ -867,6 +899,7 @@
         restore: restore,
         carryLink: carryLink,
         loginInfo: loginInfo,
+        changeLogin: changeLogin,
         boot: boot,
         account: account,
         isCreator: isCreator,
