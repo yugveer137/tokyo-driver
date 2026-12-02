@@ -19,8 +19,13 @@ window.Minimap = (function () {
         ctx.save();
         ctx.beginPath(); ctx.arc(c, c, c - 1, 0, Math.PI * 2); ctx.clip();
         ctx.fillStyle = 'rgba(12, 18, 30, 0.85)'; ctx.fillRect(0, 0, S, S);
-        // world -> map: translate to player, rotate so the car's heading points up, scale
-        ctx.translate(c, c); ctx.rotate(yaw); ctx.scale(k, -k);
+        // world -> map: translate to player, rotate so the car's heading points up, scale.
+        // Both axes are turned over, not z alone: in this world the driver's right is -x when
+        // he heads +z. With `scale(k, -k)` the map was a mirror image, right and left swapped,
+        // and it turned the wrong way as the car turned, so the road ahead only pointed up on
+        // the north-south freeways (the owner: "can you fix this map?", the city grid lying at
+        // 45 degrees with the car on one of its streets).
+        ctx.translate(c, c); ctx.rotate(yaw); ctx.scale(-k, -k);
         ctx.translate(-playerPos.x, -playerPos.z);
         // cities as faint blocks
         if (window.World) World.cities.forEach(city => {
@@ -29,6 +34,17 @@ window.Minimap = (function () {
             ctx.fillStyle = 'rgba(90, 110, 140, 0.25)'; ctx.fillRect(-city.W / 2, -city.D / 2, city.W, city.D); ctx.restore();
         });
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        // A city's streets are built a block at a time and stop short of every crossing, which
+        // left a hole in the map at each one: the grid's whole lines go down first, under them.
+        if (window.World) World.cities.forEach(city => {
+            if (!city.loaded || Math.hypot(city.center.x - playerPos.x, city.center.z - playerPos.z) > city.radius + M.range * 1.5) return;
+            const line = (a, b, type) => {
+                ctx.strokeStyle = colors[type]; ctx.lineWidth = widths[type] / k;
+                ctx.beginPath(); ctx.moveTo(a.x, a.z); ctx.lineTo(b.x, b.z); ctx.stroke();
+            };
+            for (let j = 0; j <= city.cols; j++) line(city.toWorld(city.streetX(j), city.streetZ(0)), city.toWorld(city.streetX(j), city.streetZ(city.rows)), j % 3 === 0 ? 'avenue' : 'street');
+            for (let i = 0; i <= city.rows; i++) line(city.toWorld(city.streetX(0), city.streetZ(i)), city.toWorld(city.streetX(city.cols), city.streetZ(i)), i % 2 === 0 ? 'avenue' : 'street');
+        });
         const r2 = (M.range * 1.3) ** 2;
         Road.all.forEach(road => {
             if (!Object.keys(road.chunks).length) return;
@@ -50,10 +66,9 @@ window.Minimap = (function () {
         ctx.save(); ctx.translate(c, c);
         ctx.fillStyle = '#7cf7a8'; ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill();
         ctx.restore();
-        // north tick
-        ctx.save(); ctx.translate(c, c); ctx.rotate(yaw);
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('N', 0, -c + 12);
-        ctx.restore();
+        // north: the N on the rim, on the side north lies (north is -z; it used to sit to the south), the letter upright
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('N', c - Math.sin(yaw) * (c - 12), c + Math.cos(yaw) * (c - 12));
         ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c, c, c - 1, 0, Math.PI * 2); ctx.stroke();
     };
 
