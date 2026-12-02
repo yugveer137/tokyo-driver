@@ -25,6 +25,7 @@
     const ACCT_KEY = 'td_accounts';     // localStorage: { email: code } made on this browser
     const PAY_LINK_KEY = 'td_pay_link'; // localStorage: payment link, set by the creator
     const REMEMBER_KEY = 'td_remember'; // localStorage: a login installed by a #play link (your own phone): stays signed in
+    const CREATOR_PASS_KEY = 'td_creator_pass';   // localStorage: the creator password as typed on this device, for the MY EMAIL & PASSWORD panel (see loginInfo)
     // Keep in sync with the old game: the hash is the SHA-256 of the normalised unlock code.
     // The creator signs in with the owner email plus the creator password (players need the
     // money code instead). Only SHA-256 hashes are kept here, so the page shows no secrets.
@@ -418,7 +419,7 @@
         // #reset — just sign out. Accounts and saved games are kept.
         if (/[#?&]reset\b/i.test(where)) {
             session.clear();
-            try { localStorage.removeItem(REMEMBER_KEY); } catch (e) {}
+            try { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem(CREATOR_PASS_KEY); } catch (e) {}
             try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
         }
         // #wipe — erase EVERYTHING for a totally fresh start: every account (emails +
@@ -611,6 +612,7 @@
                 const passOk = await sha256Hex(passInput.value.replace(/\s+/g, '')) === CREATOR_PASS_HASH;
                 if (emailOk && passOk) {
                     session.set({ type: 'creator', ts: Date.now() });
+                    try { localStorage.setItem(CREATOR_PASS_KEY, passInput.value.replace(/\s+/g, '')); } catch (e) {}   // (so the owner can look it up on this device: loginInfo)
                     gate.remove();
                     resolve();
                 } else {
@@ -688,7 +690,7 @@
         try { tok = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return; }
         if (!tok) return;
         let login = null, acct = null;
-        if (tok.t === 'creator' && tok.p && await sha256HexOf(String(tok.p).replace(/\s+/g, '')) === CREATOR_PASS_HASH) { login = { type: 'creator', ts: Date.now() }; acct = 'creator'; }
+        if (tok.t === 'creator' && tok.p && await sha256HexOf(String(tok.p).replace(/\s+/g, '')) === CREATOR_PASS_HASH) { login = { type: 'creator', ts: Date.now() }; acct = 'creator'; try { localStorage.setItem(CREATOR_PASS_KEY, String(tok.p).replace(/\s+/g, '')); } catch (e) {} }
         else if (tok.e && tok.c) {
             // a player's link: a real email, never 'creator'/'guest', and never another player's
             // account on this device with a different code
@@ -785,9 +787,26 @@
     }
 
     // Sign out so someone else can play their own game on this device (old SWITCH PLAYER).
+    // What the player signed in with, for the MY EMAIL & PASSWORD panel (the owner asked to be
+    // able to look his own up: he kept forgetting it). A player's email and code are the ones he
+    // made up on the login page (kept on this device in ACCT_KEY). The creator's password is in
+    // the game's code only as a hash, so it can be shown only where he has typed it: it is kept
+    // on that device from then on, shown to a creator session alone, and forgotten on sign-out.
+    function loginInfo() {
+        const s = session.get();
+        if (!s) return null;
+        if (s.type === 'creator') {
+            let pass = null;
+            try { pass = localStorage.getItem(CREATOR_PASS_KEY); } catch (e) {}
+            return { creator: true, email: OWNER_EMAIL, code: pass || null };
+        }
+        const email = s.email || '';
+        return { creator: false, email: email, code: readAccounts()[email] || s.code || null };
+    }
+
     function signOut() {
         session.clear();
-        try { localStorage.removeItem(REMEMBER_KEY); } catch (e) {}   // (a login installed by a #play link is forgotten too)
+        try { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem(CREATOR_PASS_KEY); } catch (e) {}   // (a login installed by a #play link is forgotten too, and the creator password kept for the panel)
         location.reload();
     }
 
@@ -847,6 +866,7 @@
         backups: backups,
         restore: restore,
         carryLink: carryLink,
+        loginInfo: loginInfo,
         boot: boot,
         account: account,
         isCreator: isCreator,

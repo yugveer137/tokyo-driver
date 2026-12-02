@@ -235,6 +235,7 @@
         <button class="side-btn" id="house-btn" style="background: linear-gradient(135deg, #3fc46b, #1f8a4a)">BUY A HOUSE</button>
         <button class="side-btn" id="sell-btn" style="background: linear-gradient(135deg, #e0567a, #a82a50)">SELL HOUSE</button>
         <button class="side-btn" id="saves-btn" style="background: linear-gradient(135deg, #7a8ca8, #4a5a74)">SAVES</button>
+        <button class="side-btn" id="login-btn" style="background: linear-gradient(135deg, #6a5acd, #3d2f8f)">MY EMAIL &amp; PASSWORD</button>
         <button class="side-btn" id="walk-btn" style="background: linear-gradient(135deg, #52b8ff, #1f7fd0)">WALK (G)</button>
         <button class="side-btn" id="boost-btn" style="background: linear-gradient(135deg, #ff3b4a, #b80d1c)">BOOST (B)</button>
         <button class="side-btn" id="garagedoor-btn" style="display:none;background: linear-gradient(135deg, #d8d8d2, #8a8a84); color: #111">OPEN THE GARAGE</button>
@@ -379,6 +380,11 @@
         <div class="modal-body" id="sell-body"></div>
     </div></div>
     <!-- the backups of your save, to go back to one (save.js, ui.js) -->
+    <!-- what you sign in with: the email and the password or code (ui.js renderLogin, Save.loginInfo) -->
+    <div class="modal" id="login-modal"><div class="modal-box" style="width:min(460px,94vw)">
+        <div class="modal-head"><h2>YOUR LOGIN</h2><button class="toggle-btn" data-close="login-modal">CLOSE</button></div>
+        <div class="modal-body" id="login-body"></div>
+    </div></div>
     <div class="modal" id="saves-modal"><div class="modal-box" style="width:min(600px,94vw)">
         <div class="modal-head"><h2>SAVES</h2><button class="toggle-btn" data-close="saves-modal">CLOSE</button></div>
         <div class="modal-body" id="saves-body"></div>

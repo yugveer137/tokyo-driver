@@ -129,6 +129,7 @@ window.UI = (function () {
             if (W.room || W.ride || W.cuffed || W.passenger || W.pos.distanceTo(Car.body.position) < 5) W.toggle(); else W.getIn();
         };
         $('saves-btn').onclick = () => { Save.backup(); U.renderSaves(); $('saves-modal').classList.add('open'); };
+        $('login-btn').onclick = () => { U.renderLogin(); $('login-modal').classList.add('open'); };
         $('reset-btn').onclick = () => { if (Game.started) Car.reset(); };
         $('tow-btn').onclick = () => { if (Game.started) Features.callTow(); };
         document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $(b.dataset.close).classList.remove('open'));
@@ -188,6 +189,24 @@ window.UI = (function () {
             };
             row.appendChild(text); row.appendChild(go); body.appendChild(row);
         });
+    };
+
+    // MY EMAIL & PASSWORD: what this player signs in with (Save.loginInfo)
+    U.renderLogin = function () {
+        const body = $('login-body'); body.innerHTML = '';
+        const info = Save.loginInfo();
+        const row = (label, value, big) => {
+            const r = document.createElement('div'); r.className = 'own-row';
+            const a = document.createElement('span'); a.textContent = label;
+            const b = document.createElement('b'); b.textContent = value; b.style.userSelect = 'text'; if (big) b.style.fontSize = '1.15rem';
+            r.appendChild(a); r.appendChild(b); body.appendChild(r);
+        };
+        const say = (text) => { const d = document.createElement('div'); d.className = 'own-row'; d.style.opacity = '0.8'; d.style.fontSize = '0.82rem'; d.textContent = text; body.appendChild(d); };
+        if (!info) { say('You are not signed in.'); return; }
+        row(info.creator ? 'Owner email' : 'Email', info.email, true);
+        row(info.creator ? 'Creator password' : 'Your code', info.code || 'not kept on this device', !!info.code);
+        if (info.creator && !info.code) say('The game does not keep your creator password until you have typed it here once. Sign in with I AM CREATOR on this device and it will be shown from then on.');
+        say(info.creator ? 'You type these under I AM CREATOR, at the bottom right of the $25 screen.' : 'You type these on the login page when the game asks who you are.');
     };
 
     U.closeModals = function () { document.querySelectorAll('.modal.open').forEach(m => m.classList.remove('open')); };
