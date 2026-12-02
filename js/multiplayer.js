@@ -45,13 +45,6 @@ window.Multiplayer = (function () {
         if (msg && ms) status.timer = setTimeout(() => status(''), ms);
     }
     const RED = 'rgba(200,0,0,0.85)', GREEN = 'rgba(0,160,60,0.9)';
-    // The link a friend opens. Made on this Mac (localhost) or over home Wi-Fi the page's own
-    // address is one nobody else can reach, so the invite points at the public site instead.
-    function inviteUrl(id) {
-        const h = location.hostname;
-        const local = location.protocol === 'file:' || h === 'localhost' || h === '[::1]' || h.endsWith('.local') || /^(127|10)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(h);
-        return (local ? CFG.SITE : location.origin + location.pathname) + '?room=' + encodeURIComponent(id);
-    }
     // The name a player picks in the Multiplayer menu: kept on this device, shown over their car
     // in other players' games, in the "opened a room" banner and when they join or leave.
     // Letters, digits, spaces and . ' _ - only, 16 at most.
@@ -335,7 +328,7 @@ window.Multiplayer = (function () {
     }
     // the screens before driving, if this player is still on them
     function startDriving() {
-        ['mp-waiting', 'mp-join'].forEach(id => { $(id).style.display = 'none'; });
+        $('mp-join').style.display = 'none';
         if (!Game.started) { UI.enterDriveReady(); $('drive-btn').style.display = 'none'; Game.start(); }
     }
 
@@ -344,13 +337,10 @@ window.Multiplayer = (function () {
         if (M.role) return;
         hideInvite();
         status('Creating your room…');
-        connected().then(p => {
+        connected().then(() => {
+            // (No ROOM READY box with a link to copy: the owner had it taken out, Dec 2026. The
+            // room is announced to everyone playing, and the line at the top says so.)
             M.role = 'host'; M.ready = true; guests = []; nextN = 2; myN = 1;
-            const url = inviteUrl(p.id);
-            $('mp-link').value = url;
-            $('mp-waiting').style.display = 'flex';
-            $('mp-copy').onclick = () => { navigator.clipboard.writeText(url).then(() => { $('mp-copy').textContent = 'COPIED!'; setTimeout(() => $('mp-copy').textContent = 'COPY LINK', 2000); }); };
-            $('mp-skip').onclick = () => { $('mp-waiting').style.display = 'none'; };
             if (!Game.started) { UI.enterDriveReady(); $('drive-btn').style.display = 'none'; Game.start(); }
             announce(true);
             status('Room open. Everyone playing has been asked to join.', null, 5000);
@@ -363,7 +353,6 @@ window.Multiplayer = (function () {
         conn.on('open', () => {
             if (M.role !== 'host' || guests.length + 1 >= MAX_PLAYERS) { send(conn, { t: 'full' }); setTimeout(() => { try { conn.close(); } catch (e) { /* (gone already) */ } }, 500); return; }
             g.n = nextN++; guests.push(g);
-            $('mp-waiting').style.display = 'none';
             const p = Car.body.position;
             send(conn, { t: 'hi', n: g.n, x: p.x, y: p.y, z: p.z, yaw: Car.yaw(), host: myName(), v: CFG.MP_VERSION });
             status((g.name || 'Player ' + g.n) + ' joined!', GREEN, 4000);
@@ -555,7 +544,6 @@ window.Multiplayer = (function () {
         Object.keys(cars).forEach(removeCar);
         Traffic.dropForeign(); clockAhead = 0; clockKnown = false;
         M.role = null; M.ready = false;
-        $('mp-waiting').style.display = 'none';
         status(msg || 'You left the room.', msg ? RED : null, 4000);
         refreshChip(); refreshMenu();
     }
