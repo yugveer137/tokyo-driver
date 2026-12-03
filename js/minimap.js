@@ -62,7 +62,7 @@ window.Minimap = (function () {
         if (window.Game && Game.coinItems) { ctx.fillStyle = '#ffd21e'; Game.coinItems().forEach(m => { ctx.beginPath(); ctx.arc(m.position.x, m.position.z, 1.6 / k, 0, 6.3); ctx.fill(); }); }
         if (window.Traffic) { ctx.fillStyle = '#ff6a6a'; Traffic.cars.forEach(t => { ctx.beginPath(); ctx.arc(t.mesh.position.x, t.mesh.position.z, 1.8 / k, 0, 6.3); ctx.fill(); }); }
         ctx.restore();
-        // The address set on the big map (SelfDrive.pin): a dotted line toward it and the pink
+        // The address set on the big map (SelfDrive.pin): a line toward it (solid: the owner asked for a line instead of dots) and the pink
         // pin itself, or, when it lies off this map, an arrowhead on the rim that way. How far
         // it is goes along the bottom.
         const pin = window.SelfDrive && SelfDrive.pin;
@@ -72,8 +72,8 @@ window.Minimap = (function () {
             const far = Math.hypot(x, y), rim = c - 9, off = far > rim;
             if (off) { x *= rim / far; y *= rim / far; }
             ctx.save(); ctx.translate(c, c);
-            ctx.strokeStyle = '#ff4fa3'; ctx.lineWidth = 2; ctx.setLineDash([4, 5]);
-            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
+            ctx.strokeStyle = '#ff4fa3'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x, y); ctx.stroke();
             ctx.fillStyle = '#ff4fa3'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
             if (off) {
                 ctx.translate(x, y); ctx.rotate(Math.atan2(y, x));
@@ -82,8 +82,8 @@ window.Minimap = (function () {
             ctx.restore();
             const m = Math.hypot(dx, dz), text = m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km';
             ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(c - 26, S - 30, 52, 15);
-            ctx.fillStyle = '#ff9fcb'; ctx.fillText(text, c, S - 22);
+            ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(c - 26, S - 44, 52, 15);            // (clear of the N when north is at the bottom)
+            ctx.fillStyle = '#ff9fcb'; ctx.fillText(text, c, S - 36);
         }
         // player arrow (always centre, pointing up)
         ctx.save(); ctx.translate(c, c);
