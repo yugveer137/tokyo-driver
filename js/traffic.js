@@ -244,7 +244,13 @@ window.Traffic = (function () {
         }
         // players near each other share the MAX between them
         near = sharers(playerPos);
-        const mine = Math.ceil(T.MAX / (1 + near.length));
+        // A passenger in another player's car runs no traffic of their own: the driver's game
+        // already runs it for that spot. (Passengers are left out of everybody's count of who
+        // is near, so with two friends in his car the owner's road carried 96 cars, the driver's
+        // 46 and 23 from each passenger, and it jammed solid.)
+        const riding = !!(window.Walk && Walk.passenger);
+        if (riding && own) { T.cars.filter(c => !c.foreign && !c.fixed).forEach(remove); own = 0; }
+        const mine = riding ? 0 : Math.ceil(T.MAX / (1 + near.length));
         if (own < mine && Math.random() < 0.5) spawn(playerPos);
         else if (own > mine && frame++ % 20 === 0) {                      // too many now that someone has come near: the farthest of mine goes
             let far = null, fd = 80;
