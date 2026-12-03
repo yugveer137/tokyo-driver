@@ -24,6 +24,18 @@ window.SelfDrive = (function () {
     // to. Only the Waymo drives itself; the map is still there to look at.
     S.view = { kind: 'overview' };
     S.pick = null;                                                     // set by the Uber: a click on a city is handed to it instead of opening the street map
+    // An address to drive to yourself (the owner asked: set an address on the map without the
+    // car driving itself, and see it on the little map). The MAP button and M open the map to
+    // set one: a click on a street corner, or on open ground for the nearest spot on a freeway,
+    // puts a pin there (S.pin: { p, label }) and nothing more, whatever the car. The Waymo's
+    // SELF DRIVE button opens the same map in 'drive' mode, where a click also drives there.
+    // minimap.js shows the pin, or which way it lies and how far when it is off the little map.
+    S.mode = 'pin'; S.pin = null;
+    S.setPin = function (p, label) {
+        S.pin = { p: new THREE.Vector3(p.x, p.y || 0, p.z), label: label || 'the spot you picked' };
+        UI.toast('Address set: ' + S.pin.label + '. Follow the pink pin on the little map.', 3500);
+    };
+    S.clearPin = function () { S.pin = null; };
     let hits = [];                                                     // city boxes on the overview, for clicks
     const MAP = { z0: -900, z1: 29100, x0: -3300, x1: 5100, top: 22, bottom: 36 };   // the world rectangle shown, and the canvas margins
     const mapX = (z) => PAD + (z - MAP.z0) / (MAP.z1 - MAP.z0) * (W - 2 * PAD);
@@ -41,9 +53,10 @@ window.SelfDrive = (function () {
     S.showCity = function (city) { S.view = { kind: 'city', city }; S.draw(); };
     S.draw = function () {
         const title = document.getElementById('map-title'), back = document.getElementById('map-back');
-        const stop = document.getElementById('map-cancel'); if (stop) stop.style.display = S.pick ? 'none' : '';   // (picking a city for an Uber: nothing to stop)
+        const stop = document.getElementById('map-cancel'); if (stop) stop.style.display = S.pick || !S.active ? 'none' : '';   // (picking a city for an Uber, or nothing self-driving: nothing to stop)
+        const clear = document.getElementById('map-clear'); if (clear) clear.style.display = S.pin && !S.pick ? '' : 'none';
         if (S.view.kind === 'city') { drawCity(S.view.city); if (title) title.textContent = S.view.city.name.toUpperCase() + ' STREETS'; if (back) back.style.display = ''; return; }
-        if (title) title.textContent = S.pick ? 'UBER: WHERE TO?' : 'MAP'; if (back) back.style.display = 'none';
+        if (title) title.textContent = S.pick ? 'UBER: WHERE TO?' : S.mode === 'drive' && canSelfDrive() ? 'SELF DRIVE: WHERE TO?' : 'MAP'; if (back) back.style.display = 'none';
         drawOverview();
     };
     function drawOverview() {
@@ -92,8 +105,15 @@ window.SelfDrive = (function () {
             ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke();
         }
         if (S.dest) drawCross(toMap(S.dest));
+        if (S.pin) drawPin(ctx, toMap(S.pin.p));
         ctx.fillStyle = '#9ab'; ctx.font = '12px sans-serif'; ctx.textAlign = 'left';
-        ctx.fillText(S.pick ? 'North is left. Click the city you want a ride to.' : canSelfDrive() ? 'North is left. Click a city for its street map, or near a freeway to self-drive there.' : 'North is left. Click a city for its street map. Only the Waymo drives itself (GARAGE).', PAD, H - 12);
+        ctx.fillText(S.pick ? 'North is left. Click the city you want a ride to.' : S.mode === 'drive' && canSelfDrive() ? 'North is left. Click a city for its street map, or near a freeway to self-drive there.' : 'North is left. Click a city for its street map and set an address there, or click near a freeway.', PAD, H - 12);
+    }
+    // the address pin: pink, ringed in white
+    function drawPin(ctx, m) {
+        ctx.fillStyle = '#ff4fa3'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(m.x, m.y, 7, 0, 6.3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(m.x, m.y, 2.2, 0, 6.3); ctx.fill();
     }
     function drawCross(m) {
         ctx.strokeStyle = '#ff5d7a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(m.x - 7, m.y - 7); ctx.lineTo(m.x + 7, m.y + 7); ctx.moveTo(m.x + 7, m.y - 7); ctx.lineTo(m.x - 7, m.y + 7); ctx.stroke();
@@ -153,6 +173,7 @@ window.SelfDrive = (function () {
         ctx.fillStyle = '#ffd21e'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('★', m.toX(c.lmX), m.toZ(c.lmZ) + 5);
         if (Car.body) { const l = c.toLocal(Car.body.position.x, Car.body.position.z); if (Math.abs(l.lx) < c.W + 200 && Math.abs(l.lz) < c.D + 200) { ctx.fillStyle = '#7cf7a8'; ctx.beginPath(); ctx.arc(m.toX(l.lx), m.toZ(l.lz), 6, 0, 6.3); ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.stroke(); } }
         if (S.dest && !small) { const l = c.toLocal(S.dest.x, S.dest.z); if (Math.abs(l.lx) < c.W + 200 && Math.abs(l.lz) < c.D + 200) drawCross({ x: m.toX(l.lx), y: m.toZ(l.lz) }); }
+        if (S.pin && !small) { const l = c.toLocal(S.pin.p.x, S.pin.p.z); if (Math.abs(l.lx) < c.W + 200 && Math.abs(l.lz) < c.D + 200) drawPin(ctx, { x: m.toX(l.lx), y: m.toZ(l.lz) }); }
         // extra marks (robbery houses): dots, the highlighted one with a ring
         (extras.marks || []).forEach(mk => {
             const l = c.toLocal(mk.p.x, mk.p.z), x = m.toX(l.lx), y = m.toZ(l.lz);
@@ -164,7 +185,7 @@ window.SelfDrive = (function () {
         });
         if (!small) {
             ctx.fillStyle = '#9ab'; ctx.font = '12px sans-serif'; ctx.textAlign = 'left';
-            ctx.fillText(canSelfDrive() ? 'Click a street corner and the Waymo drives there.' : 'Only the Waymo drives itself: pick it in the GARAGE.', PAD, H - 12);
+            ctx.fillText(S.mode === 'drive' && canSelfDrive() ? 'Click a street corner and the Waymo drives there.' : 'Click a street corner to set your address. You drive there yourself: the little map shows the way.', PAD, H - 12);
         }
     }
     // draw a city's street map on any canvas (the robbery side map)
@@ -186,16 +207,17 @@ window.SelfDrive = (function () {
             const hit = hits.find(h => mx >= h.x0 && mx <= h.x1 && my >= h.y0 && my <= h.y1);
             if (S.pick) { if (hit) S.pick(hit.city); else UI.toast('Click a city on the map', 2000); return; }
             if (hit) { S.showCity(hit.city); return; }
-            if (!canSelfDrive()) { UI.toast('Only the Waymo drives itself — pick it in the GARAGE. Click a city to see its streets.', 3000); return; }
-            S.goTo(fromMap(mx, my));
+            const spot = fromMap(mx, my), fw = World.freewayAt ? World.freewayAt(spot).fw : null;
             UI.closeModals();
+            if (S.mode === 'drive' && canSelfDrive()) S.goTo(spot);
+            S.setPin(spot, fw ? fw.name : 'the freeway');
             return;
         }
         const c = S.view.city, m = cityScale(c, mainG());
-        const a = addressAt(c, m.fromX(mx), m.fromZ(my));
-        if (!canSelfDrive()) { UI.toast(a.name + ', ' + c.name + ' — only the Waymo drives itself (GARAGE)', 3000); return; }
-        S.goTo(c.toWorld(a.lx, a.lz), { label: a.name + ', ' + c.name });
+        const a = addressAt(c, m.fromX(mx), m.fromZ(my)), spot = c.toWorld(a.lx, a.lz), label = a.name + ', ' + c.name;
         UI.closeModals();
+        if (S.mode === 'drive' && canSelfDrive()) S.goTo(spot, { label });
+        S.setPin(spot, label);
     }
 
     // ---------- self-drive ----------
@@ -439,6 +461,11 @@ window.SelfDrive = (function () {
     };
     let idle = 0, btnShown = null;
     S.update = function (dt) {
+        // the address pin: there, on foot or in the car, is within 30 m of it
+        if (S.pin && Car.body) {
+            const me = window.Walk && Walk.active ? Walk.pos : Car.body.position;
+            if (Math.hypot(S.pin.p.x - me.x, S.pin.p.z - me.z) < 30) { UI.toast('You have arrived: ' + S.pin.label + '.', 3500); S.pin = null; }
+        }
         const hands = Car.keys.fwd || Car.keys.back || Car.keys.left || Car.keys.right;
         const waymo = canSelfDrive();
         if (waymo !== btnShown) { const b = document.getElementById('selfdrive-btn'); if (b) b.style.display = waymo ? '' : 'none'; btnShown = waymo; }
