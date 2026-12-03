@@ -214,6 +214,7 @@
             Races.update(dt);
             SelfDrive.update(dt);
             Uber.update(dt);
+            Nav.update(dt);
             Rental.update(dt);
             Multiplayer.update(dt);
         }

@@ -58,13 +58,21 @@ window.Minimap = (function () {
             }
             ctx.stroke();
         });
+        // the way to the address set on the big map, along the roads (nav.js)
+        const way = window.Nav && Nav.route;
+        if (way && way.pts.length > 1) {
+            ctx.strokeStyle = '#ff4fa3'; ctx.lineWidth = 3.2 / k;
+            ctx.beginPath(); way.pts.forEach((q, i) => { if (i) ctx.lineTo(q.x, q.z); else ctx.moveTo(q.x, q.z); }); ctx.stroke();
+        }
         // coins and traffic
         if (window.Game && Game.coinItems) { ctx.fillStyle = '#ffd21e'; Game.coinItems().forEach(m => { ctx.beginPath(); ctx.arc(m.position.x, m.position.z, 1.6 / k, 0, 6.3); ctx.fill(); }); }
         if (window.Traffic) { ctx.fillStyle = '#ff6a6a'; Traffic.cars.forEach(t => { ctx.beginPath(); ctx.arc(t.mesh.position.x, t.mesh.position.z, 1.8 / k, 0, 6.3); ctx.fill(); }); }
         ctx.restore();
-        // The address set on the big map (SelfDrive.pin): a line toward it (solid: the owner asked for a line instead of dots) and the pink
-        // pin itself, or, when it lies off this map, an arrowhead on the rim that way. How far
-        // it is goes along the bottom.
+        // The address set on the big map (SelfDrive.pin): the pink pin itself, or, when it lies
+        // off this map, an arrowhead on the rim that way; how far it is goes along the bottom.
+        // The line to it is the route above, laid along the roads: the first one ran straight
+        // from the car to the pin, across the fields, and the owner wanted it on the freeway
+        // (it is only drawn straight when there is no route).
         const pin = window.SelfDrive && SelfDrive.pin;
         if (pin) {
             const dx = pin.p.x - playerPos.x, dz = pin.p.z - playerPos.z, sn = Math.sin(yaw), cs = Math.cos(yaw);
@@ -72,8 +80,7 @@ window.Minimap = (function () {
             const far = Math.hypot(x, y), rim = c - 9, off = far > rim;
             if (off) { x *= rim / far; y *= rim / far; }
             ctx.save(); ctx.translate(c, c);
-            ctx.strokeStyle = '#ff4fa3'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x, y); ctx.stroke();
+            if (!way) { ctx.strokeStyle = '#ff4fa3'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x, y); ctx.stroke(); }
             ctx.fillStyle = '#ff4fa3'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
             if (off) {
                 ctx.translate(x, y); ctx.rotate(Math.atan2(y, x));
