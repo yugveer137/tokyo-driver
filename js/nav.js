@@ -88,10 +88,10 @@ window.Nav = (function () {
         const onDeck = (road) => {
             const n = Road.nearest(road, p), f = n.frame;
             if (n.dist > road.width / 2 + 3 || Math.abs(p.y - f.p.y) > 5) return null;
-            return { road, s: n.s + (p.x - f.p.x) * f.tan.x + (p.z - f.p.z) * f.tan.z, t: fx * f.tan.x + fz * f.tan.z >= 0 ? 1 : -1 };
+            return { road, s: n.s + (p.x - f.p.x) * f.tan.x + (p.z - f.p.z) * f.tan.z, t: fx * f.tan.x + fz * f.tan.z >= 0 ? 1 : -1, lat: (p.x - f.p.x) * f.right.x + (p.z - f.p.z) * f.right.z };
         };
         const f = onDeck(World.freewayAt(p).fw);
-        if (f) return { kind: 'fw', fw: f.road, s: f.s, t: f.t };
+        if (f) return { kind: 'fw', fw: f.road, s: f.s, t: f.t, lat: f.lat };
         let b = null;
         Road.all.forEach(r => { if (!b && r.isBridge && built(r)) b = onDeck(r); });
         if (b) { const owner = World.cities.find(c => c.bridge && c.roads.indexOf(b.road) !== -1); if (owner) return { kind: 'bridge', road: b.road, s: b.s, t: b.t, bridge: bridgeOf(owner) }; }
@@ -142,12 +142,22 @@ window.Nav = (function () {
         // --- on a freeway ---
         if (here.kind === 'fw') {
             const fw = here.fw, t = here.t, s = here.s;
+            // The line as far as the exit and on down its ramp. `turn` is where in `pts` the ramp
+            // begins: the little map draws the ramp part in yellow with an arrowhead, because an
+            // exit runs beside its freeway for the first stretch and a line all of one colour
+            // looked as if it went straight on (the owner missed the Bay Bridge that way). The
+            // exit can still be taken for 140 m after it peels off (there is no wall yet), so
+            // "turn round" waits that long; and inside the last 900 m it says so if you are not
+            // in the right-hand lane.
             const leg = (sLeave, name, then, ramp) => {
                 const left = (sLeave - s) * t;
-                if (left < -40) return { pts: along(fw, s, s + t * 500, t), text: 'Turn round: ' + name + ' is behind you. Take the next exit and come back.' };
-                const pts = along(fw, s, sLeave, t);
-                if (ramp && left < 4900) whole(ramp).forEach(q => pts.push(q));
-                return { pts, text: (left > 450 ? name + ' in ' + far(left) : name + ': exit now, keep right') + (then || ''), key: name, left };
+                if (left < -140) return { pts: along(fw, s, s + t * 500, t), text: 'Turn round: ' + name + ' is behind you. Take the next exit and come back.' };
+                const pts = left > 0 ? along(fw, s, sLeave, t) : [me.clone()];
+                let turn = -1;
+                if (ramp && left < 4900) { turn = pts.length; whole(ramp).slice(Math.max(0, Math.floor(-left / 12))).forEach(q => pts.push(q)); }
+                const wrongLane = left < 900 && Math.abs(here.lat - lane(fw, t)) > 2.6;
+                const text = (left > 450 ? name + ' in ' + far(left) : '\u2197 ' + name + ': exit now') + (then || '');
+                return { pts, turn, text: text + (wrongLane ? ' \u00b7 MOVE TO THE RIGHT LANE' : left > 450 ? '' : ' \u00b7 keep right'), key: name, left };
             };
             if (spot && spot.fw === fw) {                                       // the address is on this freeway
                 const left = (spot.n.s - s) * t;
@@ -204,7 +214,16 @@ window.Nav = (function () {
             return { pts: streets(c, me, V(mine.x, me.y, mine.z), yaw).concat(line), text: 'Take ' + k.name + ' to ' + next.city.name };
         }
 
-        // --- out in the open (a country road, a ramp, the grass): along the country road if you are on one ---
+        // --- on a ramp: down it to its end ---
+        let ramp = null, near = 7;
+        Road.all.forEach(r => { if (r.type !== 'ramp' || !built(r)) return; const n = Road.nearest(r, me); if (n.dist < near && Math.abs(n.frame.p.y - me.y) < 4) { near = n.dist; ramp = { r, s: n.s }; } });
+        if (ramp) {
+            const pts = [me.clone()];
+            for (let q = ramp.s + 6; q < ramp.r.length; q += 12) pts.push(Road.at(ramp.r, q, 0).p);
+            pts.push(Road.at(ramp.r, ramp.r.length, 0).p);
+            return { pts, turn: 0, text: 'Follow the ramp' + (ramp.r.name ? ': ' + ramp.r.name : '') };
+        }
+        // --- out in the open (a country road, the grass): along the country road if you are on one ---
         const k = (World.connectors || []).find(q => q.road && built(q.road) && Road.nearest(q.road, me).dist < 25);
         if (k) {
             const toB = flat(k.b, pin.p) < flat(k.a, pin.p), n = Road.nearest(k.road, me), end = toB === (flat(Road.at(k.road, k.road.length, 0).p, k.b) < flat(Road.at(k.road, 0, 0).p, k.b)) ? k.road.length : 0;

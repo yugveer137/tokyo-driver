@@ -61,8 +61,21 @@ window.Minimap = (function () {
         // the way to the address set on the big map, along the roads (nav.js)
         const way = window.Nav && Nav.route;
         if (way && way.pts.length > 1) {
-            ctx.strokeStyle = '#ff4fa3'; ctx.lineWidth = 3.2 / k;
-            ctx.beginPath(); way.pts.forEach((q, i) => { if (i) ctx.lineTo(q.x, q.z); else ctx.moveTo(q.x, q.z); }); ctx.stroke();
+            // pink along the road you are on; from where the way leaves it by a ramp (way.turn),
+            // yellow and thicker, with an arrowhead a little way down the ramp
+            const turn = way.turn >= 0 ? way.turn : way.pts.length, stroke = (from, to, colour, width) => {
+                if (to - from < 1) return;
+                ctx.strokeStyle = colour; ctx.lineWidth = width / k;
+                ctx.beginPath(); for (let i = from; i <= to; i++) { const q = way.pts[i]; if (i === from) ctx.moveTo(q.x, q.z); else ctx.lineTo(q.x, q.z); } ctx.stroke();
+            };
+            stroke(0, Math.min(turn, way.pts.length - 1), '#ff4fa3', 3.2);
+            if (turn < way.pts.length - 1) {
+                stroke(Math.max(0, turn - 1), way.pts.length - 1, '#ffd21e', 4.4);
+                const i = Math.min(way.pts.length - 2, turn + 7), a = way.pts[i], b = way.pts[i + 1], d = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+                const ux = (b.x - a.x) / d, uz = (b.z - a.z) / d, size = 9 / k;
+                ctx.fillStyle = '#ffd21e'; ctx.strokeStyle = '#1a1200'; ctx.lineWidth = 1 / k;
+                ctx.beginPath(); ctx.moveTo(a.x + ux * size, a.z + uz * size); ctx.lineTo(a.x - ux * size * 0.5 - uz * size * 0.7, a.z - uz * size * 0.5 + ux * size * 0.7); ctx.lineTo(a.x - ux * size * 0.5 + uz * size * 0.7, a.z - uz * size * 0.5 - ux * size * 0.7); ctx.closePath(); ctx.fill(); ctx.stroke();
+            }
         }
         // coins and traffic
         if (window.Game && Game.coinItems) { ctx.fillStyle = '#ffd21e'; Game.coinItems().forEach(m => { ctx.beginPath(); ctx.arc(m.position.x, m.position.z, 1.6 / k, 0, 6.3); ctx.fill(); }); }
@@ -91,6 +104,20 @@ window.Minimap = (function () {
             ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(c - 26, S - 44, 52, 15);            // (clear of the N when north is at the bottom)
             ctx.fillStyle = '#ff9fcb'; ctx.fillText(text, c, S - 36);
+        }
+        // An exit to take within a kilometre: a yellow turn sign on the map. The ramp runs along
+        // the edge of the freeway for its first 200 m, further than this map shows, so the
+        // line alone went straight up the road and the owner drove past the Bay Bridge.
+        if (way && way.left != null && way.left < 1000) {
+            const x = c + 8, y = 32;
+            ctx.fillStyle = '#ffd21e'; ctx.strokeStyle = '#1a1200'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.rect(x, y, 58, 30); ctx.fill(); ctx.stroke();
+            ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';                     // the bent arrow: up, then off to the right
+            ctx.beginPath(); ctx.moveTo(x + 9, y + 25); ctx.lineTo(x + 9, y + 16); ctx.lineTo(x + 18, y + 7); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(x + 11, y + 6); ctx.lineTo(x + 19, y + 6); ctx.lineTo(x + 19, y + 14); ctx.stroke();
+            ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+            ctx.fillStyle = '#1a1200'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('EXIT', x + 40, y + 9); ctx.fillText(way.left < 450 ? 'NOW' : Math.round(way.left / 10) * 10 + ' m', x + 40, y + 21);
         }
         // player arrow (always centre, pointing up)
         ctx.save(); ctx.translate(c, c);
