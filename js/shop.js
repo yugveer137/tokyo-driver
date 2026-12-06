@@ -316,11 +316,19 @@ window.Shop = (function () {
         UI.toast('Home: ' + o.address + '. Get out (G), walk to the door and press E.', 5000);
     };
     // the panels close and the car is put on the street outside a house
+    // where a car stops in the street outside a house
+    const kerb = (city, plan) => city.toWorld(plan.lx + plan.side * (City.SETBACK + city.street / 2 - 2.5), plan.lz);
+    // The houses you own as places to drive to, for the GO HOME buttons on the map
+    // (selfdrive.js): the address, the city, and the spot in the street outside.
+    S.homes = () => houses.map(o => {
+        const city = cityOf(o.city); if (!city) return null;
+        return { key: o.key, address: o.address, cityName: city.name, spot: kerb(city, planOf(o)) };
+    }).filter(Boolean);
     function driveTo(city, plan) {
         UI.closeModals();
         if (window.Walk && Walk.active) { if (window.Places && Places.inside) Places.leave(); Walk.getIn(); }
         World.travelTo(city);
-        const p = city.toWorld(plan.lx + plan.side * (City.SETBACK + city.street / 2 - 2.5), plan.lz);
+        const p = kerb(city, plan);
         Terrain.update(p); World.update(p, true);
         Car.teleport(p.x, Terrain.height(p.x, p.z) + 1.2, p.z, city.heading);
     }

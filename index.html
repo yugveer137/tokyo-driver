@@ -83,6 +83,8 @@
         #toast { position: fixed; left: 50%; top: 26%; transform: translateX(-50%); background: #000a; border: 1px solid #fff3; border-radius: 10px; padding: 10px 18px; font-weight: 700; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
         #toast.show { opacity: 1; }
         /* the Uber: the ride options over the map, the line that says where your ride is, and the fade as you get in and out */
+        #map-homes { display: none; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 2px 8px; font-weight: 700; }
+        #map-homes .toggle-btn { background: #2e9e5b; border-color: #7cf7a8; }
         #uber-options { display: none; border-radius: 10px; background: rgba(8,10,16,0.93); padding: 16px; }
         #uber-options.open { display: block; }
         #uber-options h3 { margin: 0 0 4px; font-size: 1.15rem; }
@@ -414,7 +416,7 @@
     </div></div>
     <div class="modal" id="map-modal"><div class="modal-box" style="width:min(1000px,96vw)">
         <div class="modal-head"><h2 id="map-title">MAP</h2><button class="toggle-btn" id="map-back" style="display:none">&#9664; ALL CITIES</button><button class="toggle-btn" id="map-clear" style="display:none">CLEAR ADDRESS</button><button class="toggle-btn" id="map-cancel">STOP SELF-DRIVE</button><button class="toggle-btn" data-close="map-modal">CLOSE</button></div>
-        <div class="modal-body" style="padding:8px;position:relative"><canvas id="map-canvas" style="width:100%;border-radius:10px;cursor:crosshair"></canvas><div id="uber-options"></div></div>
+        <div class="modal-body" style="padding:8px;position:relative"><div id="map-homes"></div><canvas id="map-canvas" style="width:100%;border-radius:10px;cursor:crosshair"></canvas><div id="uber-options"></div></div>
     </div></div>
     <div class="modal" id="damage-modal"><div class="modal-box" style="width:min(420px,94vw)">
         <div class="modal-head"><h2>DAMAGE</h2><button class="toggle-btn" data-close="damage-modal">CLOSE</button></div>

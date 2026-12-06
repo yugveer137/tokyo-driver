@@ -51,10 +51,31 @@ window.SelfDrive = (function () {
     const canSelfDrive = () => !!(Car.data && Car.data.isWaymo);
     S.showOverview = function () { S.view = { kind: 'overview' }; S.draw(); };
     S.showCity = function (city) { S.view = { kind: 'city', city }; S.draw(); };
+    // GO HOME (the owner asked, Dec 2026): above the map, a button for every house you own,
+    // side by side in a line. A click sets that house as the address, the spot in the street
+    // outside it, as a click on the map would; the Waymo in 'drive' mode drives there too.
+    function drawHomes() {
+        const row = document.getElementById('map-homes'); if (!row) return;
+        const homes = S.pick || !window.Shop || !Shop.homes ? [] : Shop.homes();     // (not while picking a city for an Uber)
+        row.innerHTML = ''; row.style.display = homes.length ? 'flex' : 'none';
+        if (!homes.length) return;
+        const says = document.createElement('span'); says.textContent = homes.length > 1 ? 'GO HOME TO:' : 'GO HOME:'; row.appendChild(says);
+        homes.forEach(h => {
+            const b = document.createElement('button'); b.className = 'toggle-btn'; b.textContent = h.address + ', ' + h.cityName;
+            b.onclick = () => {
+                const label = 'home, ' + h.address + ', ' + h.cityName;
+                UI.closeModals();
+                if (S.mode === 'drive' && canSelfDrive()) S.goTo(h.spot, { label });
+                S.setPin(h.spot, label);
+            };
+            row.appendChild(b);
+        });
+    }
     S.draw = function () {
         const title = document.getElementById('map-title'), back = document.getElementById('map-back');
         const stop = document.getElementById('map-cancel'); if (stop) stop.style.display = S.pick || !S.active ? 'none' : '';   // (picking a city for an Uber, or nothing self-driving: nothing to stop)
         const clear = document.getElementById('map-clear'); if (clear) clear.style.display = S.pin && !S.pick ? '' : 'none';
+        drawHomes();
         if (S.view.kind === 'city') { drawCity(S.view.city); if (title) title.textContent = S.view.city.name.toUpperCase() + ' STREETS'; if (back) back.style.display = ''; return; }
         if (title) title.textContent = S.pick ? 'UBER: WHERE TO?' : S.mode === 'drive' && canSelfDrive() ? 'SELF DRIVE: WHERE TO?' : 'MAP'; if (back) back.style.display = 'none';
         drawOverview();
