@@ -63,6 +63,7 @@ window.Rental = (function () {
         const minutes = Math.max(1, Math.floor(left * 1440));                // (the last hour, by the minute: a minute on the clock is ten seconds)
         return minutes + (minutes === 1 ? ' minute' : ' minutes');
     }
+    R.leftText = leftText;                                               // (driver.js counts a hired driver's days the same way)
     // why a car cannot change hands right now, or null
     function busy() {
         if (!Car.body) return 'Not yet';

@@ -137,21 +137,46 @@ window.Car = (function () {
             group.add(l); group.add(l.target); return l;
         });
 
-        let interior = null;
-        if (window.CarModels && CarModels.buildInterior) {
-            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: mapTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture(), passenger: data.isUber ? (data.driver || true) : false }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
-            if (interior) { interior.visible = false; interior.renderOrder = 999; scene.add(interior); }
-        }
+        const interior = cabin(data, data.isUber ? (data.driver || true) : false);
+        C.chauffeur = null;
         C.body = body; C.vehicle = vehicle; C.group = group; C.wheels = wheels; C.headlights = lights; C.interior = interior;
         C.gear = 1; steer = 0;
         camPos.set(pos.x, pos.y + 6, pos.z - 14);
+    };
+
+    // The inside of the car, for the view from the seat. `who` is whoever else is at the wheel
+    // (an Uber's driver by name, a hired driver by her look): the cabin is then built to be
+    // seen from the back seat, with that person in front (CarModels' backSeatView).
+    function cabin(data, who) {
+        let interior = null;
+        if (window.CarModels && CarModels.buildInterior) {
+            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: mapTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture(), passenger: who || false }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
+            if (interior) { interior.visible = false; interior.renderOrder = 999; scene.add(interior); }
+        }
+        return interior;
+    }
+    function dropCabin() {
+        if (!C.interior) return;
+        scene.remove(C.interior);
+        if (C.interior.userData.driver) Peds.dispose(C.interior.userData.driver);      // (an Uber's driver, a hired driver)
+        C.interior = null;
+    }
+    // A hired driver takes the wheel of your own car, or gives it back (driver.js): only the
+    // inside is rebuilt, the car itself is left alone, so it can happen at any speed.
+    C.chauffeur = null;
+    C.setChauffeur = function (who) {
+        who = who || null;
+        if (!C.body || !C.data || C.data.isUber || C.chauffeur === who) return;
+        dropCabin();
+        C.interior = cabin(C.data, who);
+        C.chauffeur = who;
     };
 
     C.destroy = function () {
         if (!C.body) return;
         C.vehicle.removeFromWorld(world); world.removeBody(C.body);
         scene.remove(C.group); C.wheels.forEach(w => scene.remove(w));
-        if (C.interior) { scene.remove(C.interior); if (C.interior.userData.driver) Peds.dispose(C.interior.userData.driver); }   // (an Uber's driver)
+        dropCabin();
         C.body = C.vehicle = C.group = C.interior = null; C.wheels = [];
     };
 
@@ -468,7 +493,7 @@ window.Car = (function () {
         tmpQ.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
         if (C.view === 'cockpit') {
             // (in an Uber you sit in the back, between the front seats, and somebody else drives: CarModels' backSeatView)
-            const back = !!(C.data && C.data.isUber);
+            const back = !!(C.data && C.data.isUber) || !!C.chauffeur;             // (...and so does a driver you hired, while she is driving)
             if (back) tmpV.set(0.02, 0.86, -1.0); else tmpV.set(0.3, 0.74, -0.08);
             tmpV.applyQuaternion(tmpQ).add(b.position);
             camera.position.copy(tmpV);

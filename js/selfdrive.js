@@ -31,9 +31,9 @@ window.SelfDrive = (function () {
     // SELF DRIVE button opens the same map in 'drive' mode, where a click also drives there.
     // minimap.js shows the pin, or which way it lies and how far when it is off the little map.
     S.mode = 'pin'; S.pin = null;
-    S.setPin = function (p, label) {
+    S.setPin = function (p, label, quiet) {
         S.pin = { p: new THREE.Vector3(p.x, p.y || 0, p.z), label: label || 'the spot you picked' };
-        UI.toast('Address set: ' + S.pin.label + '. Follow the pink pin on the little map.', 3500);
+        if (!quiet) UI.toast('Address set: ' + S.pin.label + '. Follow the pink pin on the little map.', 3500);
     };
     S.clearPin = function () { S.pin = null; };
     let hits = [];                                                     // city boxes on the overview, for clicks
@@ -48,7 +48,14 @@ window.SelfDrive = (function () {
         World.freeways.forEach(fw => { const n = Road.nearest(fw, p); if (!best || n.dist < best.n.dist) best = { fw, n }; });
         return Road.at(best.fw, best.n.s, 0).p;
     }
-    const canSelfDrive = () => !!(Car.data && Car.data.isWaymo);
+    // Who can drive a car without you: the Waymo, and a driver you hired (driver.js), who
+    // drives whatever car you are in. With her, an address set on the map is where she goes,
+    // in either mode of the map.
+    const isWaymo = () => !!(Car.data && Car.data.isWaymo);
+    const hired = () => !!(window.Driver && Driver.hired() && Car.data && !Car.data.isUber);
+    const canSelfDrive = () => isWaymo() || hired();
+    const drives = () => canSelfDrive() && (S.mode === 'drive' || hired());
+    const who = () => hired() && !isWaymo() ? Driver.name : null;
     S.showOverview = function () { S.view = { kind: 'overview' }; S.draw(); };
     S.showCity = function (city) { S.view = { kind: 'city', city }; S.draw(); };
     // GO HOME (the owner asked, Dec 2026): above the map, a button for every house you own,
@@ -65,8 +72,9 @@ window.SelfDrive = (function () {
             b.onclick = () => {
                 const label = 'home, ' + h.address + ', ' + h.cityName;
                 UI.closeModals();
-                if (S.mode === 'drive' && canSelfDrive()) S.goTo(h.spot, { label });
-                S.setPin(h.spot, label);
+                const go = drives();
+                S.setPin(h.spot, label, go);
+                if (go) S.goTo(h.spot, { label });
             };
             row.appendChild(b);
         });
@@ -77,7 +85,7 @@ window.SelfDrive = (function () {
         const clear = document.getElementById('map-clear'); if (clear) clear.style.display = S.pin && !S.pick ? '' : 'none';
         drawHomes();
         if (S.view.kind === 'city') { drawCity(S.view.city); if (title) title.textContent = S.view.city.name.toUpperCase() + ' STREETS'; if (back) back.style.display = ''; return; }
-        if (title) title.textContent = S.pick ? 'UBER: WHERE TO?' : S.mode === 'drive' && canSelfDrive() ? 'SELF DRIVE: WHERE TO?' : 'MAP'; if (back) back.style.display = 'none';
+        if (title) title.textContent = S.pick ? 'UBER: WHERE TO?' : drives() ? (who() ? who().toUpperCase() + ' DRIVES: WHERE TO?' : 'SELF DRIVE: WHERE TO?') : 'MAP'; if (back) back.style.display = 'none';
         drawOverview();
     };
     function drawOverview() {
@@ -128,7 +136,7 @@ window.SelfDrive = (function () {
         if (S.dest) drawCross(toMap(S.dest));
         if (S.pin) drawPin(ctx, toMap(S.pin.p));
         ctx.fillStyle = '#9ab'; ctx.font = '12px sans-serif'; ctx.textAlign = 'left';
-        ctx.fillText(S.pick ? 'North is left. Click the city you want a ride to.' : S.mode === 'drive' && canSelfDrive() ? 'North is left. Click a city for its street map, or near a freeway to self-drive there.' : 'North is left. Click a city for its street map and set an address there, or click near a freeway.', PAD, H - 12);
+        ctx.fillText(S.pick ? 'North is left. Click the city you want a ride to.' : drives() ? 'North is left. Click a city for its street map, or near a freeway to ' + (who() ? 'have ' + who() + ' drive you there.' : 'self-drive there.') : 'North is left. Click a city for its street map and set an address there, or click near a freeway.', PAD, H - 12);
     }
     // the address pin: pink, ringed in white
     function drawPin(ctx, m) {
@@ -206,7 +214,7 @@ window.SelfDrive = (function () {
         });
         if (!small) {
             ctx.fillStyle = '#9ab'; ctx.font = '12px sans-serif'; ctx.textAlign = 'left';
-            ctx.fillText(S.mode === 'drive' && canSelfDrive() ? 'Click a street corner and the Waymo drives there.' : 'Click a street corner to set your address. You drive there yourself: the little map shows the way.', PAD, H - 12);
+            ctx.fillText(drives() ? 'Click a street corner and ' + (who() || 'the Waymo') + ' drives there.' : 'Click a street corner to set your address. You drive there yourself: the little map shows the way.', PAD, H - 12);
         }
     }
     // draw a city's street map on any canvas (the robbery side map)
@@ -230,21 +238,24 @@ window.SelfDrive = (function () {
             if (hit) { S.showCity(hit.city); return; }
             const spot = fromMap(mx, my), fw = World.freewayAt ? World.freewayAt(spot).fw : null;
             UI.closeModals();
-            if (S.mode === 'drive' && canSelfDrive()) S.goTo(spot);
-            S.setPin(spot, fw ? fw.name : 'the freeway');
+            const go = drives(), label = fw ? fw.name : 'the freeway';
+            S.setPin(spot, label, go);
+            if (go) S.goTo(spot, { label });
             return;
         }
         const c = S.view.city, m = cityScale(c, mainG());
         const a = addressAt(c, m.fromX(mx), m.fromZ(my)), spot = c.toWorld(a.lx, a.lz), label = a.name + ', ' + c.name;
         UI.closeModals();
-        if (S.mode === 'drive' && canSelfDrive()) S.goTo(spot, { label });
-        S.setPin(spot, label);
+        const go = drives();
+        S.setPin(spot, label, go);
+        if (go) S.goTo(spot, { label });
     }
 
     // ---------- self-drive ----------
     S.goTo = function (point, opts) {
         opts = opts || {};
         if (!opts.tow && !opts.ride && !canSelfDrive()) { UI.toast('Only the Waymo drives itself — pick it in the GARAGE', 3000); return; }   // (opts.ride: an Uber's driver is driving, see uber.js)
+        if (!opts.tow && !opts.ride && who()) opts = Object.assign({ top: Driver.TOP, who: who() }, opts);   // (a hired driver at the wheel: her speed, her words)
         // snap to the nearest built road
         let best = null, bd = Infinity;
         Road.all.forEach(r => { if (!Object.keys(r.chunks).length) return; const n = Road.nearest(r, point); if (n.dist < bd) { bd = n.dist; best = { r, n }; } });
@@ -265,12 +276,16 @@ window.SelfDrive = (function () {
         const cur = nearestRoad(Car.body.position);
         S.road = cur.r; S.dir = headingDir(cur.r, cur.n);
         S.laneIndex = S.road.lanes.filter(l => l.dir === S.dir).length - 1;
-        if (!opts.quiet) UI.toast('Self-drive on' + (opts.label ? ' to ' + opts.label : '') + ' — ' + Math.round(S.dest.distanceTo(Car.body.position)) + ' m. Touch the wheel to cancel.', 3500);
+        const far = Math.round(S.dest.distanceTo(Car.body.position)), km = far < 1000 ? far + ' m' : (far / 1000).toFixed(1) + ' km';
+        if (opts.quiet) return;
+        if (opts.who) UI.toast(opts.who + ': "On our way' + (opts.label ? ' to ' + opts.label : '') + '." ' + km + '. Touch the wheel to drive yourself.', 4000);
+        else UI.toast('Self-drive on' + (opts.label ? ' to ' + opts.label : '') + ' — ' + far + ' m. Touch the wheel to cancel.', 3500);
     };
     S.cancel = function (quiet) {
         if (!S.active) return;
+        const driver = S.opts && S.opts.who;
         S.active = false; Car.assistSteer = null; Car.cruise = null; Car.autoBrake = false; Car.assistReverse = false; S.turn = null; S.flipTurn = false; S.farSnap = false;
-        if (!quiet) UI.toast('Self-drive off');
+        if (!quiet) UI.toast(driver ? driver + ': "The wheel is yours."' : 'Self-drive off');
     };
     function nearestRoad(pos) {
         let best = null, bd = Infinity;
@@ -489,7 +504,7 @@ window.SelfDrive = (function () {
         }
         const hands = Car.keys.fwd || Car.keys.back || Car.keys.left || Car.keys.right;
         const waymo = canSelfDrive();
-        if (waymo !== btnShown) { const b = document.getElementById('selfdrive-btn'); if (b) b.style.display = waymo ? '' : 'none'; btnShown = waymo; }
+        if (isWaymo() !== btnShown) { btnShown = isWaymo(); const b = document.getElementById('selfdrive-btn'); if (b) b.style.display = btnShown ? '' : 'none'; }   // (the SELF DRIVE button is the Waymo's own)
         if (Car.body && Car.data && Car.data.isWaymo && Game.started && !Car.parked && !Car.frozen && !Car.towed) {
             idle = hands ? 0 : idle + dt;
             if (!S.active && idle > 2) { S.roam(); UI.toast('Waymo: self-driving. Pick a place on the MAP, or just ride along.', 2500); }
@@ -520,7 +535,7 @@ window.SelfDrive = (function () {
             const o = S.opts || {};
             S.cancel(true); Car.cruise = null;
             if (o.tow) S.lastTow = 'arrived';
-            if (o.onArrive) o.onArrive(); else if (!o.quiet) UI.toast('You have arrived.', 2500);
+            if (o.onArrive) o.onArrive(); else if (o.who) UI.toast(o.who + ': "Here we are."', 3000); else if (!o.quiet) UI.toast('You have arrived.', 2500);
             return;
         }
         // re-snap to whatever road we're actually on (ramps, lane changes)
@@ -721,7 +736,7 @@ window.SelfDrive = (function () {
         Car.cruise = target;
         // stuck watchdog: 4 s without moving -> give up rather than sit there
         S.stuck = Car.mph < 2 ? (S.stuck || 0) + dt : 0;
-        if (S.stuck > 4) { const ride = S.opts && S.opts.ride; S.cancel(true); if (!ride) UI.toast('Self-drive got stuck — you have the wheel', 3000); return; }   // (an Uber tries again by itself)
+        if (S.stuck > 4) { const ride = S.opts && S.opts.ride; const driver = S.opts && S.opts.who; S.cancel(true); if (driver && window.Driver && Driver.unstick()) return;   /* (a hired driver puts the car back on the road and carries on) */ if (!ride) UI.toast(driver ? driver + ': "I am stuck here. You take the wheel."' : 'Self-drive got stuck — you have the wheel', 3000); return; }   // (an Uber tries again by itself)
         // traffic ahead in our lane on this road
         let ahead = null, lead = null;
         Traffic.cars.forEach(c => {

@@ -1727,7 +1727,7 @@
         solid(0.22, 0.15, 0.09, hide, 0.42, 0.79, -0.39);
         // the driver: one of the game's people, sitting, with both hands out to the wheel
         if (window.Peds) {
-            const driver = Peds.person(typeof who === 'string' ? Peds.lookFor(who) : undefined);
+            const driver = Peds.person(typeof who === 'string' ? Peds.lookFor(who) : who && typeof who === 'object' ? who : undefined);   // (a name, or a look as peds.js describes one)
             driver.position.set(-0.42, -0.73, -0.16);                                      // (a person stands 1.55 to the middle of the head: this puts it at 0.82)
             Peds.sit(driver);
             driver.userData.arms.forEach(a => { a.rotation.x = -1.05; });

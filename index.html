@@ -76,6 +76,9 @@
         /* the free trial: the time-left button under the speed (only for trial players), and the notice when it ends */
         /* how long is left on a rented car (rental.js): there while you rent, a click opens RENT A CAR */
         #rental-btn { display: none; order: 8; align-self: flex-start; pointer-events: auto; border: 1px solid #ff8a1e; border-radius: 10px; padding: 6px 10px; background: linear-gradient(135deg, #ffd21e, #ff8a1e); color: #1a1200; font-weight: 800; font-size: 0.74rem; letter-spacing: 0.03em; cursor: pointer; max-width: 320px; text-align: left; }
+        #hired-btn { display: none; order: 9; align-self: flex-start; pointer-events: auto; border: 1px solid #b78cff; border-radius: 10px; padding: 6px 10px; background: linear-gradient(135deg, #b78cff, #6a3fd6); color: #fff; font-weight: 800; font-size: 0.74rem; letter-spacing: 0.03em; cursor: pointer; }
+        #hired-btn.low { background: linear-gradient(135deg, #ff5d5d, #c81e1e); border-color: #ff5d5d; }
+        #hire-say { flex: 1; min-width: 180px; padding: 8px 10px; border-radius: 8px; border: 1px solid #ffffff44; background: #0d1220; color: #fff; font-size: 0.9rem; }
         #rental-btn.low { background: linear-gradient(135deg, #ff5d5d, #c81e1e); color: #fff; border-color: #ff5d5d; }
         #trial-btn { display: none; order: 9; align-self: flex-start; pointer-events: auto; border: 1px solid #ffd21e88; border-radius: 10px; padding: 6px 10px; background: rgba(18,24,38,0.9); color: #ffd21e; font-weight: 800; font-size: 0.72rem; letter-spacing: 0.03em; cursor: pointer; max-width: 300px; text-align: left; }
         #trial-over { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(8,12,22,0.94); color: #fff; text-align: center; z-index: 200; padding: 24px; }
@@ -206,6 +209,7 @@
         <div class="box"><span id="hud-speed">0</span><span id="hud-speed-unit">mph</span><span id="hud-limit">SPEED<br>LIMIT<b id="hud-limit-v">65</b></span></div>
         <button id="trial-btn"></button>
         <button id="rental-btn"></button>
+        <button id="hired-btn"></button>
         <div class="box row"><span>Coins: <b id="hud-coins">0</b></span><span>Car: <b id="hud-car">—</b></span><span>Area: <b id="hud-area">—</b></span><span>Time: <b id="hud-clock">—</b></span></div>
     </div>
     <div id="gear"><small>GEAR</small><div id="hud-gear">1</div></div>
@@ -218,6 +222,7 @@
         <button class="side-btn" id="uber-btn" style="background: #000; color: #fff; border: 1px solid #fff5">UBER</button>
         <button class="side-btn" id="driver-btn" style="display:none;background: #fff; color: #000">TALK TO DRIVER</button>
         <button class="side-btn" id="rent-btn" style="background: linear-gradient(135deg, #ffd21e, #ff8a1e); color: #1a1200">RENT A CAR</button>
+        <button class="side-btn" id="hire-btn" style="background: linear-gradient(135deg, #b78cff, #6a3fd6); color: #fff">HIRE A DRIVER</button>
         <button class="side-btn" id="delivery-btn">DELIVERIES</button>
         <button class="side-btn" id="race-btn">RACE</button>
         <button class="side-btn" id="fwrace-btn">FREEWAY RACE</button>
@@ -372,6 +377,10 @@
     </div>
 
     <!-- renting a car by the day (rental.js): not the garage, nothing here is bought -->
+    <div class="modal" id="hire-modal"><div class="modal-box" style="width:min(640px,96vw)">
+        <div class="modal-head"><h2>HIRE A DRIVER</h2><span id="hire-coins" style="color:#ffd21e;font-weight:800"></span><button class="toggle-btn" data-close="hire-modal">CLOSE</button></div>
+        <div class="modal-body" id="hire-body"></div>
+    </div></div>
     <div class="modal" id="rent-modal"><div class="modal-box">
         <div class="modal-head"><h2>RENT A CAR</h2><span id="rent-coins" style="color:#ffd21e;font-weight:800"></span><button class="toggle-btn" data-close="rent-modal">CLOSE</button></div>
         <div class="modal-body" id="rent-body"></div>
@@ -438,7 +447,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script>
     // Load the game files with a cache-busting stamp so Safari never runs a stale mix of old and new files
-    (function () { const v = Date.now(); ['config','save','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','city','places','shop','cities','traffic','roadworks','world','carmodels','models','car','game','features','races','selfdrive','nav','uber','rental','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
+    (function () { const v = Date.now(); ['config','save','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','city','places','shop','cities','traffic','roadworks','world','carmodels','models','car','game','features','races','selfdrive','nav','uber','rental','driver','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
     </script>
 </body>
 </html>

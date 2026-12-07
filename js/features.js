@@ -457,7 +457,7 @@ window.Features = (function () {
     // "TA-DA!" banner each time you blow past a new speed milestone
     const Tada = { next: 65, el: null };
     function updateTada() {
-        if ((window.Train && Train.riding) || Car.towed || (window.Uber && Uber.riding())) return;         // the train's, the tow truck's or an Uber's speed is not your doing
+        if ((window.Train && Train.riding) || Car.towed || (window.Uber && Uber.riding()) || (window.Driver && Driver.driving())) return;         // the train's, the tow truck's, an Uber's or your hired driver's speed is not your doing
         if (Car.mph >= Tada.next) {
             const el = Tada.el || (Tada.el = document.getElementById('tada'));
             if (el) { el.textContent = 'TA-DA! ' + Tada.next + ' MPH'; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); }

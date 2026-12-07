@@ -203,7 +203,7 @@
         if (Car.body) {
             Traffic.update(dt, Car.body.position, Car.mph / CFG.MPH);
             Roadworks.update(dt, Walk.active ? Walk.pos : focus);
-            if (Game.started && !Uber.riding()) Game.updateCoins(dt, Car.body.position);   // (a passenger in an Uber picks up no coins: a 6-coin ride paid 100)
+            if (Game.started && !Uber.riding() && !Driver.driving()) Game.updateCoins(dt, Car.body.position);   // (a passenger picks up no coins, in an Uber or behind a hired driver: a 6-coin ride paid 100)
             if (frameNo++ % 15 === 0 && !OSM.isReal()) {
                 UI.area = World.areaAt(Car.body.position);
                 UI.limit = World.speedLimitAt(Car.body.position);
@@ -216,6 +216,7 @@
             Uber.update(dt);
             Nav.update(dt);
             Rental.update(dt);
+            Driver.update(dt);
             Multiplayer.update(dt);
         }
         UI.update(fps);
