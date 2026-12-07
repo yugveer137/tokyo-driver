@@ -13,7 +13,8 @@ window.Music = (function () {
         { id: '5UgEa5upFV0', title: 'CHRISTMAS AFRO HOUSE Mix (Adam Port, Avicii, Mariah Carey, Ariana Grande)', by: 'AfroSpirit' },
         { id: 'Akazpz4PjP0', title: 'Autumn Afro House Sunset Mix 2025', by: 'DanMarqu3s' },
         { id: 'rO5UDrIoTTs', title: 'You & Me (Rivo Remix)', by: 'Disclosure' },
-        { id: 'N08BovHT3J8', title: 'Afro House Spring Mix 2025 (Mixed By Irwine)', by: 'Irwine Deep Music' }
+        { id: 'N08BovHT3J8', title: 'Afro House Spring Mix 2025 (Mixed By Irwine)', by: 'Irwine Deep Music' },
+        { id: 'vpgvPqV_3sQ', title: '4K Bora Bora SUMMER AFRO HOUSE Mix (Adam Port, Avicii, The Weeknd, Coldplay, Diplo)', by: 'Afro Mage' }
     ];
     const KEPT = 'td_music';                                              // the song you had last, on this device
     M.on = false;
