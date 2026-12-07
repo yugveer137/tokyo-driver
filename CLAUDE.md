@@ -65,7 +65,7 @@ is procedural.
 
 ## Conventions that bite
 
-- **The game is silent.** All sound was removed at the owner's request (Nov 2026): no `audio.js`, no `music.js`, no HONK or MUSIC buttons, no Sound setting. Do not add `GameAudio` calls back.
+- **The game makes no sound of its own.** All sound was removed at the owner's request (Nov 2026): no `audio.js`, no HONK button, no Sound setting. Do not add `GameAudio` calls back. The one exception is the MUSIC side button, which the owner asked for in Dec 2026 with a song he picked (`js/music.js`, `#music-btn`, `#music-box`): it opens a small box at the bottom left with YouTube's own player and plays that one song (`SONG` in music.js: a YouTube video id; the song is not ours and no audio file is in the repo), MUSIC again or the X stops it by taking the player away. Nothing is loaded from YouTube until the button is pressed. A click on the player gives YouTube's page the keyboard, so music.js gives it back to the game 0.4 s later, or the driving keys go dead.
 
 - **Cannon perf**: `main.js` swaps in `ObjectCollisionMatrix` and a patched SAP `collisionPairs`;
   without them a step costs 170 ms once a few thousand road boxes are streamed in. And only the

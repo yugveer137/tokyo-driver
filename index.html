@@ -76,6 +76,12 @@
         /* the free trial: the time-left button under the speed (only for trial players), and the notice when it ends */
         /* how long is left on a rented car (rental.js): there while you rent, a click opens RENT A CAR */
         #rental-btn { display: none; order: 8; align-self: flex-start; pointer-events: auto; border: 1px solid #ff8a1e; border-radius: 10px; padding: 6px 10px; background: linear-gradient(135deg, #ffd21e, #ff8a1e); color: #1a1200; font-weight: 800; font-size: 0.74rem; letter-spacing: 0.03em; cursor: pointer; max-width: 320px; text-align: left; }
+        #music-box { display: none; position: fixed; left: 16px; bottom: 84px; width: 264px; z-index: 30; border-radius: 12px; overflow: hidden; background: #0b0f1a; border: 1px solid #ff5fa2; box-shadow: 0 6px 18px #000a; }
+        #music-box iframe { display: block; width: 264px; height: 200px; border: 0; }
+        .music-head { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; font-size: 0.72rem; font-weight: 700; color: #ffd3e6; }
+        .music-head span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .music-head button { border: none; border-radius: 6px; background: #ffffff22; color: #fff; font-weight: 800; cursor: pointer; padding: 2px 7px; }
+        @media (max-width: 500px) { #music-box { width: 204px; bottom: auto; top: 150px; left: 8px; } #music-box iframe { width: 204px; height: 200px; } }
         #hired-btn { display: none; order: 9; align-self: flex-start; pointer-events: auto; border: 1px solid #b78cff; border-radius: 10px; padding: 6px 10px; background: linear-gradient(135deg, #b78cff, #6a3fd6); color: #fff; font-weight: 800; font-size: 0.74rem; letter-spacing: 0.03em; cursor: pointer; }
         #hired-btn.low { background: linear-gradient(135deg, #ff5d5d, #c81e1e); border-color: #ff5d5d; }
         #hire-say { flex: 1; min-width: 180px; padding: 8px 10px; border-radius: 8px; border: 1px solid #ffffff44; background: #0d1220; color: #fff; font-size: 0.9rem; }
@@ -205,6 +211,7 @@
 <body>
     <div id="game"></div>
 
+    <div id="music-box"></div>
     <div id="hud">
         <div class="box"><span id="hud-speed">0</span><span id="hud-speed-unit">mph</span><span id="hud-limit">SPEED<br>LIMIT<b id="hud-limit-v">65</b></span></div>
         <button id="trial-btn"></button>
@@ -246,6 +253,7 @@
         <button class="side-btn" id="house-btn" style="background: linear-gradient(135deg, #3fc46b, #1f8a4a)">BUY A HOUSE</button>
         <button class="side-btn" id="sell-btn" style="background: linear-gradient(135deg, #e0567a, #a82a50)">SELL HOUSE</button>
         <button class="side-btn" id="saves-btn" style="background: linear-gradient(135deg, #7a8ca8, #4a5a74)">SAVES</button>
+        <button class="side-btn" id="music-btn" style="background: linear-gradient(135deg, #ff5fa2, #c2185b)">MUSIC</button>
         <button class="side-btn" id="login-btn" style="background: linear-gradient(135deg, #6a5acd, #3d2f8f)">MY EMAIL &amp; PASSWORD</button>
         <button class="side-btn" id="walk-btn" style="background: linear-gradient(135deg, #52b8ff, #1f7fd0)">WALK (G)</button>
         <button class="side-btn" id="boost-btn" style="background: linear-gradient(135deg, #ff3b4a, #b80d1c)">BOOST (B)</button>
@@ -447,7 +455,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script>
     // Load the game files with a cache-busting stamp so Safari never runs a stale mix of old and new files
-    (function () { const v = Date.now(); ['config','save','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','city','places','shop','cities','traffic','roadworks','world','carmodels','models','car','game','features','races','selfdrive','nav','uber','rental','driver','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
+    (function () { const v = Date.now(); ['config','save','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','city','places','shop','cities','traffic','roadworks','world','carmodels','models','car','game','features','races','selfdrive','nav','uber','rental','driver','music','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
     </script>
 </body>
 </html>
