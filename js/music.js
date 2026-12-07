@@ -11,7 +11,8 @@ window.Music = (function () {
     // the songs: a YouTube video id each, and what the box calls it. A new song is a new line here.
     const SONGS = [
         { id: '5UgEa5upFV0', title: 'CHRISTMAS AFRO HOUSE Mix (Adam Port, Avicii, Mariah Carey, Ariana Grande)', by: 'AfroSpirit' },
-        { id: 'Akazpz4PjP0', title: 'Autumn Afro House Sunset Mix 2025', by: 'DanMarqu3s' }
+        { id: 'Akazpz4PjP0', title: 'Autumn Afro House Sunset Mix 2025', by: 'DanMarqu3s' },
+        { id: 'rO5UDrIoTTs', title: 'You & Me (Rivo Remix)', by: 'Disclosure' }
     ];
     const KEPT = 'td_music';                                              // the song you had last, on this device
     M.on = false;

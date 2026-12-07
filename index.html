@@ -80,11 +80,12 @@
         #music-box iframe { display: block; width: 264px; height: 150px; border: 0; }
         .music-head { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; font-size: 0.72rem; font-weight: 700; color: #ffd3e6; }
         .music-head span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .music-list { display: flex; flex-direction: column; gap: 3px; padding: 5px; }
+        .music-list { display: flex; flex-direction: column; gap: 3px; padding: 5px; max-height: 116px; overflow-y: auto; }   /* (four songs in view, the rest by scrolling: the box must not grow over the map) */
+        .music-list button { flex: none; }
         .music-list button { border: 1px solid #ffffff22; border-radius: 7px; background: #161c2c; color: #cfd6e6; font-size: 0.7rem; font-weight: 700; text-align: left; padding: 5px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .music-list button.playing { background: #c2185b; border-color: #ff5fa2; color: #fff; }
         .music-head button { border: none; border-radius: 6px; background: #ffffff22; color: #fff; font-weight: 800; cursor: pointer; padding: 2px 7px; }
-        @media (max-width: 500px) { #music-box { width: 204px; bottom: auto; top: 150px; left: 8px; } #music-box iframe { width: 204px; height: 150px; } }
+        @media (max-width: 500px) { #music-box { width: 204px; bottom: auto; top: 130px; left: 8px; } #music-box iframe { width: 204px; height: 115px; } .music-list { max-height: 58px; } }
         #hired-btn { display: none; order: 9; align-self: flex-start; pointer-events: auto; border: 1px solid #b78cff; border-radius: 10px; padding: 6px 10px; background: linear-gradient(135deg, #b78cff, #6a3fd6); color: #fff; font-weight: 800; font-size: 0.74rem; letter-spacing: 0.03em; cursor: pointer; }
         #hired-btn.low { background: linear-gradient(135deg, #ff5d5d, #c81e1e); border-color: #ff5d5d; }
         #hire-say { flex: 1; min-width: 180px; padding: 8px 10px; border-radius: 8px; border: 1px solid #ffffff44; background: #0d1220; color: #fff; font-size: 0.9rem; }
