@@ -1,39 +1,59 @@
-// tokyo-driver1 v2 — the MUSIC button (the owner asked for it, Dec 2026, with the song he picked).
-// The game still makes no sound of its own. MUSIC opens a small box at the side with the song
-// in it and plays it; MUSIC again, or the X on the box, stops it.
+// tokyo-driver1 v2 — the MUSIC button (the owner asked for it, Dec 2026, with the songs he picked).
+// The game still makes no sound of its own. MUSIC opens a small box at the side with the songs
+// in it and plays the one you had last; a click on another song in the list plays that one.
+// MUSIC again, or the X on the box, stops it.
 //
-// The song is not ours and is not in the game's files: it plays from YouTube, in YouTube's own
-// little player, which has to stay in view. Nothing is loaded from YouTube until the button is
-// pressed.
+// The songs are not ours and are not in the game's files: they play from YouTube, in YouTube's
+// own little player, which has to stay in view. Nothing is loaded from YouTube until the
+// button is pressed.
 window.Music = (function () {
     const M = {};
-    // the song: a YouTube video id, and what the box says it is
-    const SONG = { id: '5UgEa5upFV0', title: 'CHRISTMAS AFRO HOUSE Mix (Adam Port, Avicii, Mariah Carey, Ariana Grande)', by: 'AfroSpirit' };
+    // the songs: a YouTube video id each, and what the box calls it. A new song is a new line here.
+    const SONGS = [
+        { id: '5UgEa5upFV0', title: 'CHRISTMAS AFRO HOUSE Mix (Adam Port, Avicii, Mariah Carey, Ariana Grande)', by: 'AfroSpirit' },
+        { id: 'Akazpz4PjP0', title: 'Autumn Afro House Sunset Mix 2025', by: 'DanMarqu3s' }
+    ];
+    const KEPT = 'td_music';                                              // the song you had last, on this device
     M.on = false;
-    let box = null, frame = null;
+    let box = null, frame = null, name = null, list = null, now = 0;
 
     function build() {
         box = document.getElementById('music-box');
         box.innerHTML = '';
         const head = document.createElement('div'); head.className = 'music-head';
-        const name = document.createElement('span'); name.textContent = '♪ ' + SONG.title + ' · ' + SONG.by; name.title = SONG.title;
+        name = document.createElement('span');
         const shut = document.createElement('button'); shut.textContent = '✕'; shut.title = 'Stop the music'; shut.onclick = () => M.stop();
         head.appendChild(name); head.appendChild(shut);
         box.appendChild(head);
+        list = document.createElement('div'); list.className = 'music-list';
+        SONGS.forEach((song, i) => {
+            const b = document.createElement('button');
+            b.textContent = song.title + ' · ' + song.by; b.title = song.title;
+            b.onclick = () => { M.play(i); b.blur(); };
+            list.appendChild(b);
+        });
+        box.appendChild(list);
+        try { const kept = SONGS.findIndex(s => s.id === localStorage.getItem(KEPT)); if (kept >= 0) now = kept; } catch (e) { /* (no storage: the first song) */ }
     }
-    M.play = function () {
+    // play song number i (the one you had last when no number is given)
+    M.play = function (i) {
         if (!box) build();
+        if (i >= 0 && i < SONGS.length) now = i;
+        const song = SONGS[now];
+        try { localStorage.setItem(KEPT, song.id); } catch (e) { /* (it is only a convenience) */ }
         if (frame) frame.remove();
         frame = document.createElement('iframe');
         frame.allow = 'autoplay; encrypted-media';
         frame.referrerPolicy = 'strict-origin-when-cross-origin';        // (YouTube refuses a player that does not say which page it is on)
-        frame.title = SONG.title;
+        frame.title = song.title;
         // (loop + playlist of the one song: it starts again when it ends)
-        frame.src = 'https://www.youtube-nocookie.com/embed/' + SONG.id + '?autoplay=1&playsinline=1&rel=0&loop=1&playlist=' + SONG.id;
-        box.appendChild(frame);
+        frame.src = 'https://www.youtube-nocookie.com/embed/' + song.id + '?autoplay=1&playsinline=1&rel=0&loop=1&playlist=' + song.id;
+        box.insertBefore(frame, list);
+        name.textContent = '♪ ' + song.title + ' · ' + song.by; name.title = song.title;
+        [...list.children].forEach((b, n) => b.classList.toggle('playing', n === now));
         box.style.display = 'block';
         M.on = true; label();
-        UI.toast('Music on. If it does not start by itself, press play on the little player.', 4000);
+        UI.toast('Music: ' + song.title + '. If it does not start by itself, press play on the little player.', 4000);
     };
     M.stop = function () {
         if (frame) { frame.remove(); frame = null; }                      // (taking the player away is what stops the song)
