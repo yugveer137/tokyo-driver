@@ -61,11 +61,15 @@
             z-index: 3000;
             display: flex;
             flex-direction: column;
-            justify-content: center;
             align-items: center;
+            overflow-y: auto;                 /* (a short screen scrolls: the note and the card are centred by their own margins, which never cut the top off) */
+            padding: 12px 0;
+            box-sizing: border-box;
             color: #fff;
             font-family: monospace;
         }
+        #login-gate .lg-keep { margin-top: auto; flex-shrink: 0; }
+        #login-gate .lg-card { margin-bottom: auto; flex-shrink: 0; }
         #login-gate .lg-card {
             background: rgba(10, 14, 26, 0.9);
             border: 1px solid rgba(0, 229, 255, 0.3);
@@ -159,6 +163,14 @@
             cursor: pointer;
             transition: transform 0.15s, box-shadow 0.15s;
         }
+        /* the question when the email already has a game here and the code is not its code */
+        #login-gate #lg-taken { display: none; margin-top: 16px; padding: 14px; border: 1px solid #ff8c00; border-radius: 10px; background: rgba(255, 140, 0, 0.1); }
+        #login-gate #lg-taken.on { display: block; }
+        #login-gate #lg-taken p { margin: 0 0 12px; color: #ffcf8a; font-size: 0.86rem; line-height: 1.5; text-align: center; }
+        #login-gate .lg-yesno { display: flex; gap: 10px; }
+        #login-gate .lg-yesno button { flex: 1; padding: 11px; border: none; border-radius: 8px; font-family: monospace; font-size: 0.95rem; font-weight: bold; letter-spacing: 2px; cursor: pointer; }
+        #login-gate #lg-yes { background: linear-gradient(135deg, #ffb347, #ff8c00); color: #201400; }
+        #login-gate #lg-no { background: #1b2740; color: #cfe; border: 1px solid #35486a; }
         #login-gate #lg-enter:hover {
             transform: translateY(-1px);
             box-shadow: 0 8px 24px rgba(0, 255, 136, 0.3);
@@ -297,6 +309,10 @@
             <input id="lg-code" type="password" autocomplete="new-password" placeholder="Make up a code (4+ characters)" />
             <div id="lg-error"></div>
             <button id="lg-enter">ENTER</button>
+            <div id="lg-taken">
+                <p>This is already somebody's account.<br>Are you sure you want to go into their account?</p>
+                <div class="lg-yesno"><button id="lg-yes">YES</button><button id="lg-no">NO</button></div>
+            </div>
         </div>
     `;
 
@@ -345,6 +361,12 @@
     // Who's signed in lives in sessionStorage: it survives reloads in the same tab but is
     // gone when the tab closes, so the next person to open the game gets the login screen
     // instead of walking into the last player's account.
+    // Somebody who typed an email that already has a game here, with the wrong code, and said
+    // YES to going in anyway (the owner asked, Dec 2026). He is not given that player's game:
+    // he gets a game of his own under the email plus this ending (no email has a space in it,
+    // so it can never be a real account's name), and it has not paid, so he lands on the money
+    // screen however long ago the real player paid.
+    const VISITOR = ' (visitor)';
     const session = {
         get() { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return null; } },
         set(v) { try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(v)); } catch (e) {} },
@@ -356,7 +378,8 @@
         if (!s) return 'guest';
         if (s.type === 'creator') return 'creator';
         const e = s.email || 'guest';
-        return e === 'creator' ? 'guest' : e;                                 // (only a creator session is the creator, whatever its email says)
+        if (e === 'creator') return 'guest';                                  // (only a creator session is the creator, whatever its email says)
+        return s.visitor ? e + VISITOR : e;                                   // (a visitor never touches the real account's save: see askVisitor)
     }
     function isCreator() { return account() === 'creator'; }
     function nsKey(name) { return 'td:' + account() + ':' + name; }
@@ -491,10 +514,9 @@
                 }
                 const accounts = readAccounts();
                 if (Object.prototype.hasOwnProperty.call(accounts, email)) {
-                    // Returning player — the code must match, so nobody else can open your game.
-                    if (accounts[email] !== code) {
-                        errEl.textContent = 'Wrong code for that email.'; codeEl.focus(); codeEl.select(); return;
-                    }
+                    // Returning player: the right code goes straight into his own game. Any other
+                    // code and the page asks whether you mean to go into somebody else's account.
+                    if (accounts[email] !== code) { askVisitor(email); return; }
                 } else {
                     // New email = brand new account with its own fresh game.
                     accounts[email] = code;
@@ -505,6 +527,24 @@
                 gate.remove();
                 resolve();
             }
+            // YES makes you a visitor (see VISITOR): a game of your own that has not paid, so the
+            // money screen comes next. NO goes back to the two boxes.
+            const taken = gate.querySelector('#lg-taken');
+            let asked = '';
+            function askVisitor(email) { asked = email; errEl.textContent = ''; taken.classList.add('on'); }
+            function hideAsk() { asked = ''; taken.classList.remove('on'); }
+            gate.querySelector('#lg-yes').addEventListener('click', function () {
+                if (!asked) return;
+                session.set({ type: 'player', email: asked, visitor: true, ts: Date.now() });
+                gate.remove();
+                resolve();
+            });
+            gate.querySelector('#lg-no').addEventListener('click', function () {
+                hideAsk();
+                errEl.textContent = 'Wrong code for that email.'; codeEl.focus(); codeEl.select();
+            });
+            emailEl.addEventListener('input', hideAsk);
+            codeEl.addEventListener('input', hideAsk);
             gate.querySelector('#lg-enter').addEventListener('click', submit);
             emailEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') codeEl.focus(); });
             codeEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
@@ -782,6 +822,7 @@
             return { creator: true, email: OWNER_EMAIL, code: pass || null };
         }
         const email = s.email || '';
+        if (s.visitor) return { creator: false, email: email + VISITOR, code: null };   // (the code on record is the real player's, not his)
         return { creator: false, email: email, code: readAccounts()[email] || s.code || null };
     }
 
@@ -794,6 +835,7 @@
     function changeLogin(newEmail, newCode) {
         const s = session.get();
         if (!s || s.type !== 'player') return 'Only a player\'s own login can be changed here.';
+        if (s.visitor) return 'This is somebody else\'s account: only they can change its email or password.';
         const old = s.email, accounts = readAccounts();
         const email = String(newEmail || '').trim().toLowerCase() || old;
         const code = String(newCode || '') || accounts[old] || '';
