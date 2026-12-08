@@ -76,6 +76,29 @@
             display: flex;
             flex-direction: column;
         }
+        /* the reminder over the card: a player who forgets his code cannot get back into his game */
+        #login-gate .lg-keep {
+            width: min(90vw, 420px);
+            box-sizing: border-box;
+            margin-bottom: 14px;
+            padding: 12px 16px;
+            background: rgba(255, 210, 30, 0.12);
+            border: 1px solid #ffd21e;
+            border-radius: 12px;
+            color: #ffd21e;
+            font-size: 0.86rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+            text-align: center;
+            line-height: 1.5;
+        }
+        #login-gate .lg-keep span {
+            display: block;
+            color: #d8c98a;
+            font-size: 0.74rem;
+            font-weight: normal;
+            letter-spacing: 0;
+        }
         #login-gate h2 {
             font-size: 1.9rem;
             letter-spacing: 3px;
@@ -276,6 +299,7 @@
     `;
 
     const LOGIN_HTML = `
+        <div class="lg-keep">MAKE SURE TO KEEP TRACK OF YOUR PASSWORD<span>Write your email and your code down. You need them to get back into your game.</span></div>
         <div class="lg-card">
             <h2>Bay Area Driver 1</h2>
             <p class="lg-sub">Enter your email and create a code to play.<br>You'll only do this once.</p>
