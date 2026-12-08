@@ -1,6 +1,6 @@
 // tokyo-driver1 v2 — shared constants. Plain globals, no modules.
 window.CFG = {
-    TITLE: 'Bay Area Driver',
+    TITLE: 'Bay Area Driver 1',
     SITE: 'https://yugveer137.github.io/tokyo-driver/',   // where the game is hosted: invite links point here
     // Which version of the multiplayer messages this game speaks. Two players on different
     // versions can share a room but will not see the same traffic, people or each other on foot,

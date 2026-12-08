@@ -277,7 +277,7 @@
 
     const LOGIN_HTML = `
         <div class="lg-card">
-            <h2>Bay Area Driver</h2>
+            <h2>Bay Area Driver 1</h2>
             <p class="lg-sub">Enter your email and create a code to play.<br>You'll only do this once.</p>
             <label for="lg-email">Email</label>
             <input id="lg-email" type="email" autocomplete="email" placeholder="you@example.com" />
@@ -289,7 +289,7 @@
     `;
 
     const SPLASH_HTML = `
-        <h1>Bay Area Driver</h1>
+        <h1>Bay Area Driver 1</h1>
         <p>Drive the Bay Area: San Francisco to San Jose, Oakland to Fremont, three bridges over the water.<br>You need money to play: email <b>${OWNER_EMAIL}</b> to get it.</p>
         <button id="splash-play">PLAY</button>
         <small>Questions and money: ${OWNER_EMAIL}</small>
@@ -297,9 +297,9 @@
 
     const PAY_HTML = `
         <div class="pay-card">
-            <h2>Bay Area Driver</h2>
+            <h2>Bay Area Driver 1</h2>
             <div class="pay-price">PAY $25</div>
-            <p class="pay-sub">Bay Area Driver costs $25, once. Pay the owner by email and you get a money code that opens the game for good. There is nothing to pay for inside the game.</p>
+            <p class="pay-sub">Bay Area Driver 1 costs $25, once. Pay the owner by email and you get a money code that opens the game for good. There is nothing to pay for inside the game.</p>
             <div class="pay-row"><button id="pay-btn">PAY $25</button></div>
             <div id="pay-plans">
                 <div class="plans">
@@ -552,7 +552,7 @@
             const login = account() || '(not signed in)';
             [['mail-once', '$25, once']].forEach(function (pair) {
                 const a = gate.querySelector('#' + pair[0]);
-                a.href = 'mailto:' + OWNER_EMAIL + '?subject=' + encodeURIComponent('Bay Area Driver: ' + pair[1]) + '&body=' + encodeURIComponent('Hi, I want to play Bay Area Driver: ' + pair[1] + '.\nMy game login: ' + login + '\nPlease send me my money code.');
+                a.href = 'mailto:' + OWNER_EMAIL + '?subject=' + encodeURIComponent('Bay Area Driver 1: ' + pair[1]) + '&body=' + encodeURIComponent('Hi, I want to play Bay Area Driver 1: ' + pair[1] + '.\nMy game login: ' + login + '\nPlease send me my money code.');
             });
             gate.querySelector('#pay-btn').addEventListener('click', function () {
                 plans.classList.toggle('on');

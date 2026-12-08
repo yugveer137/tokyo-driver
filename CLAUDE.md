@@ -2,7 +2,7 @@
 
 A browser driving game: Three.js r128 + Cannon.js 0.6.2 from CDN, plain `<script>` files on
 `window` globals, no build step, no modules. Hosted as static files on GitHub Pages. Tested in
-Safari. The title shown to players is **Bay Area Driver** (`CFG.TITLE`, index.html, the login and money screens in save.js); the repo and files keep the tokyo-driver1 name.
+Safari. The title shown to players is **Bay Area Driver 1** (`CFG.TITLE`, index.html, ad.html, the login and money screens in save.js; the owner added the 1 in Dec 2026, because a second game is to be made in Unreal Engine); the repo, its address and the files keep the tokyo-driver name. Elsewhere in this file "Bay Area Driver" means this game.
 
 `index.html` is the current game (rebuilt from scratch, Oct 2026). `classic.html` is the old
 single-file game kept for reference; do not develop it further.

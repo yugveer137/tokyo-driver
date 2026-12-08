@@ -53,5 +53,5 @@ class GameOnly(http.server.SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8732
     with http.server.ThreadingHTTPServer(('0.0.0.0', port), GameOnly) as server:
-        print('Bay Area Driver for the home Wi-Fi on port', port)
+        print('Bay Area Driver 1 for the home Wi-Fi on port', port)
         server.serve_forever()
