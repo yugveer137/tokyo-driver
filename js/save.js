@@ -200,6 +200,9 @@
             margin: 6px 0 10px;
             text-shadow: 0 0 24px rgba(0, 255, 136, 0.5);
         }
+        /* who to write to, said straight out on the page (the owner asked, Dec 2026): it used to show only after PAY $25 */
+        #pay-gate .pay-mail { color: #dfe; font-size: 0.95rem; line-height: 1.5; margin: 0 0 10px; }
+        #pay-gate .pay-mail b { display: block; color: #ffd21e; font-size: 1.12rem; user-select: all; overflow-wrap: anywhere; }
         #pay-gate .pay-sub { color: #8aa; font-size: 0.82rem; line-height: 1.5; margin: 0 0 22px; }
         #pay-btn, #paid-btn {
             width: 100%;
@@ -323,7 +326,8 @@
         <div class="pay-card">
             <h2>Bay Area Driver 1</h2>
             <div class="pay-price">PAY $25</div>
-            <p class="pay-sub">Bay Area Driver 1 costs $25, once. Pay the owner by email and you get a money code that opens the game for good. There is nothing to pay for inside the game.</p>
+            <p class="pay-mail">Please email<b>${OWNER_EMAIL}</b>to get the game.</p>
+            <p class="pay-sub">You have to pay $25 for this game, once. You get a money code that opens the game for good. There is nothing to pay for inside the game.</p>
             <div class="pay-row"><button id="pay-btn">PAY $25</button></div>
             <div id="pay-plans">
                 <div class="plans">
