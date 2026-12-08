@@ -20,6 +20,16 @@ and nothing else. A player there is never the creator (`#creator` is localhost o
 gets the sign-in page and the money screen. A plain http address has no `crypto.subtle`, so
 save.js works out SHA-256 itself there (`sha256Plain`) to check the money code.
 
+## Being found by a search
+
+The owner wants the game to come up when somebody searches "Bay Area Driver 1" (Dec 2026). For
+that, index.html's head says what the game is (`meta description`, the canonical address, Open
+Graph tags with the picture `assets/share.jpg`, a frame of the ad's first shot, and the same as
+schema.org `VideoGame` data), `sitemap.xml` lists the two pages, and `README.md` is the front
+page of the GitHub repository with the name and the link to play. Keep the name and the address
+the same in all of them. A search engine still has to be told about the site by somebody signed
+in to it (Google Search Console, Bing Webmaster Tools): that is the owner's dad's to do.
+
 ## Files (`js/`, load order as in index.html)
 
 | File | Owns |
