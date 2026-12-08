@@ -26,13 +26,13 @@
     const PAY_LINK_KEY = 'td_pay_link'; // localStorage: payment link, set by the creator
     const REMEMBER_KEY = 'td_remember'; // localStorage: a login installed by a #play link (your own phone): stays signed in
     const CREATOR_PASS_KEY = 'td_creator_pass';   // localStorage: the creator password as typed on this device, for the MY EMAIL & PASSWORD panel (see loginInfo)
-    // Keep in sync with the old game: the hash is the SHA-256 of the normalised unlock code.
-    // The creator signs in with the owner email plus the creator password (players need the
-    // money code instead). Only SHA-256 hashes are kept here, so the page shows no secrets.
+    // The creator signs in with the owner email plus the creator password. Only SHA-256 hashes
+    // are kept here, so the page shows no secrets. There was a money code too, one code for
+    // every player who had paid, typed into a box on the money screen: the owner had it taken
+    // out (Dec 2026), since he and his dad want to set each player up themselves.
     const CREATOR_EMAIL_HASH = '6ee032b5ef8ee117025d16bb28a092236b878467917535b29b3d6fac1f25fb8a';   // of the owner email with only its letters and digits kept (see norm)
     const OWNER_EMAIL = 'yugveer.18@gmail.com';  // "Contact Owner" emails this address
     const CREATOR_PASS_HASH = '490218043cd686f8b85d564602af99bfb4dfeb9b2e94876c96395f0f9e797322';   // the creator's own password, kept only as its SHA-256
-    const UNLOCK_HASH = '63640264849a87c90356129d99ea165e37aa5fabc1fea46906df1a7ca50db492';
 
     // ---------- CSS (copied from the old index.html) ----------
     const CSS = `
@@ -246,21 +246,6 @@
             text-align: center;
         }
         #contact-owner:hover { background: #1a85ff; }
-        #unlock-row { margin-top: 20px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.08); text-align: left; }
-        #unlock-row label { display: block; font-size: 0.7rem; color: #7fa; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 7px; }
-        #unlock-row .unlock-line { display: flex; gap: 8px; }
-        #unlock-input {
-            flex: 1; min-width: 0; padding: 10px;
-            background: #0a0f1c; border: 1px solid #23324a; border-radius: 8px;
-            color: #eaf6ff; font-family: monospace; font-size: 0.9rem; outline: none;
-        }
-        #unlock-input:focus { border-color: #00e5ff; }
-        #unlock-btn {
-            padding: 10px 14px; border: none; border-radius: 8px; cursor: pointer;
-            background: linear-gradient(135deg, #ffb347, #ff8c00); color: #201400;
-            font-family: monospace; font-weight: bold; letter-spacing: 1px;
-        }
-        #unlock-err { color: #ff5d6c; font-size: 0.72rem; min-height: 1em; margin-top: 6px; }
 
         /* Creator sign on the side */
         #creator-side { position: fixed; right: 22px; bottom: 22px; text-align: right; }
@@ -327,7 +312,7 @@
             <h2>Bay Area Driver 1</h2>
             <div class="pay-price">PAY $25</div>
             <p class="pay-mail">Please email<b>${OWNER_EMAIL}</b>to get the game.</p>
-            <p class="pay-sub">You have to pay $25 for this game, once. You get a money code that opens the game for good. There is nothing to pay for inside the game.</p>
+            <p class="pay-sub">You have to pay $25 for this game, once, and it is yours for good. There is nothing to pay for inside the game.</p>
             <div class="pay-row"><button id="pay-btn">PAY $25</button></div>
             <div id="pay-plans">
                 <div class="plans">
@@ -337,19 +322,11 @@
                    <b style="color:#fff;font-size:1.1em">${OWNER_EMAIL}</b><br>
                    Write your game login in the email:<br>
                    <b id="pay-login" style="color:#7fa"></b><br>
-                   The owner emails you back your money code. Type it below and you can play.</p>
+                   The owner writes back and sets the game up for you.</p>
                 <button id="copy-owner" class="toggle-btn">COPY THE OWNER'S EMAIL ADDRESS</button>
             </div>
             <button id="trial7">HAVE A 7-DAY FREE TRIAL</button>
             <div id="pay-note"></div>
-            <div id="unlock-row">
-                <label for="unlock-input">Got your money code?</label>
-                <div class="unlock-line">
-                    <input id="unlock-input" type="text" placeholder="e.g. DRIFT-1234" autocomplete="off" />
-                    <button id="unlock-btn">PLAY</button>
-                </div>
-                <div id="unlock-err"></div>
-            </div>
         </div>
         <div id="creator-side">
             <button id="creator-btn">I AM CREATOR</button>
@@ -561,12 +538,6 @@
         return new Promise(function (resolve) {
             const gate = makeGate('pay-gate', PAY_HTML);
             const noteEl = gate.querySelector('#pay-note');
-            function unlock() {
-                writeRaw(nsKey('paid2'), 'yes');
-                gate.remove();
-                resolve();
-            }
-
             // The player writes the email themselves in their own Gmail; we show their login so
             // they can put it in the message, and a button to copy the owner's address.
             gate.querySelector('#pay-login').textContent = account() || '(not signed in)';
@@ -575,23 +546,23 @@
                 if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(OWNER_EMAIL).then(done, done); else done();
             });
 
-            // PAY $25 opens the one price ($25, once: the money code never runs out); EMAIL TO PAY drafts the email to the owner
+            // PAY $25 opens the one price ($25, once); EMAIL TO PAY drafts the email to the owner
             const plans = gate.querySelector('#pay-plans');
             const login = account() || '(not signed in)';
             [['mail-once', '$25, once']].forEach(function (pair) {
                 const a = gate.querySelector('#' + pair[0]);
-                a.href = 'mailto:' + OWNER_EMAIL + '?subject=' + encodeURIComponent('Bay Area Driver 1: ' + pair[1]) + '&body=' + encodeURIComponent('Hi, I want to play Bay Area Driver 1: ' + pair[1] + '.\nMy game login: ' + login + '\nPlease send me my money code.');
+                a.href = 'mailto:' + OWNER_EMAIL + '?subject=' + encodeURIComponent('Bay Area Driver 1: ' + pair[1]) + '&body=' + encodeURIComponent('Hi, I want to play Bay Area Driver 1: ' + pair[1] + '.\nMy game login: ' + login + '\nPlease set the game up for me.');
             });
             gate.querySelector('#pay-btn').addEventListener('click', function () {
                 plans.classList.toggle('on');
                 const link = String(getGlobal(PAY_LINK_KEY, '') || '').trim();
                 if (link) window.open(link, '_blank', 'noopener');
-                noteEl.textContent = plans.classList.contains('on') ? 'Email ' + OWNER_EMAIL + ' to pay your $25, and type the money code you get back.' : '';
+                noteEl.textContent = plans.classList.contains('on') ? 'Email ' + OWNER_EMAIL + ' to pay your $25. The owner sets the game up for you.' : '';
             });
             // the free trial: seven days, one per account; the gate comes back when the days are up
             // (there was a 3-day one too, under a small arrow by the PAY button: the owner had it taken out, Dec 2026)
             function startTrial(days) {
-                if (readRaw(nsKey('trialUsed'), null) === 'yes') { noteEl.textContent = 'You already had your free trial. Email ' + OWNER_EMAIL + ' for a money code.'; return; }
+                if (readRaw(nsKey('trialUsed'), null) === 'yes') { noteEl.textContent = 'You already had your free trial. Email ' + OWNER_EMAIL + ' to get the game.'; return; }
                 writeRaw(nsKey('trialUsed'), 'yes');
                 writeRaw(nsKey('trialUntil'), String(Date.now() + days * 86400000));
                 writeRaw(nsKey('trialDays'), String(days));
@@ -603,25 +574,7 @@
                 if (trialLeftMs() <= 0) noteEl.textContent = 'Your free trial has ended. $25, once, keeps you driving for good.';
             }
 
-            // Unlock code the owner emails to people who've paid. Only its SHA-256 fingerprint
-            // is stored here, so reading the page source doesn't reveal it. Honor system:
-            // anyone given the code could pass it on.
-            const unlockInput = gate.querySelector('#unlock-input');
-            const unlockErr = gate.querySelector('#unlock-err');
             const sha256Hex = sha256HexOf;
-            async function tryUnlockCode() {
-                // Forgiving: ignore capitals, spaces and dashes ("drift 5744" works)
-                const code = unlockInput.value.toUpperCase().replace(/[\s-]+/g, '');
-                if (!code) { unlockErr.textContent = 'Type the money code the owner emailed you.'; return; }
-                if (await sha256Hex(code) === UNLOCK_HASH) {
-                    unlock();
-                } else {
-                    unlockErr.textContent = 'That code isn\'t right.';
-                    unlockInput.select();
-                }
-            }
-            gate.querySelector('#unlock-btn').addEventListener('click', tryUnlockCode);
-            unlockInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryUnlockCode(); });
 
             // Creator sign-in: the owner email plus the creator password, both checked by hash.
             const box = gate.querySelector('#creator-box');
@@ -668,7 +621,7 @@
     // hash, the same as typing it in.
     // The SHA-256 of a text, as hex. The browser's own (crypto.subtle) is only there on https
     // and on localhost. On a plain http address, as the home Wi-Fi server has (tools/serve.py),
-    // it is missing and the money code could not be checked, so there the sum is done here.
+    // it is missing and the creator password could not be checked, so there the sum is done here.
     async function sha256HexOf(text) {
         const bytes = new TextEncoder().encode(text);
         if (window.crypto && crypto.subtle) {
@@ -731,7 +684,7 @@
             try { localStorage.setItem(ACCT_KEY, JSON.stringify(accts)); } catch (e) {}
         }
         if (!login) return;
-        // (a player's link carries the save, never the paid/trial flags: those come from the money code)
+        // (a player's link carries the save, never the paid/trial flags)
         const blocked = login.type === 'creator' ? [] : ['paid2', 'trialUntil', 'trialUsed', 'trialDays'];
         if (tok.s && typeof tok.s === 'object') Object.keys(tok.s).forEach(function (k) { if (blocked.indexOf(k) === -1) writeRaw('td:' + acct + ':' + k, tok.s[k]); });
         session.set(login);
