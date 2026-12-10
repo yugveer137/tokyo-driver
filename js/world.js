@@ -93,7 +93,9 @@ window.World = (function () {
                 if (!c.bridge && !bridgeTargets.has(c.id)) { gapsLeft.push([c.s + 2240, c.s + 2450]); gapsRight.push([c.s + 2240, c.s + 2450]); }   // return U-turn (s+2400), unless a bridge interchange sits there
             }
         });
-        const fw = Road.define({ type: 'freeway', name, points: lifted, gapsRight, gapsLeft, segLen: 8 });
+        // (`flushEnd`: another road carries straight on from this freeway's end, so its last metres
+        // lie on the ground like a street and its side walls stop short of it)
+        const fw = Road.define({ type: 'freeway', name, points: lifted, gapsRight, gapsLeft, segLen: 8, flushEnd: !!opts.flushEnd, openEnd: opts.flushEnd ? 30 : 0 });
         fw.cities = cities; fw.chunks = {}; fw.streamChunks = {}; fw.index = W.freeways.length;
         cities.forEach(c => { c.fw = fw; if (c.satellite) c.satellite.fw = fw; });
         W.freeways.push(fw);
@@ -242,6 +244,33 @@ window.World = (function () {
             k.points.splice(1, 1, [X280 + 70, 0, start.z], [start.x + (k.b.x - start.x) * 0.45, 0, start.z]);   // (straight under the deck first)
         });
 
+        // ---- Fairies Boulevard and Highway 256 (the owner asked, Dec 2026): north of Sausalito.
+        // The boulevard leaves the far end of Sausalito's middle street, the one the Golden Gate
+        // road comes in by, and runs 800 m north (north is -z) into the southern end of Highway
+        // 256, which carries on north to its one city, Napa. The two meet end to end with no
+        // ramp: you drive straight on and you are on the freeway. Like every freeway here 256 is
+        // defined pointing south, so it ends where the boulevard meets it; that end lies on the
+        // ground (`flushEnd`) on a round pad of levelled land, or it would stand half a metre
+        // proud of the boulevard.
+        const saus = byId('sausalito'), napa = CITIES.filter(c => c.fw === 4);
+        if (saus && napa.length) {
+            const a = saus.toWorld(saus.streetX(Math.round(saus.cols / 2)), saus.D / 2 + saus.street / 2 + 2);
+            const J = { x: a.x + 110, z: a.z - 800 };                           // where the boulevard becomes the freeway
+            const padY = Terrain.height(J.x, J.z);
+            const pad = (x, z, h) => { const k = Math.min(1, (200 - Math.hypot(x - J.x, z - J.z)) / 100); return k <= 0 ? h : h + (padY - h) * k * k * (3 - 2 * k); };   // (level to 100 m out, back to the land's own shape by 200)
+            pad.reach = { x: J.x, z: J.z, r: 200 };
+            Terrain.shapers.push(pad);
+            // Napa's centre is 3 km up the freeway; 1700 m more beyond it for its far ramps and boards
+            const LEN = 4700, zN = J.z - LEN, p = [];
+            for (let z = zN; z < J.z - 100; z += 400) p.push([J.x, 0, z]);
+            p.push([J.x, 0, J.z]);
+            const fw256 = defineFreeway('Highway 256', p, napa, () => 1700, { groundEnds: true, flushEnd: true });
+            fw256.noRail = true;
+            // (straight out of the town, a gentle S, and the last 180 m dead in line with the freeway)
+            W.connectors.push({ name: 'Fairies Boulevard', a, b: J, from: saus, to: byId('napa'), under: null, road: null, signs: [], joins: fw256,
+                points: [[a.x, 0, a.z], [a.x, 0, a.z - 180], [(a.x + J.x) / 2, 0, (a.z + J.z) / 2], [J.x, 0, J.z + 180], [J.x, 0, J.z]] });
+        }
+
         // Spawn on US-101 just north of San Francisco, in the right lane
         const sp = Road.at(fw0, 200, LANE_R());
         W.spawn.set(sp.p.x, sp.p.y + 1.2, sp.p.z);
@@ -313,12 +342,22 @@ window.World = (function () {
                 k.road.isConnector = true;
                 if (k.under) { k.road.underFreeway = true; Road.removePiersNear(k.under, k.road); }
                 // a sign at each end says where the road goes
+                // (at an end that runs into a freeway the signs stand clear of the freeway's width, which
+                // is wider than this road: one stood dead in line with its outer lane and the car
+                // coming off Highway 256 hit it at 175 mph)
+                const beside = k.road.width / 2 + 2.5, wide = k.joins ? Math.max(beside, k.joins.halfW + 3) : beside;
                 [[0, 1, k.to], [k.road.length, -1, k.from]].forEach(([sAt, dir, town]) => {
-                    const f = Road.at(k.road, sAt + dir * 14, dir * (k.road.width / 2 + 2.5));
+                    const f = Road.at(k.road, sAt + dir * 14, dir * (sAt ? wide : beside));
                     f.p.y = Terrain.height(f.p.x, f.p.z) + 0.3;
                     const sign = Signs.plain(f.p, Signs.facingFrom(f.tan.clone().multiplyScalar(dir)), k.name.toUpperCase(), town.name.toUpperCase(), 5, 2.4);
                     k.signs.push(sign);
                 });
+                // (where it runs into a freeway: the freeway's shield, 40 m before the join)
+                if (k.joins) {
+                    const f = Road.at(k.road, k.road.length - 40, wide);
+                    f.p.y = Terrain.height(f.p.x, f.p.z) + 0.3;
+                    k.signs.push(Signs.plain(f.p, Signs.facingFrom(f.tan), k.joins.name.toUpperCase(), 'NORTH · ' + k.to.name.toUpperCase(), 4.4, 2.2));
+                }
             } else if (k.road && d > 2600) {
                 Road.remove(k.road); k.road = null;
                 k.signs.forEach(sg => game.scene.remove(sg)); k.signs = [];
@@ -467,8 +506,9 @@ window.World = (function () {
         const ramp = Road.onramp(fw, sMerge, d, leave.p, slant(leave.tan.clone().multiplyScalar(d), leave.right.clone().multiplyScalar(-d), 1), city.name + ' on-ramp', { stub: 12 });
         city.roads.push(ramp);
         Traffic.linkRamp(exit); Traffic.linkRamp(ramp);
-        if (window.Train && !city.station && !T) { city.station = true; Train.station(city).forEach(m => city.meshes.push(m)); }
-        if (!T) loadStationRoad(city, collector);                            // (towns have no train stop)
+        const rail = !T && !fw.noRail;                                       // (towns have no train stop, nor has a city on a freeway with no railway: Napa)
+        if (window.Train && !city.station && rail) { city.station = true; Train.station(city).forEach(m => city.meshes.push(m)); }
+        if (rail) loadStationRoad(city, collector);
         if (city.extraRoads) city.extraRoads(city).forEach(r => city.roads.push(r));
         // connect the collector to the grid: short stubs from the collector to the nearest street column
         // (the freeway side is local +x: city.toWorld(+W/2, ...) is the column nearest the collector)

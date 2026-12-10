@@ -173,6 +173,11 @@ window.Nav = (function () {
             while (i + 1 < path.length && path[i + 1].via.kind === 'fw' && path[i + 1].via.fw === fw) i++;
             const at = path[i].city, next = path[i + 1], cityExit = (then) => leg(exitS(at, t), 'Exit ' + at.exitNumber + ' ' + at.name, then, rampAt(fw, exitS(at, t), t, [at]));
             if (!next) return cityExit('');
+            // a road that carries straight on from this freeway's end (Fairies Boulevard, off Highway 256): no exit, stay on
+            if (next.via.k && next.via.k.joins === fw) {
+                return t === 1 ? { pts: along(fw, s, fw.length, t), text: 'Stay on ' + fw.name + ': it runs into ' + next.via.k.name + ' to ' + next.city.name }
+                    : { pts: along(fw, s, s + t * 500, t), text: 'Turn round: ' + next.city.name + ' is behind you. Take the next exit and come back.' };
+            }
             if (next.via.kind === 'bridge') {
                 const b = bridgeOf(next.via.owner), west = fw === b.owner.fw, sLeave = west ? b.owner.s + (t === 1 ? 1760 : 2100) : b.sEast + (t === 1 ? 100 : 440);
                 return leg(sLeave, b.name, ' to ' + (west ? b.other.fw.name : b.owner.fw.name), rampAt(fw, sLeave, t, [b.owner]));
@@ -209,6 +214,7 @@ window.Nav = (function () {
             if (next.via.kind === 'bridge') { const b = bridgeOf(next.via.owner), sB = c === b.owner ? b.sWest : b.sEast; return ramp(sB > c.s ? 1 : -1, ', then ' + b.name); }
             const k = next.via.k;                                               // a country road (or the Golden Gate) out of town
             if (!k) return { pts: streets(c, me, next.city.center, yaw), text: 'Take ' + next.via.name + ' to ' + next.city.name };
+            if (k.joins === c.fw) return ramp(1, ', toward ' + next.city.name);   // (the road starts where this city's freeway ends: Napa, for Fairies Boulevard)
             const mine = k.from === c ? k.a : k.b, line = k.points.map(q => V(q[0], me.y, q[2]));
             if (k.from !== c) line.reverse();
             return { pts: streets(c, me, V(mine.x, me.y, mine.z), yaw).concat(line), text: 'Take ' + k.name + ' to ' + next.city.name };

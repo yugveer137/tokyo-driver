@@ -178,7 +178,8 @@ window.Robbery = (function () {
         'US-101': 'I-880 merges into it before San Jose, or cross a bridge, or take a country road east from an I-280 town',
         'I-880': 'cross a bridge',
         'I-280': 'take the country road west from San Francisco, San Mateo, Palo Alto or San Jose',
-        'Highway 1': 'take the country road west from Daly City or Crystal Springs on I-280'
+        'Highway 1': 'take the country road west from Daly City or Crystal Springs on I-280',
+        'Highway 256': 'cross the Golden Gate to Sausalito and take Fairies Boulevard north'
     };
     R.wayToCity = function () {
         const c = R.city; if (!c || !c.fw || !c.fw.frames) return '';

@@ -514,7 +514,7 @@ window.Road = (function () {
         const right = new THREE.Vector3().crossVectors(tan, UP).normalize();
         const up = new THREE.Vector3().crossVectors(right, tan).normalize();
         // (a ramp's frames are lifted clear of the land and laid flat at a street: the curve is not)
-        if (rec.spec.hugTerrain) { const k = Math.min(rec.frames.length - 1.001, t * (rec.frames.length - 1)), i = Math.floor(k); p.y = rec.frames[i].p.y + (rec.frames[i + 1].p.y - rec.frames[i].p.y) * (k - i); }
+        if (rec.spec.hugTerrain || rec.spec.flushStart || rec.spec.flushEnd) { const k = Math.min(rec.frames.length - 1.001, t * (rec.frames.length - 1)), i = Math.floor(k); p.y = rec.frames[i].p.y + (rec.frames[i + 1].p.y - rec.frames[i].p.y) * (k - i); }
         p.addScaledVector(right, lateral || 0).addScaledVector(up, vertical || 0);
         if (rec.lift !== undefined) p.y = Terrain.height(p.x, p.z) + rec.lift + (vertical || 0);
         return { p, tan, right, up };

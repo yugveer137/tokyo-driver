@@ -413,6 +413,17 @@ window.CITIES = (function () {
             skyline: () => [5, 10],
             palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
             landmarks: [], exitNumber: 29
+        },
+        // --- Highway 256 (fw: 4) has one city, Napa, north of Sausalito (the owner asked, Dec
+        // 2026). world.js runs Fairies Boulevard out of Sausalito's far edge and straight into
+        // the freeway's southern end. Its side is the one the main exit serves coming north. ---
+        {
+            id: 'napa', name: 'Napa', sub: 'Downtown', rows: 6, cols: 7, block: 56, street: 18, fw: 4, side: -1, suburb: 2,
+            streets: { ns: ['Silverado Trail', 'Soscol Ave', 'Main St', 'Coombs St', 'Jefferson St', 'Franklin St', 'Seminary St', 'California Blvd'],
+                       ew: ['1st St', '2nd St', '3rd St', 'Pearl St', 'Lincoln Ave'] },
+            skyline: () => [6, 16],
+            palette: [0xf3e7d0, 0xe6d6b8, 0xd9c7a6, 0xc7d1d8, 0xf6f1e6],
+            landmarks: [], exitNumber: 18, parks: [[2, 2]]
         }
     ];
 })();
