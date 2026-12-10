@@ -26,7 +26,8 @@ window.Nav = (function () {
     const built = (r) => r && Object.keys(r.chunks).length > 0;
     const byId = (id) => World.cities.find(c => c.id === id);
     // which way along a freeway is south (+z in this world), as 'South' or 'North' for a direction of travel
-    const compass = (fw, t) => { const a = Road.at(fw, fw.length * 0.4, 0).p, b = Road.at(fw, fw.length * 0.6, 0).p; return (b.z > a.z) === (t === 1) ? 'South' : 'North'; };
+    // (`at`: which way the freeway runs at that place along it; Highway 256 goes round the top of the bay)
+    const compass = (fw, t, at) => { const s0 = at === undefined ? fw.length * 0.4 : Math.max(0, at - 300), s1 = at === undefined ? fw.length * 0.6 : Math.min(fw.length, at + 300), a = Road.at(fw, s0, 0).p, b = Road.at(fw, s1, 0).p; return (b.z > a.z) === (t === 1) ? 'South' : 'North'; };
     // where a city's exit leaves the freeway for traffic going `t`
     const exitS = (c, t) => (t === c.side ? c.s - c.side * (c.town ? 650 : 1200) : c.s + c.side * 1000);
     // ...and where its on-ramp for going `t` leaves the frontage road, as a point on that road
@@ -42,6 +43,10 @@ window.Nav = (function () {
     }
 
     // ---------- the map as a graph ----------
+    // A metre of country road or of a town's streets counts as two and a half of freeway: they
+    // are that much slower, and by plain distance the way from Oakland to Napa went back over the
+    // Bay Bridge and through San Francisco and Sausalito instead of straight up I-880.
+    const SLOW = 2.5;
     function build() {
         graph = {};
         const add = (a, b, w, e) => { (graph[a.id] = graph[a.id] || []).push(Object.assign({ to: b, w }, e)); };
@@ -52,9 +57,10 @@ window.Nav = (function () {
         });
         World.cities.forEach(c => {
             if (c.bridge && byId(c.bridge.to)) both(c, byId(c.bridge.to), 2200 + flat(c.center, byId(c.bridge.to).center), { kind: 'bridge', owner: c });
-            if (c.satellite) both(c, c.satellite, flat(c.center, c.satellite.center), { kind: 'road', name: 'the Golden Gate Bridge' });
+            if (c.satellite) both(c, c.satellite, flat(c.center, c.satellite.center) * SLOW, { kind: 'road', name: 'the Golden Gate Bridge' });
         });
-        (World.connectors || []).forEach(k => both(k.from, k.to, flat(k.a, k.b) + 600, { kind: 'road', name: k.name, k }));
+        // (a road that runs into a freeway's end is only part of the way: the rest is that freeway, as far as the city)
+        (World.connectors || []).forEach(k => both(k.from, k.to, flat(k.a, k.b) * SLOW + 600 + (k.joins ? k.joins.length - k.to.s : 0), { kind: 'road', name: k.name, k }));
         // I-880 southbound runs into US-101 above San Jose (one way: 101 has no fork back onto it)
         const f101 = World.freeways[0], f880 = World.freeways[1];
         if (f101 && f880) {
@@ -63,6 +69,14 @@ window.Nav = (function () {
             const next = World.cities.filter(c => c.fw === f101 && !c.parentCity && c.s > join.s).sort((a, b) => a.s - b.s)[0];
             if (join.dist < 400 && last && next) add(last, next, (f880.length - last.s) + (next.s - join.s), { kind: 'merge', fw: f880 });
         }
+        // two freeways that start back to back are one road (Highway 256 and I-880, round the top
+        // of the bay): from the first city on the one, toward its start, to the first on the other
+        World.freeways.forEach(fw => {
+            const other = fw.joinStart; if (!other) return;
+            const first = (f) => World.cities.filter(c => c.fw === f && !c.parentCity).sort((a, b) => a.s - b.s)[0];
+            const a = first(fw), b = first(other);
+            if (a && b) add(a, b, a.s + b.s, { kind: 'join', fw, t: -1, onto: other });
+        });
     }
     // the shortest way from wherever `start` says ({ city id: metres to it }) to a city:
     // [{ city, via: the edge that leads to it }]
@@ -183,6 +197,10 @@ window.Nav = (function () {
                 return leg(sLeave, b.name, ' to ' + (west ? b.other.fw.name : b.owner.fw.name), rampAt(fw, sLeave, t, [b.owner]));
             }
             if (next.via.kind === 'merge') return { pts: along(fw, s, fw.length, t), text: 'Stay on ' + fw.name + ': it joins ' + next.city.fw.name + ' before ' + next.city.name };
+            if (next.via.kind === 'join') {                                     // (this freeway's start is the other's start)
+                return t === next.via.t ? { pts: along(fw, s, 0, t), text: 'Stay on ' + fw.name + ': it runs into ' + next.via.onto.name + ' to ' + next.city.name }
+                    : { pts: along(fw, s, s + t * 500, t), text: 'Turn round: ' + next.city.name + ' is behind you. Take the next exit and come back.' };
+            }
             return cityExit(', then ' + next.via.name + ' to ' + next.city.name);
         }
 
@@ -204,13 +222,14 @@ window.Nav = (function () {
             const ramp = (t, then) => {
                 const p = rampStart(c, t), road = onRampAt(c, p), pts = streets(c, me, p, yaw);
                 if (road) whole(road).forEach(q => pts.push(q));
-                return { pts, text: 'On-ramp to ' + c.fw.name + ' ' + compass(c.fw, t) + then };
+                return { pts, text: 'On-ramp to ' + c.fw.name + ' ' + compass(c.fw, t, c.s) + then };
             };
             if (next.via.kind === 'fw') {                                      // (named after the last place this freeway takes you, not the first town along it)
                 let i = 1; while (i + 1 < path.length && path[i + 1].via.kind === 'fw' && path[i + 1].via.fw === c.fw) i++;
                 return ramp(next.city.s > c.s ? 1 : -1, ', toward ' + path[i].city.name);
             }
             if (next.via.kind === 'merge') return ramp(1, ', toward ' + next.city.name);
+            if (next.via.kind === 'join') return ramp(next.via.t, ', toward ' + next.city.name);
             if (next.via.kind === 'bridge') { const b = bridgeOf(next.via.owner), sB = c === b.owner ? b.sWest : b.sEast; return ramp(sB > c.s ? 1 : -1, ', then ' + b.name); }
             const k = next.via.k;                                               // a country road (or the Golden Gate) out of town
             if (!k) return { pts: streets(c, me, next.city.center, yaw), text: 'Take ' + next.via.name + ' to ' + next.city.name };

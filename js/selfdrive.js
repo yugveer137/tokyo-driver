@@ -37,7 +37,7 @@ window.SelfDrive = (function () {
     };
     S.clearPin = function () { S.pin = null; };
     let hits = [];                                                     // city boxes on the overview, for clicks
-    const MAP = { z0: -6700, z1: 29100,                                // (z -6700: Highway 256 runs 5.5 km north of the rest, to Napa)
+    const MAP = { z0: -7100, z1: 29100,                                // (z -7100: Highway 256 runs north to Napa and round the top of the bay, whose water ends at -6600)
  x0: -3300, x1: 5100, top: 22, bottom: 36 };   // the world rectangle shown, and the canvas margins
     const mapX = (z) => PAD + (z - MAP.z0) / (MAP.z1 - MAP.z0) * (W - 2 * PAD);
     const mapY = (x) => MAP.top + (MAP.x1 - x) / (MAP.x1 - MAP.x0) * (H - MAP.top - MAP.bottom);
@@ -622,7 +622,7 @@ window.SelfDrive = (function () {
         const toEnd = S.dir === 1 ? S.road.length - n.s : n.s;
         // (a bridge ends in ramps: hand over to the one we want, like any road; and so does a
         // freeway that another road carries on from, as Fairies Boulevard does from Highway 256)
-        if (toEnd < 10 && (!onFreeway || S.road.isBridge || (S.road.spec.flushEnd && S.dir === 1))) {
+        if (toEnd < 10 && (!onFreeway || S.road.isBridge || (S.road.spec.flushEnd && S.dir === 1) || (S.road.joinStart && S.dir === -1))) {   // (joinStart: another freeway starts back to back with this one, I-880 and Highway 256)
             const nx = chooseNext();
             if (nx) { S.road = nx.road; S.dir = nx.dir; S.laneIndex = openLane(S.road, S.dir, nearestLane(S.road, S.dir, pos)); }   // (keep the lane we arrive in: a ramp joins a bridge's outer lane)
         }
@@ -728,7 +728,7 @@ window.SelfDrive = (function () {
         const limit = S.road.type === 'freeway' ? top : (tow ? 90 : 40);
         let target = limit;
         if (onFreeway && !tow) target = Math.min(target, S.exitDist < 350 ? 45 : S.exitDist < 900 ? 90 : top);
-        if ((S.road.isBridge || (S.roaming && onFreeway) || (onFreeway && S.road.spec.flushEnd && S.dir === 1)) && !tow) target = Math.min(target, toEnd < 350 ? 45 : toEnd < 900 ? 90 : top);   // (a roaming Waymo also eases off before a freeway's open end)   // the end of a bridge is a ramp: slow for it as for an exit
+        if ((S.road.isBridge || (S.roaming && onFreeway && !(S.road.joinStart && S.dir === -1)) || (onFreeway && S.road.spec.flushEnd && S.dir === 1)) && !tow) target = Math.min(target, toEnd < 350 ? 45 : toEnd < 900 ? 90 : top);   // (a roaming Waymo also eases off before a freeway's open end)   // the end of a bridge is a ramp: slow for it as for an exit
         if (bend > 0.12) target = Math.min(target, tow ? 60 : 25);
         // and a bend further on (a tight ramp curve needs braking well before 40 m)
         const t3 = Road.at(S.road, Math.max(0, Math.min(S.road.length, n.s + S.dir * 90)), 0).tan;

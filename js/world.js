@@ -45,22 +45,28 @@ window.World = (function () {
         });
         // a branch freeway starts and ends at ground level (it is entered / left by ramps): its
         // first and last stretches get a point every 40 m so the climb can be shaped smoothly
+        // (`highStart`: only the far end comes down to the ground; the start stays up at deck
+        // height, where another freeway carries on from it: I-880 and Highway 256 start at the
+        // same spot, back to back)
+        const gS = !!opts.groundEnds && !opts.highStart, gE = !!opts.groundEnds;
         if (opts.groundEnds) {
             const dense = (a, b) => { const out = []; const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 40)); for (let k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, 0, a[2] + (b[2] - a[2]) * k / n]); return out; };
             const n = pts.length;
-            pts = [].concat(dense(pts[0], pts[1]), dense(pts[1], pts[2]), pts.slice(2, n - 2), dense(pts[n - 2], pts[n - 1]), [pts[n - 1]]);
+            pts = [].concat(gS ? dense(pts[0], pts[1]).concat(dense(pts[1], pts[2])) : pts.slice(0, 2), pts.slice(2, n - 2), dense(pts[n - 2], pts[n - 1]), [pts[n - 1]]);
         }
         const chord = [0]; for (let i = 1; i < pts.length; i++) chord.push(chord[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]));
         const total = chord[chord.length - 1], CLIMB = 420;                  // 420 m from ground to deck height: about a 2% grade
+        const fromGround = (i) => Math.min(gS ? chord[i] : Infinity, gE ? total - chord[i] : Infinity);   // metres along from an end that lies on the ground
         const lifted = pts.map((p, i) => {
             let g = -1e9;
             for (let dz = -120; dz <= 120; dz += 40) for (let dx = -40; dx <= 40; dx += 40) g = Math.max(g, Terrain.height(p[0] + dx, p[2] + dz));
             let y = g + 7;
+            if (opts.lift) y = opts.lift(p[0], p[2], y);                        // (a bridge: up over the water)
             if (opts.groundEnds) {
                 // ease from the ground at each end up to deck height with a smoothstep
-                const fromEnd = Math.min(chord[i], total - chord[i]);
+                const fromEnd = fromGround(i);
                 if (fromEnd < CLIMB) {
-                    const end = fromEnd === chord[i] ? pts[0] : pts[pts.length - 1];
+                    const end = gS && fromEnd === chord[i] ? pts[0] : pts[pts.length - 1];
                     const g0 = Terrain.height(end[0], end[2]) + Road.DRAPE, k = fromEnd / CLIMB, ease = k * k * (3 - 2 * k);
                     y = g0 + (Math.max(y, g0) - g0) * ease;
                 }
@@ -70,7 +76,7 @@ window.World = (function () {
         // the dense end stretches: average each height with its neighbours so the deck
         // climbs without little humps where the land under it changes
         if (opts.groundEnds) for (let pass = 0; pass < 2; pass++) for (let i = 1; i < lifted.length - 1; i++) {
-            if (Math.min(chord[i], total - chord[i]) < CLIMB) lifted[i][1] = (lifted[i - 1][1] + 2 * lifted[i][1] + lifted[i + 1][1]) / 4;
+            if (fromGround(i) < CLIMB) lifted[i][1] = (lifted[i - 1][1] + 2 * lifted[i][1] + lifted[i + 1][1]) / 4;
         }
         // (and never under the land: the ease from the ground up to deck height cut through a hill
         // near the start of Highway 1)
@@ -103,6 +109,7 @@ window.World = (function () {
     }
 
     const BAY_W = 2400;               // between US-101 and I-880; the water starts 230 m from each
+    const BAY_N = 6600;               // the bay's north end is at z -6600 (it was -600: Highway 256 crosses the new water on the Carquinez Bridge)
     const X280 = 2000, X1 = 4200;     // I-280 and Highway 1 run north-south at these x, west of the peninsula cities
     const BEACH = 120;                // the sea starts this far west of Highway 1 (its far-side ramps run 62 m out)
     const SHORE = 230;
@@ -156,20 +163,20 @@ window.World = (function () {
         // (freeway to water) are flat so the bridge ramps sit on level ground ----
         const BAY_Z1 = cityS880[cityS880.length - 1] + 5100;                 // the bay ends past the last east-bay city
         Terrain.shapers.push((x, z, h) => {
-            if (x > -20 || x < -BAY_W + 20 || z < -600 || z > BAY_Z1) return h;
+            if (x > -20 || x < -BAY_W + 20 || z < -BAY_N || z > BAY_Z1) return h;
             const inBay = x < -SHORE && x > -BAY_W + SHORE;
             let target = 1.0;                                               // flat shore
             if (inBay) { const edge = Math.min(-SHORE - x, x - (-BAY_W + SHORE)); const k = Math.max(0, Math.min(1, edge / 120)); target = 1.0 * (1 - k) + (-8) * k; }
             const fromFw = Math.min(-x, x + BAY_W) - 20;                    // blend back to the natural land under each freeway
             const kk = Math.max(0, Math.min(1, fromFw / 80));
-            const zEdge = Math.max(0, Math.min(1, Math.min(z + 600, BAY_Z1 - z) / 200));
+            const zEdge = Math.max(0, Math.min(1, Math.min(z + BAY_N, BAY_Z1 - z) / 200));
             return h * (1 - kk * zEdge) + target * kk * zEdge;
         });
-        W.water = { x: -BAY_W / 2, z: (BAY_Z1 - 600) / 2, w: BAY_W - 2 * SHORE + 60, d: BAY_Z1 + 600, y: -2 };
+        W.water = { x: -BAY_W / 2, z: (BAY_Z1 - BAY_N) / 2, w: BAY_W - 2 * SHORE + 60, d: BAY_Z1 + BAY_N, y: -2 };
         // sand along both shores and under the water: from a few metres before the land starts to drop
         Terrain.sands.push((x, z) => {
-            if (x > -20 || x < -BAY_W + 20 || z < -600 || z > BAY_Z1) return 0;
-            const out = Math.min(-SHORE - x, x - (-BAY_W + SHORE)), ends = Math.min(z + 600, BAY_Z1 - z);   // metres out from the shoreline, and in from the bay's ends
+            if (x > -20 || x < -BAY_W + 20 || z < -BAY_N || z > BAY_Z1) return 0;
+            const out = Math.min(-SHORE - x, x - (-BAY_W + SHORE)), ends = Math.min(z + BAY_N, BAY_Z1 - z);   // metres out from the shoreline, and in from the bay's ends
             return Math.max(0, Math.min(1, (out + 12) / 22)) * Math.max(0, Math.min(1, (ends - 60) / 100));
         });
 
@@ -193,7 +200,7 @@ window.World = (function () {
         [900, 450].forEach(d => { if (d < left - 100) e.push([S[0] - d * Math.sin(hA), 0, S[2] - d * Math.cos(hA)]); });
         for (let k = 0; k <= 5; k++) e.push(arc(hA + (hE - hA) * k / 5));
         e.push([E.p.x + E.tan.x * 60, 0, E.p.z + E.tan.z * 60]);
-        const fw1 = defineFreeway('I-880', e, eastBay.map(x => x.spec), k => eastBay[k].s, { groundEnds: true, gapsLeft: gapsLeftE, gapsRight: gapsRightE });
+        const fw1 = defineFreeway('I-880', e, eastBay.map(x => x.spec), k => eastBay[k].s, { groundEnds: true, highStart: true, gapsLeft: gapsLeftE, gapsRight: gapsRightE });   // (highStart: Highway 256 carries on north from its start)
         W.junctions = [{ from: fw0, s: sJoin, to: fw1, kind: 'join' }];
         W.junctions.forEach(j => { j.city = fw0.cities.reduce((a, c) => Math.abs(c.s - j.s) < Math.abs(a.s - j.s) ? c : a); j.city.loadPad = 900; });
 
@@ -260,12 +267,31 @@ window.World = (function () {
             const pad = (x, z, h) => { const k = Math.min(1, (200 - Math.hypot(x - J.x, z - J.z)) / 100); return k <= 0 ? h : h + (padY - h) * k * k * (3 - 2 * k); };   // (level to 100 m out, back to the land's own shape by 200)
             pad.reach = { x: J.x, z: J.z, r: 200 };
             Terrain.shapers.push(pad);
-            // Napa's centre is 3 km up the freeway; 1700 m more beyond it for its far ramps and boards
-            const LEN = 4700, zN = J.z - LEN, p = [];
-            for (let z = zN; z < J.z - 100; z += 400) p.push([J.x, 0, z]);
+            // Napa's centre is 3 km up the freeway. Past Napa (the owner asked, Dec 2026) the
+            // freeway swerves east to the bay, crosses its northern water on the Carquinez Bridge,
+            // turns south down the east shore and runs into the start of I-880: one road from
+            // Oakland round the top of the bay to Napa. In the order its points are given (it
+            // points south at Napa, like the rest) that is: north from I-880's start along
+            // x = -BAY_W, a quarter circle west onto the bridge, the bridge along z = zB, a
+            // quarter circle south, and the straight run past Napa to the boulevard.
+            const R = 700, zTurn = J.z - 4300, zB = zTurn - R;                  // (the bends begin 1300 m past Napa's centre, clear of its far ramps)
+            const p = [];
+            for (let z = -400; z > zTurn + 100; z -= 400) p.push([-BAY_W, 0, z]);
+            p.push([-BAY_W, 0, zTurn]);
+            for (let k = 1; k <= 6; k++) { const h = k * Math.PI / 12; p.push([-BAY_W + R - R * Math.cos(h), 0, zTurn - R * Math.sin(h)]); }
+            for (let x = -BAY_W + R + 300; x < J.x - R - 200; x += 300) p.push([x, 0, zB]);
+            for (let k = 0; k <= 6; k++) { const h = k * Math.PI / 12; p.push([J.x - R + R * Math.sin(h), 0, zTurn - R * Math.cos(h)]); }
+            for (let z = zTurn + 400; z < J.z - 100; z += 400) p.push([J.x, 0, z]);
             p.push([J.x, 0, J.z]);
-            const fw256 = defineFreeway('Highway 256', p, napa, () => 1700, { groundEnds: true, flushEnd: true });
+            const flat = new THREE.CatmullRomCurve3(p.map(q => new THREE.Vector3(q[0], 0, q[2])), false, 'centripetal', 0.5).getLength();
+            // over the water the deck climbs from 8 m at each shore to 22 m in the middle of the bay
+            const lift = (x, z, y) => { const into = Math.min(-SHORE - x, x + BAY_W - SHORE); if (into <= 0) return y; const k = Math.min(1, into / 600); return Math.max(y, 8 + 14 * k * k * (3 - 2 * k)); };
+            const fw256 = defineFreeway('Highway 256', p, napa, () => flat - 3000, { groundEnds: true, highStart: true, flushEnd: true, lift });
             fw256.noRail = true;
+            // (it and I-880 start at the same spot, back to back and at the same height: traffic and
+            // self-drive carry straight on from the one to the other, nav.js calls it one road)
+            fw256.joinStart = fw1; fw1.joinStart = fw256;
+            W.span = { fw: fw256, name: 'Carquinez Bridge', z: zB, x0: J.x - R, x1: -BAY_W + R, towers: [-650, -1350], anchors: [-300, -1700], group: null, signs: [] };
             // (straight out of the town, a gentle S, and the last 180 m dead in line with the freeway)
             W.connectors.push({ name: 'Fairies Boulevard', a, b: J, from: saus, to: byId('napa'), under: null, road: null, signs: [], joins: fw256,
                 points: [[a.x, 0, a.z], [a.x, 0, a.z - 180], [(a.x + J.x) / 2, 0, (a.z + J.z) / 2], [J.x, 0, J.z + 180], [J.x, 0, J.z]] });
@@ -362,6 +388,49 @@ window.World = (function () {
                 Road.remove(k.road); k.road = null;
                 k.signs.forEach(sg => game.scene.remove(sg)); k.signs = [];
             }
+        });
+    }
+
+    // The Carquinez Bridge: Highway 256 over the north of the bay. The deck is the freeway itself
+    // (its piers go down to the sea bed); this adds what makes it a bridge to look at: two towers
+    // that stand astride the deck, a cable each side with its hangers, and a name board at each
+    // end. Built within 1800 m of the player and dropped past 2600, like the country roads.
+    function updateSpan(pos) {
+        const b = W.span; if (!b) return;
+        const d = Math.hypot(pos.x - Math.max(b.x1, Math.min(b.x0, pos.x)), pos.z - b.z);
+        if (b.group && d > 2600) {
+            game.scene.remove(b.group); b.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); b.group = null;
+            b.signs.forEach(sg => game.scene.remove(sg)); b.signs = [];
+            return;
+        }
+        if (b.group || d > 1800) return;
+        const fw = b.fw, V = (x, y, z) => new THREE.Vector3(x, y, z);
+        const g = b.group = new THREE.Group(), grey = new THREE.MeshStandardMaterial({ color: 0xc9ccd0, roughness: 0.5, metalness: 0.4 });
+        const sAt = (x) => Road.nearest(fw, V(x, 12, b.z)).s, deckAt = (x) => Road.at(fw, sAt(x), 0).p.y;
+        const out = fw.halfW + 2.4, [t1, t2] = b.towers, [a1, a2] = b.anchors;      // (the legs and cables stand outside the walls)
+        const low = deckAt((t1 + t2) / 2), top = low + 64;
+        const box = (w, h, dd, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), grey); m.position.set(x, y, z); m.castShadow = true; g.add(m); };
+        b.towers.forEach(x => {
+            [-out, out].forEach(dz => box(3.6, top + 10, 3.6, x, (top - 10) / 2, b.z + dz));            // legs, from the sea bed up
+            [deckAt(x) - 4, deckAt(x) + 24, top - 3].forEach(y => box(3.6, 4, out * 2 + 3.6, x, y, b.z));   // beams: under the deck, over it, at the top
+        });
+        // the cable's height at x: up from the deck to the first tower, a long dip to just over
+        // the deck between the towers, and down again
+        const cableY = (x) => {
+            if (x > t1) { const u = (a1 - x) / (a1 - t1); return deckAt(a1) + 1.3 + (top - deckAt(a1) - 1.3) * u * u; }
+            if (x < t2) { const u = (x - a2) / (t2 - a2); return deckAt(a2) + 1.3 + (top - deckAt(a2) - 1.3) * u * u; }
+            const u = (t1 - x) / (t1 - t2); return top - (1 - Math.pow(2 * u - 1, 2)) * (top - low - 5);
+        };
+        [-out, out].forEach(dz => {
+            const pts = []; for (let x = a1; x >= a2; x -= 25) pts.push(V(x, cableY(x), b.z + dz));
+            g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 120, 0.5, 6, false), grey));
+            for (let x = a1 - 50; x > a2; x -= 50) { const y0 = deckAt(x) + 1, y1 = cableY(x); if (y1 - y0 > 1 && Math.abs(x - t1) > 5 && Math.abs(x - t2) > 5) box(0.25, y1 - y0, 0.25, x, (y0 + y1) / 2, b.z + dz); }
+        });
+        Batch.merge(g); game.scene.add(g);
+        // the name, for drivers coming on from each shore
+        [[sAt(b.x1) - 900, 1], [sAt(b.x0) + 200, -1]].forEach(([s, dir]) => {
+            const f = Road.at(fw, s, dir * (fw.halfW + 2.5));
+            b.signs.push(Signs.plain(f.p, Signs.facingFrom(f.tan.clone().multiplyScalar(dir)), 'CARQUINEZ', 'BRIDGE', 4.4, 2.2));
         });
     }
 
@@ -744,7 +813,7 @@ window.World = (function () {
                 else if ((city.loaded || city.steps) && !holds && (!active || d > DROP_DIST + 1700 + pad)) { City.unload(city); if (city.satellite) City.unload(city.satellite); }
             });
         });
-        if (force || frame % 10 === 1) updateConnectors(pos);
+        if (force || frame % 10 === 1) { updateConnectors(pos); updateSpan(pos); }
     };
 
     // Fast travel: drop the player on the city's freeway half a mile before its exit, on the
