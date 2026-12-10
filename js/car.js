@@ -107,6 +107,28 @@ window.Car = (function () {
             customSlidingRotationalSpeed: -30,
             useCustomSlidingRotationalSpeed: true
         }));
+        // A road's deck is a row of boxes, and where a ramp starts on the ground its edge stands a
+        // hand above the land. A car coming onto it at a slant has one side up on the deck and
+        // leans, so the low side's wheel rays strike the *side* of the box. Cannon then pushes
+        // the car along that face's normal, which is level, and ten times as hard as for a floor:
+        // the car was shoved off sideways and ran along the edge as on a rail, into the nose of
+        // the ramp's wall (the Uber, Dec 2026). So the side of a deck counts as flat ground at
+        // the height the ray met it, and the wheel climbs it like a kerb.
+        const castRay = vehicle.castRay, speedThere = new CANNON.Vec3();
+        vehicle.castRay = function (wheel) {
+            const depth = castRay.call(this, wheel);
+            const hit = wheel.raycastResult, n = hit.hitNormalWorld;
+            if (hit.body && hit.body.isDeck && n.y < 0.5) {
+                n.set(0, 1, 0);
+                const down = -wheel.directionWorld.y;                 // (1 with the car upright)
+                if (down > 0.1) {
+                    body.getVelocityAtWorldPoint(hit.hitPointWorld, speedThere);
+                    wheel.suspensionRelativeVelocity = speedThere.y / down;
+                    wheel.clippedInvContactDotSuspension = 1 / down;
+                } else { wheel.suspensionRelativeVelocity = 0; wheel.clippedInvContactDotSuspension = 10; }
+            }
+            return depth;
+        };
         if (data.isDrift) { vehicle.wheelInfos[0].frictionSlip = vehicle.wheelInfos[1].frictionSlip = 4; vehicle.wheelInfos[2].frictionSlip = vehicle.wheelInfos[3].frictionSlip = 1.2; }
         vehicle.addToWorld(world);
 

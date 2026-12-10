@@ -414,6 +414,19 @@ window.SelfDrive = (function () {
         return best;
     }
     // a loop more than 2.5 km off is not worth it: the next exit and a turn on the frontage road is quicker
+    // The lane to take on a road just turned onto: the one asked for, unless road works shut it
+    // within the first 70 m. Downtown a site starts 12 m into its block, in the lane by the
+    // median, which is the lane a turn ends in: the Uber drove straight into the barrier.
+    function openLane(road, dir, index) {
+        const ours = road.lanes.filter(l => l.dir === dir);
+        if (ours.length < 2 || !window.Roadworks) return index;
+        const from = dir === 1 ? 0 : road.length;
+        const shut = (i) => Roadworks.closed(road, dir, ours[i].index, from, 70);
+        index = Math.min(index, ours.length - 1);
+        if (!shut(index)) return index;
+        for (let i = 0; i < ours.length; i++) if (!shut(i)) return i;
+        return index;
+    }
     function nearLoop(u, s) { return u && Math.abs(u.s - s) < 2500 ? u : null; }
     function laneOf(road, dir, idx) { const ls = road.lanes.filter(l => l.dir === dir); return ls[Math.min(idx, ls.length - 1)] || road.lanes[0]; }
     // Cars that are counted on another road but are in fact on ours: one leaving by an exit, or
@@ -458,12 +471,16 @@ window.SelfDrive = (function () {
             const ps = Road.at(o, 0, 0).p, pe = Road.at(o, o.length, 0).p;
             if (ps.distanceTo(endP) < 36) opts.push({ road: o, dir: 1, far: pe });
             else if (pe.distanceTo(endP) < 36 && o.typeDef.twoWay) opts.push({ road: o, dir: -1, far: ps });
-            else if (o.type !== 'freeway' && Road.nearest(o, endP).dist < 20) {            // we land part-way along it (ramp onto a frontage road)
+            else if (o.type !== 'freeway' && !(o.type === 'ramp' && r.spec.conform) && Road.nearest(o, endP).dist < 20) {   // we land part-way along it (ramp onto a frontage road)
+                // (never a street onto the middle of a ramp: San Francisco's far-side exit runs 15 m
+                // beside the frontage road where Broadway meets it)
                 // (which way along it is judged by what that way leads to, not just by the road's
-                // own two ends: a frontage road's ends are nowhere, its side roads are the way on)
-                const at = Road.nearest(o, endP).s;
-                opts.push({ road: o, dir: 1, far: pe, score: leadScore(o, 1, at) });
-                if (o.typeDef.twoWay) opts.push({ road: o, dir: -1, far: ps, score: leadScore(o, -1, at) });
+                // own two ends: a frontage road's ends are nowhere, its side roads are the way on;
+                // and a road that passes the address itself further along that way leads there)
+                const at = Road.nearest(o, endP).s, by = Road.nearest(o, S.dest);
+                const passes = (dir) => (by.s - at) * dir > 0 ? by.dist : Infinity;
+                opts.push({ road: o, dir: 1, far: pe, score: Math.min(leadScore(o, 1, at), passes(1)) });
+                if (o.typeDef.twoWay) opts.push({ road: o, dir: -1, far: ps, score: Math.min(leadScore(o, -1, at), passes(-1)) });
             }
         });
         if (!opts.length) return null;
@@ -547,7 +564,10 @@ window.SelfDrive = (function () {
         const approaching = S.road.type === 'ramp' && n.s < 1 && n.dist < 80;
         const offOurs = !approaching && n.dist > Math.max(S.road.width * 0.7, S.road.type === 'ramp' ? 12 : 0);
         // (never onto a deck above or below us: an on-ramp passes under the freeway)
-        if (cur && cur.r !== S.road && cur.n.dist < cur.r.width * 0.6 && Math.abs(pos.y - cur.n.frame.p.y) < 3 && offOurs) { S.road = cur.r; S.dir = headingDir(cur.r, cur.n); S.laneIndex = Math.min(S.laneIndex, S.road.lanes.filter(l => l.dir === S.dir).length - 1); n = Road.nearest(S.road, pos); }
+        // (nor from a street onto a ramp that cannot be joined there: an exit ramp, or an on-ramp
+        // past its first 80 m. A far-side exit runs beside the frontage road before it lands.)
+        const noWayIn = cur && cur.r.type === 'ramp' && S.road.spec.conform && (cur.r.isExit || cur.n.s > 80);
+        if (cur && cur.r !== S.road && !noWayIn && cur.n.dist < cur.r.width * 0.6 && Math.abs(pos.y - cur.n.frame.p.y) < 3 && offOurs) { S.road = cur.r; S.dir = headingDir(cur.r, cur.n); S.laneIndex = Math.min(S.laneIndex, S.road.lanes.filter(l => l.dir === S.dir).length - 1); n = Road.nearest(S.road, pos); }
         // On the freeway: every city has an exit on both carriageways (1200 before it on its own
         // side, 1000 before it on the other, see World.loadFarRamps). If ours is already behind
         // us, plan a U-turn loop and take the other one; otherwise take the exit when it comes.
@@ -600,7 +620,7 @@ window.SelfDrive = (function () {
         const toEnd = S.dir === 1 ? S.road.length - n.s : n.s;
         if (toEnd < 10 && (!onFreeway || S.road.isBridge)) {                 // (a bridge ends in ramps: hand over to the one we want, like any road)
             const nx = chooseNext();
-            if (nx) { S.road = nx.road; S.dir = nx.dir; S.laneIndex = nearestLane(S.road, S.dir, pos); }   // (keep the lane we arrive in: a ramp joins a bridge's outer lane)
+            if (nx) { S.road = nx.road; S.dir = nx.dir; S.laneIndex = openLane(S.road, S.dir, nearestLane(S.road, S.dir, pos)); }   // (keep the lane we arrive in: a ramp joins a bridge's outer lane)
         }
         // side roads joining mid-way (city stubs off the collector): turn onto one if its far
         // end gets us closer to the destination than staying on this road would. Staying on
@@ -642,7 +662,7 @@ window.SelfDrive = (function () {
             });
             let best = null;
             cand.forEach(c => { const d = c.d !== undefined ? c.d : c.far.distanceTo(S.dest); if (d < (c.beat || stayFar) - 20 && d < pos.distanceTo(S.dest) && (!best || d < best.d)) best = Object.assign(c, { d }); });
-            if (best) { S.road = best.road; S.dir = best.dir; S.laneIndex = 0; if (best.flip) S.flipTurn = true; }
+            if (best) { S.road = best.road; S.dir = best.dir; S.laneIndex = openLane(S.road, S.dir, 0); if (best.flip) S.flipTurn = true; }
         }
         // Change lanes for slower traffic: on a road with more than one lane our way, and no exit
         // to take soon (that needs the outer lane), when a car in our lane is within reach (40 m

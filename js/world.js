@@ -12,6 +12,13 @@ window.World = (function () {
     const LANE_R = () => Road.types.freeway.median / 2 + Road.types.freeway.laneW * 2.5;   // rightmost lane
     const UP = new THREE.Vector3(0, 1, 0);
     const bridgeTargets = new Set(CITIES.filter(c => c.bridge).map(c => c.bridge.to));   // east-bay cities a bridge lands in
+    // How far past a city its forward U-turn loop leaves the freeway. 1300, so that its merge
+    // onto the other carriageway ends before a peninsula city's own exit at 1200. An east-bay
+    // city a bridge lands in takes it 100 m sooner: the bridge comes ashore 2200 past the city
+    // and its on-ramp turns under the freeway at 1760, in a half circle that the loop's own
+    // (380 m past where it leaves) ran straight through, one deck a metre and a half above the
+    // other: a car on either stopped dead against the other's edge (Oakland, Hayward; Dec 2026).
+    const loopAt = (c) => bridgeTargets.has(c.id) ? 1200 : 1300;
 
     // Lift a flat centreline above the land (and city plateaus), define the freeway and its
     // cities. `specs` are city specs; `citySAt(k)` gives each city's arc length.
@@ -81,7 +88,8 @@ window.World = (function () {
             // the other carriageway's exit and on-ramp (loadFarRamps): the same 1000 m before and after the city
             (c.side === 1 ? gapsLeft : gapsRight).push([c.s - 1050, c.s - 840], [c.s + 840, c.s + 1050]);
             if (k < cities.length - 1) {
-                gapsRight.push([c.s + 1250, c.s + 1460]); gapsLeft.push([c.s + 1250, c.s + 1460]);   // forward U-turn (s+1300: its merge ends past the city's own exit at s+1200)
+                const u = c.s + loopAt(c);
+                gapsRight.push([u - 50, u + 160]); gapsLeft.push([u - 50, u + 160]);                 // forward U-turn (see loopAt)
                 if (!c.bridge && !bridgeTargets.has(c.id)) { gapsLeft.push([c.s + 2240, c.s + 2450]); gapsRight.push([c.s + 2240, c.s + 2450]); }   // return U-turn (s+2400), unless a bridge interchange sits there
             }
         });
@@ -329,9 +337,7 @@ window.World = (function () {
             city.roads.push(ramp); Traffic.linkRamp(ramp);
             // every southbound lane of I-880 flows onto the merge ramp, so no AI car stops dead at the end
             for (let li = 0; li < fw1.typeDef.lanes; li++) Traffic.link(fw1, fw1.length - 30, ramp, 0, li, 1, 1, 1);
-            const hw1 = fw1.width / 2;
-            const f = Road.at(fw1, fw1.length - 600, hw1 + 3.2);
-            city.signs.push(Signs.exitBoard(f.p, Signs.facingFrom(f.tan), 'END', [{ text: fw0.name + ' South' }, { text: city.name, size: 42 }], 'MERGE AHEAD'));
+            city.signs.push(Signs.exitBoard(fw1, fw1.length - 600, 1, 'END', [{ text: fw0.name + ' South' }, { text: city.name, size: 42 }], 'MERGE AHEAD'));
         });
     }
 
@@ -431,11 +437,10 @@ window.World = (function () {
             [-9, 9].forEach(side => { cable(-380, -700, 70, side); cable(-700, -1200, 70, side); cable(-1200, -1520, 70, side); cable(-1620, -1950, 90, side); cable(-1950, -2280, 90, side); });
         }
         // boards: on 101 before the exit, on 880 before its exit, and a name plate on the deck
-        const hwA = fwA.width / 2, hwB = fwB.width / 2;
-        [[s + BR.exit - 800, '1 MILE'], [s + BR.exit - 300, 'EXIT ONLY']].forEach(([sAt, sub]) => { const f = Road.at(fwA, sAt, hwA + 3.2); city.signs.push(Signs.exitBoard(f.p, Signs.facingFrom(f.tan), 'EXIT ' + (city.exitNumber + 1) + 'B', [{ text: spec.name.replace(/^[A-Z0-9-]+ /, '') }, { text: other.name, size: 44 }], sub)); });
-        [[s + BR.exitN + 800, '1 MILE'], [s + BR.exitN + 300, 'EXIT ONLY']].forEach(([sAt, sub]) => { const f = Road.at(fwA, sAt, -(hwA + 3.2)); city.signs.push(Signs.exitBoard(f.p, Signs.facingFrom(f.tan.clone().negate()), 'EXIT ' + (city.exitNumber + 1) + 'A', [{ text: spec.name.replace(/^[A-Z0-9-]+ /, '') }, { text: other.name, size: 44 }], sub)); });
-        [[sE + 100 - 800, '1 MILE'], [sE + 100 - 300, 'EXIT ONLY']].forEach(([sAt, sub]) => { const f = Road.at(fwB, sAt, hwB + 3.2); city.signs.push(Signs.exitBoard(f.p, Signs.facingFrom(f.tan), 'EXIT ' + (other.exitNumber + 1) + 'A', [{ text: spec.name.replace(/^[A-Z0-9-]+ /, '') }, { text: city.name, size: 44 }], sub)); });
-        [[sE + 440 + 800, '1 MILE'], [sE + 440 + 300, 'EXIT ONLY']].forEach(([sAt, sub]) => { const f = Road.at(fwB, sAt, -(hwB + 3.2)); city.signs.push(Signs.exitBoard(f.p, Signs.facingFrom(f.tan.clone().negate()), 'EXIT ' + (other.exitNumber + 1) + 'B', [{ text: spec.name.replace(/^[A-Z0-9-]+ /, '') }, { text: city.name, size: 44 }], sub)); });
+        [[s + BR.exit - 800, '1 MILE'], [s + BR.exit - 300, 'EXIT ONLY']].forEach(([sAt, sub]) => { city.signs.push(Signs.exitBoard(fwA, sAt, 1, 'EXIT ' + (city.exitNumber + 1) + 'B', [{ text: spec.name.replace(/^[A-Z0-9-]+ /, '') }, { text: other.name, size: 44 }], sub)); });
+        [[s + BR.exitN + 800, '1 MILE'], [s + BR.exitN + 300, 'EXIT ONLY']].forEach(([sAt, sub]) => { city.signs.push(Signs.exitBoard(fwA, sAt, -1, 'EXIT ' + (city.exitNumber + 1) + 'A', [{ text: spec.name.replace(/^[A-Z0-9-]+ /, '') }, { text: other.name, size: 44 }], sub)); });
+        [[sE + 100 - 800, '1 MILE'], [sE + 100 - 300, 'EXIT ONLY']].forEach(([sAt, sub]) => { city.signs.push(Signs.exitBoard(fwB, sAt, 1, 'EXIT ' + (other.exitNumber + 1) + 'A', [{ text: spec.name.replace(/^[A-Z0-9-]+ /, '') }, { text: city.name, size: 44 }], sub)); });
+        [[sE + 440 + 800, '1 MILE'], [sE + 440 + 300, 'EXIT ONLY']].forEach(([sAt, sub]) => { city.signs.push(Signs.exitBoard(fwB, sAt, -1, 'EXIT ' + (other.exitNumber + 1) + 'B', [{ text: spec.name.replace(/^[A-Z0-9-]+ /, '') }, { text: city.name, size: 44 }], sub)); });
         const sg = Road.at(bridge, 420, bridge.halfW + 2.5); city.signs.push(Signs.plain(sg.p, Signs.facingFrom(sg.tan), spec.name.split(' ')[0], spec.name.split(' ').slice(1).join(' ').toUpperCase(), 4, 2));
     }
 
@@ -475,7 +480,7 @@ window.World = (function () {
         // signs on the freeway: 1 mile, 1/2 mile, exit-only, gore, city limit, welcome
         const name = city.name.toUpperCase();
         const at = (sAt, lat) => { const f = Road.at(fw, sAt, d * lat); return { p: f.p, facing: Signs.facingFrom(f.tan.clone().multiplyScalar(d)) }; };
-        const board = (sAt, sub) => { if (sAt < 60 || sAt > fw.length - 60) return; const a = at(sAt, hw + 3.2); city.signs.push(Signs.exitBoard(a.p, a.facing, 'EXIT ' + city.exitNumber, [{ text: city.name }, { text: city.sub || 'Downtown', size: 48 }], sub)); };
+        const board = (sAt, sub) => { if (sAt < 60 || sAt > fw.length - 60) return; city.signs.push(Signs.exitBoard(fw, sAt, d, 'EXIT ' + city.exitNumber, [{ text: city.name }, { text: city.sub || 'Downtown', size: 48 }], sub)); };
         board(sExit - d * 800, '1 MILE'); board(sExit - d * 400, '1/2 MILE'); board(sExit - d * 100, 'EXIT ONLY');
         const g = at(sExit + d * 210, hw + 1.5); city.signs.push(Signs.goreSign(g.p, g.facing, 'EXIT'));
         const limS = sExit - d * 1000;
@@ -520,15 +525,15 @@ window.World = (function () {
         // U-turns toward the next city on this freeway: forward one at +1500, the other at +2400
         const k = fw.cities.indexOf(city);
         if (!T && k < fw.cities.length - 1) {
-            const loops = (city.bridge || bridgeTargets.has(city.id)) ? [[1300, 1]] : [[1300, 1], [2400, -1]];
+            const loops = (city.bridge || bridgeTargets.has(city.id)) ? [[loopAt(city), 1]] : [[1300, 1], [2400, -1]];
             loops.forEach(([off, dir]) => {
                 const sU = city.s + off;
                 const u = Road.uturn(fw, sU, dir, 'U-turn');
                 city.roads.push(u); Traffic.linkRamp(u);
                 const other = fw.name + (dir === 1 ? ' South' : ' North');
                 const atU = (sAt, lat) => { const f = Road.at(fw, sAt, dir * lat); return { p: f.p, facing: Signs.facingFrom(f.tan.clone().multiplyScalar(dir)) }; };
-                const b1 = atU(sU - dir * 400, hw + 3.2); city.signs.push(Signs.exitBoard(b1.p, b1.facing, 'U-TURN', [{ text: 'U-Turn' }, { text: other, size: 48 }], '1/4 MILE'));
-                const b2 = atU(sU - dir * 100, hw + 3.2); city.signs.push(Signs.exitBoard(b2.p, b2.facing, 'U-TURN', [{ text: 'U-Turn' }, { text: other, size: 48 }], 'EXIT ONLY'));
+                city.signs.push(Signs.exitBoard(fw, sU - dir * 400, dir, 'U-TURN', [{ text: 'U-Turn' }, { text: other, size: 48 }], '1/4 MILE'));
+                city.signs.push(Signs.exitBoard(fw, sU - dir * 100, dir, 'U-TURN', [{ text: 'U-Turn' }, { text: other, size: 48 }], 'EXIT ONLY'));
                 const gg = atU(sU + dir * 210, hw + 1.5); city.signs.push(Signs.goreSign(gg.p, gg.facing, 'U-TURN'));
             });
         }
@@ -564,7 +569,7 @@ window.World = (function () {
         // the same boards the main exit has: 1 mile, 1/2 mile, exit only, gore, city limit
         const sExit = s - e * 1000;
         const at = (sAt, lat) => { const f = Road.at(fw, sAt, e * lat); return { p: f.p, facing: Signs.facingFrom(f.tan.clone().multiplyScalar(e)) }; };
-        const board = (sAt, sub) => { if (sAt < 60 || sAt > fw.length - 60) return; const a = at(sAt, hw + 3.2); city.signs.push(Signs.exitBoard(a.p, a.facing, 'EXIT ' + city.exitNumber, [{ text: city.name }, { text: city.sub || 'Downtown', size: 48 }], sub)); };
+        const board = (sAt, sub) => { if (sAt < 60 || sAt > fw.length - 60) return; city.signs.push(Signs.exitBoard(fw, sAt, e, 'EXIT ' + city.exitNumber, [{ text: city.name }, { text: city.sub || 'Downtown', size: 48 }], sub)); };
         board(sExit - e * 800, '1 MILE'); board(sExit - e * 400, '1/2 MILE'); board(sExit - e * 100, 'EXIT ONLY');
         const g = at(sExit + e * 210, hw + 1.5); city.signs.push(Signs.goreSign(g.p, g.facing, 'EXIT'));
         const limS = sExit - e * 1000;
@@ -673,6 +678,7 @@ window.World = (function () {
     let frame = 0;
     W.update = function (pos, force) {
         frame++;
+        Signs.update();                                 // (a board with a post in a road just built is moved)
         W.freeways.forEach(fw => {
             if (force || frame % 10 === 1) { const n = Road.nearest(fw, pos); fw.lastS = n.s; fw.lastDist = n.dist; }
             if (fw.lastS === undefined) return;

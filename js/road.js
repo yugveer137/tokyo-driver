@@ -187,7 +187,8 @@ window.Road = (function () {
     }
 
     // Physics boxes along the frames: one per frame step, rotated to the local frame.
-    function physicsChain(fr, segLen, lateral, halfW, halfH, yCenter, chunk) {
+    // `deck`: these are the road itself, not a wall on it (car.js asks, for a wheel on the deck's edge)
+    function physicsChain(fr, segLen, lateral, halfW, halfH, yCenter, chunk, deck) {
         for (let i = 0; i < fr.length - 1; i++) {
             const a = fr[i], b = fr[i + 1];
             const mid = a.p.clone().add(b.p).multiplyScalar(0.5);
@@ -200,6 +201,7 @@ window.Road = (function () {
             body.addShape(new CANNON.Box(new CANNON.Vec3(halfW, halfH, segLen / 2 + 0.4)));
             body.position.set(mid.x, mid.y, mid.z);
             body.quaternion.set(q.x, q.y, q.z, q.w);
+            body.isDeck = !!deck;
             chunk.bodies.push(body);                                     // (it joins the physics world when the player comes near: see R.updatePhysics)
         }
     }
@@ -223,6 +225,8 @@ window.Road = (function () {
             if (d < REACH) setLive(chunk, true); else if (d > REACH + 120) setLive(chunk, false);
         }));
     };
+
+    const FLUSH = 36, EASE = 16;        // (see flushStart in R.define)
 
     // Define a road. spec: { type, points: [[x,y,z],...] | curve, name, segLen,
     //   conform: true  -> a surface street draped on the terrain (every vertex at terrain + lift,
@@ -248,6 +252,18 @@ window.Road = (function () {
         if (spec.conform) fr.forEach(f => { f.p.y = Terrain.height(f.p.x, f.p.z) + lift; });
         // ramps: never let the deck sink below the land between waypoints (walls + physics follow the frames)
         if (spec.hugTerrain) fr.forEach(f => { const g = Terrain.height(f.p.x, f.p.z) + 0.5; if (f.p.y < g) f.p.y = g; });
+        // A ramp that lands on a street, or leaves one, crosses the street's near lanes on its way
+        // to the far ones. It used to do that as a raised deck, half a metre up at the very least
+        // and up to 2.4 m: a wall across two lanes of every frontage road, and the driver coming
+        // along them for an on-ramp ran along its edge into the nose of the ramp's own wall
+        // (Dec 2026). So for its first or last FLUSH metres a ramp lies on the ground like a
+        // street (`flushStart` / `flushEnd`), and eases up to its own height over the next EASE.
+        if (spec.flushStart || spec.flushEnd) fr.forEach(f => {
+            const s = f.t * length, ground = Terrain.height(f.p.x, f.p.z) + R.DRAPE + 0.06;
+            const dist = Math.min(spec.flushStart ? s : Infinity, spec.flushEnd ? length - s : Infinity);
+            if (dist <= FLUSH) f.p.y = ground;
+            else if (dist < FLUSH + EASE) { const k = (dist - FLUSH) / EASE; f.p.y = ground + Math.max(0, f.p.y - ground) * k * k * (3 - 2 * k); }
+        });
         const rec = { name: spec.name || spec.type, type: spec.type, typeDef: type, curve, length, width: W, halfW, frames: fr,
                       segLen, lanes: [], spec, lift, chunks: {} };
 
@@ -269,9 +285,11 @@ window.Road = (function () {
         let uid = 7; for (const ch of text) uid = (uid * 31 + ch.charCodeAt(0)) >>> 0;
         rec.uid = uid; uids[uid] = rec;
         R.all.push(rec);
+        R.defined++;                    // (signs.js looks at its boards again when a road is added)
         return rec;
     };
     const uids = {};
+    R.defined = 0;
     R.byUid = (uid) => uids[uid] || null;
 
     // Build meshes + physics for the stretch [s0, s1] of a defined road. Returns the chunk key.
@@ -290,7 +308,7 @@ window.Road = (function () {
 
         // Surface
         mesh(strip(fr, { x: -halfW, y: 0 }, { x: halfW, y: 0 }, 12, length, 0, 1, lift, Math.ceil(rec.width / 1.8)), surfMat(rec.type, spec.conform), false, chunk);
-        if (!spec.conform) physicsChain(fr, rec.segLen, 0, halfW, 0.3, -0.3, chunk);
+        if (!spec.conform) physicsChain(fr, rec.segLen, 0, halfW, 0.3, -0.3, chunk, true);
 
         // Deck skirts + piers for elevated roads
         if (type.deck) {
@@ -495,6 +513,8 @@ window.Road = (function () {
         const p = rec.curve.getPointAt(t), tan = rec.curve.getTangentAt(t).normalize();
         const right = new THREE.Vector3().crossVectors(tan, UP).normalize();
         const up = new THREE.Vector3().crossVectors(right, tan).normalize();
+        // (a ramp's frames are lifted clear of the land and laid flat at a street: the curve is not)
+        if (rec.spec.hugTerrain) { const k = Math.min(rec.frames.length - 1.001, t * (rec.frames.length - 1)), i = Math.floor(k); p.y = rec.frames[i].p.y + (rec.frames[i + 1].p.y - rec.frames[i].p.y) * (k - i); }
         p.addScaledVector(right, lateral || 0).addScaledVector(up, vertical || 0);
         if (rec.lift !== undefined) p.y = Terrain.height(p.x, p.z) + rec.lift + (vertical || 0);
         return { p, tan, right, up };
@@ -573,11 +593,13 @@ window.Road = (function () {
         if (opts.spread && !opts.keepY) { const drop = pts[5].y - end.y; if (drop > 0) { pts[4].y -= drop * 0.25; pts[5].y -= drop * 0.6; } }
         const tail = end.clone().addScaledVector(d, opts.stub || 30); if (!opts.keepY) tail.y = Terrain.height(tail.x, tail.z) + R.DRAPE;   // opts.stub: a short run-out when the ramp lands at a slant
         (opts.via || []).forEach(v => pts.push(v.clone()));
-        pts.push(end.clone().addScaledVector(d, -40).setY((pts[pts.length - 1].y + end.y) / 2));
+        // 40 m before the end the ramp is nearly down (it was still half way up, and crossed the
+        // street's near lanes at that height): the drop is made before the street, not on it
+        pts.push(end.clone().addScaledVector(d, -40).setY(end.y + (pts[pts.length - 1].y - end.y) * 0.08));
         pts.push(end); pts.push(tail);
         if (!opts.keepY) clearTerrain(pts, 3, pts.length - 2);
         const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
-        const rec = R.build({ type: 'ramp', curve, name: name || 'exit', segLen: 6, hugTerrain: true, gapsLeft: [[0, 170]], openEnd: 45 });
+        const rec = R.build({ type: 'ramp', curve, name: name || 'exit', segLen: 6, hugTerrain: true, gapsLeft: [[0, 170]], openEnd: 45, flushEnd: !opts.keepY });
         rec.isExit = true; rec.from = fw; rec.s0 = s0; rec.dir = dir;
         return rec;
     };
@@ -590,17 +612,20 @@ window.Road = (function () {
         const head = start.clone().addScaledVector(d, -(opts.stub || 30)); if (!opts.keepY) head.y = Terrain.height(head.x, head.z) + R.DRAPE;   // opts.stub: a short run-in when the ramp leaves at a slant
         pts.push(head); pts.push(start);
         const climb = PEEL.slice().reverse().map(([k, lat, dy]) => peelPoint(fw, s1, dir, -k, lat, dy));   // merge is reached last
-        // 40 m in the ramp is already climbing, unless via points come first (an underpass):
-        // then the climb starts after them and this point stays on the ground
+        // 40 m in the ramp has begun to climb, a sixth of the way up (it used to be a third, and
+        // crossed the street's near lanes on the way there: see flushStart; lower than a sixth and a
+        // town's short ramp is too low where it swings back over the end of its frontage road);
+        // with via points first (an underpass) the climb starts after them and this point stays
+        // on the ground
         const lead = start.clone().addScaledVector(d, 40);
-        lead.y = opts.via ? Terrain.height(lead.x, lead.z) + R.DRAPE : start.y + (climb[0].y - start.y) * 0.3;
+        lead.y = opts.via ? Terrain.height(lead.x, lead.z) + R.DRAPE : start.y + (climb[0].y - start.y) * 0.16;
         pts.push(lead);
         (opts.via || []).forEach(v => pts.push(v.clone()));
         climb.forEach(p => pts.push(p));
         if (!opts.keepY) clearTerrain(pts, 2, pts.length - 5);
         const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
         const len = curve.getLength();
-        const rec = R.build({ type: 'ramp', curve, name: name || 'onramp', segLen: 6, hugTerrain: true, gapsLeft: [[len - 170, len]], openStart: 45 });
+        const rec = R.build({ type: 'ramp', curve, name: name || 'onramp', segLen: 6, hugTerrain: true, gapsLeft: [[len - 170, len]], openStart: 45, flushStart: !opts.keepY });
         rec.isOnramp = true; rec.from = fw; rec.s1 = s1; rec.dir = dir;
         return rec;
     };
