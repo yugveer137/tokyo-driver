@@ -134,8 +134,12 @@ window.World = (function () {
         const bigE = CITIES.filter(c => c.fw === 1 && !c.town), townsE = CITIES.filter(c => c.fw === 1 && c.town);
         const cityS = bigP.map((c, k) => 1700 + k * GAP), cityS880 = bigE.map((c, k) => 1700 + k * GAP);
         // everything along a freeway in order: each city, then the two towns in the gap after it
-        const lineUp = (big, towns, sAt) => { const out = []; big.forEach((c, k) => { out.push({ spec: c, s: sAt[k] }); if (k < big.length - 1) TOWN_AT.forEach((off, m) => { const t = towns[k * 2 + m]; if (t) out.push({ spec: t, s: sAt[k] + off }); }); }); return out; };
-        const peninsula = lineUp(bigP, townsP, cityS), eastBay = lineUp(bigE, townsE, cityS880);
+        const lineUp = (big, towns, sAt, at) => { const out = []; big.forEach((c, k) => { out.push({ spec: c, s: sAt[k] }); if (k < big.length - 1) (at ? at(k) : TOWN_AT).forEach((off, m) => { const t = towns[k * 2 + m]; if (t) out.push({ spec: t, s: sAt[k] + off }); }); }); return out; };
+        // (on I-880 the two towns after Hayward, Union City and Newark, sit 400 and 300 m further
+        // south than the rule: the Highway 236 exit goes in between the Hayward bridge's ramps and
+        // Union City's, and there was 580 m of free wall there for a pair of ramps that needs 860)
+        const S236 = cityS880[1] + BR.q + 860;                              // where Highway 236 leaves I-880: 860 m south of the San Mateo-Hayward Bridge
+        const peninsula = lineUp(bigP, townsP, cityS), eastBay = lineUp(bigE, townsE, cityS880, k => k === 1 ? [4200, 6300] : TOWN_AT);
         // ---- US-101 down the peninsula: straight past each city, town and bridge interchange, a
         // gentle wiggle in between that fades in over 500 m (a hard switch left a jog in the deck) ----
         const zones = peninsula.map(e => [e.s - 1300, e.s + 1300]).concat(cityS.map(c => [c + 1500, c + 2900]));
@@ -200,6 +204,7 @@ window.World = (function () {
         [900, 450].forEach(d => { if (d < left - 100) e.push([S[0] - d * Math.sin(hA), 0, S[2] - d * Math.cos(hA)]); });
         for (let k = 0; k <= 5; k++) e.push(arc(hA + (hE - hA) * k / 5));
         e.push([E.p.x + E.tan.x * 60, 0, E.p.z + E.tan.z * 60]);
+        gapsRightE.push([S236 - 430, S236 - 160], [S236 + 160, S236 + 430]);   // the Highway 236 exit and the on-ramp back, both on the southbound side
         const fw1 = defineFreeway('I-880', e, eastBay.map(x => x.spec), k => eastBay[k].s, { groundEnds: true, highStart: true, gapsLeft: gapsLeftE, gapsRight: gapsRightE });   // (highStart: Highway 256 carries on north from its start)
         W.junctions = [{ from: fw0, s: sJoin, to: fw1, kind: 'join' }];
         W.junctions.forEach(j => { j.city = fw0.cities.reduce((a, c) => Math.abs(c.s - j.s) < Math.abs(a.s - j.s) ? c : a); j.city.loadPad = 900; });
@@ -323,7 +328,6 @@ window.World = (function () {
             };
             flatPad(x680 - 800, x680 + 800, zF - 150, zF + 600);                // under the 680 interchange
             levelPad(xF - FORK_LEN, zF);                                        // where 580 stops, flat on the ground
-            levelPad(x680, z680 + LEN680);                                      // and where 680 does
             // (the four gaps an interchange like this leaves in the walls of the road it is on: the same as a bridge leaves in I-880's)
             const forkGaps = (at) => ({ gapsLeft: [[at + 220, at + 550], [at - 550, at - 220]], gapsRight: [[at - 10, at + 320], [at - 380, at - 50]] });
             const fw256 = defineFreeway('Highway 256', p, napa, () => flat - 3000, Object.assign({ groundEnds: true, highStart: true, flushEnd: true, lift }, forkGaps(sFork)));
@@ -338,8 +342,35 @@ window.World = (function () {
             fw580.noRail = true;
             const p680 = []; for (let z = z680; z < z680 + LEN680 - 100; z += 400) p680.push([x680, 0, z]);
             p680.push([x680, 0, z680 + LEN680]);
-            const fw680 = defineFreeway('I-680', p680, CITIES.filter(c => c.fw === 6), () => 1700, Object.assign({}, stub, { gapsRight: [[160, 370]], gapsLeft: [[160, 370]] }));
+            const fw680 = defineFreeway('I-680', p680, CITIES.filter(c => c.fw === 6), () => 1700, { openStart: 40, gapsRight: [[160, 370]], gapsLeft: [[160, 370]] });
             fw680.noRail = true;
+            // ---- Highway 236 (the owner asked, Dec 2026: "a little after the Hayward Bridge, there's
+            // an exit named 236. That's the name of the freeway, and 236 turns a little and goes to
+            // San Ramon also"). It leaves I-880 860 m south of the San Mateo-Hayward Bridge, runs a
+            // kilometre east, turns north in a 600 m bend and runs 12.6 km north, east of every
+            // east-bay city, into the south end of I-680: the two meet end to end up at deck height,
+            // like I-880 and Highway 256 at their starts (`joinEnd` on each names the other), so
+            // I-680 no longer stops past San Ramon. On I-880 there is room for the southbound pair of
+            // ramps only (the bridge's ramps, Union City's and the railway take the rest), so 236 is
+            // left from I-880 South and runs back onto I-880 South; `branch.flip` says so. ----
+            // (level land under the 236 ramps, on the land side of I-880 only: there is a hill there and
+            // the on-ramp crossed the railway with less than a train's height under it)
+            const pad236 = (x, z, h) => {
+                const zm = S236 - 400, k = Math.min(1, (-BAY_W - 20 - x) / 30, 1 - Math.max(-BAY_W - 330 - x, zm - 330 - z, z - zm - 330) / 200);
+                return k <= 0 ? h : h + (2 - h) * k * k * (3 - 2 * k);
+            };
+            pad236.reach = { x: -BAY_W - 255, z: S236 - 400, r: 620 };
+            Terrain.shapers.push(pad236);
+            const zJ = Road.at(fw1, S236, 0).p.z, zEnd = z680 + LEN680, R236 = 1000;
+            const p236 = [];
+            for (let x = -BAY_W - 200; x > x680 + R236 + 100; x -= 400) p236.push([x, 0, zJ]);
+            for (let k = 0; k <= 6; k++) { const h = k * Math.PI / 12; p236.push([x680 + R236 - R236 * Math.sin(h), 0, zJ - R236 + R236 * Math.cos(h)]); }
+            for (let z = zJ - R236 - 400; z > zEnd + 100; z -= 400) p236.push([x680, 0, z]);
+            p236.push([x680, 0, zEnd]);
+            const fw236 = defineFreeway('Highway 236', p236, [], () => 0, { openStart: 40 });
+            fw236.noRail = true;
+            fw236.branch = { from: fw1, s: S236, exit: { 1: S236 - 380 }, label: 'North', stay: 'South', flip: true };
+            fw680.joinEnd = fw236; fw236.joinEnd = fw680;
             // (`branch`: a freeway that is reached from another one by an interchange at its start.
             // nav.js and selfdrive.js read where its exits leave that road for each direction, what
             // the boards call it (`label`), and what the two ways back onto that road are called:
@@ -349,7 +380,8 @@ window.World = (function () {
             // (the interchanges themselves: `a`..`b` is the line each is streamed by, see updateFork)
             W.forks = [
                 { fw: fw256, to: fw580, s: sFork, tab: 'EXIT 580', upTo: napa[0] ? napa[0].name : 'North', stayTo: 'Oakland', a: { x: -BAY_W, z: zF }, b: { x: xF - sFork2, z: zF }, roads: [], signs: [] },
-                { fw: fw580, to: fw680, s: sFork2, tab: 'EXIT 680', upTo: 'No outlet', stayTo: fw256.name, a: { x: xF - sFork2 + 600, z: zF }, b: { x: xF - FORK_LEN, z: zF }, c: { x: x680, z: z680 + 900 }, roads: [], signs: [] }
+                { fw: fw580, to: fw680, s: sFork2, tab: 'EXIT 680', upTo: 'No outlet', stayTo: fw256.name, a: { x: xF - sFork2 + 600, z: zF }, b: { x: xF - FORK_LEN, z: zF }, c: { x: x680, z: z680 + 900 }, roads: [], signs: [] },
+                { fw: fw1, to: fw236, s: S236, tab: 'EXIT 236', flip: true, stayTo: (byId('fremont') || { name: 'South' }).name, a: { x: -BAY_W, z: zJ }, b: { x: -BAY_W - 900, z: zJ }, roads: [], signs: [] }
             ];
             // (it and I-880 start at the same spot, back to back and at the same height: traffic and
             // self-drive carry straight on from the one to the other, nav.js calls it one road)
@@ -519,6 +551,18 @@ window.World = (function () {
         const under = (r) => { r.underFreeway = true; Road.removePiersNear(fw, r); return r; };
         const first = Road.at(to, 0, lr), last = Road.at(to, 0, -lr);          // the new freeway's two outer lanes where it starts
         const name = to.name + ' ' + br.label, up = fw.name + ' ' + br.up, stay = fw.name + ' ' + br.stay;
+        const board = (road, sAt, dir, tab, a, b, sub) => k.signs.push(Signs.exitBoard(road, sAt, dir, tab, [{ text: a }, { text: b, size: 44 }], sub));
+        // (`flip`: the new freeway leaves by the right and there is room for that side's pair only,
+        // Highway 236 off I-880: the near carriageway exits straight onto it 380 m before the
+        // junction, and its lanes coming back run onto the same carriageway 380 m after)
+        if (k.flip) {
+            add(Road.exit(fw, s - 380, 1, first.p.clone(), first.tan, name, { keepY: true }));
+            const back1 = add(Road.onramp(fw, s + 380, 1, last.p.clone(), last.tan.clone().negate(), stay, { keepY: true }));
+            for (let li = 0; li < to.typeDef.lanes; li++) Traffic.link(to, 40, back1, 10, li, 1, -1, 1);
+            [[s - 380 - 800, '1/2 MILE'], [s - 380 - 300, 'EXIT ONLY']].forEach(([sAt, sub]) => board(fw, sAt, 1, k.tab, to.name, br.label, sub));
+            board(to, 470, -1, 'END', stay, k.stayTo, 'MERGE AHEAD');
+            return;
+        }
         // ---- up on the decks: the far carriageway exits straight onto the new freeway, and the new freeway's lanes coming back run onto it ----
         add(Road.exit(fw, s + 440, -1, first.p.clone(), first.tan, name, { keepY: true }));
         const home = add(Road.onramp(fw, s - 440, -1, last.p.clone(), last.tan.clone().negate(), stay, { keepY: true }));
@@ -532,10 +576,10 @@ window.World = (function () {
         add(Road.exit(to, 320, -1, leave, back, up));
         add(under(Road.onramp(fw, s - 160, 1, leave, back, up, { via: [G(85, -77), G(67, -95), G(60, -120), ...underTurn(fw, s - 160 - 280, 1, -1).reverse()] })));
         // ---- boards: before each exit, on the new freeway coming back, and one where it stops ----
-        const board = (road, sAt, dir, tab, a, b, sub) => k.signs.push(Signs.exitBoard(road, sAt, dir, tab, [{ text: a }, { text: b, size: 44 }], sub));
         [[s + 440 + 800, -1, '1/2 MILE'], [s + 440 + 300, -1, 'EXIT ONLY'], [s + 100 - 800, 1, '1/2 MILE'], [s + 100 - 300, 1, 'EXIT ONLY']].forEach(([sAt, dir, sub]) => board(fw, sAt, dir, k.tab, to.name, br.label, sub));
         board(to, 320 + 800, -1, 'EXIT', up, k.upTo, '1/2 MILE'); board(to, 320 + 300, -1, 'EXIT', up, k.upTo, 'EXIT ONLY');
         board(to, 470, -1, 'END', stay, k.stayTo, 'MERGE AHEAD');
+        if (to.joinEnd) return;                                              // (I-680 runs on into Highway 236)
         const e = Road.at(to, to.length - 260, to.halfW + 3);
         e.p.y = Terrain.height(e.p.x, e.p.z) + 0.3;
         k.signs.push(Signs.plain(e.p, Signs.facingFrom(e.tan), to.name, 'ENDS HERE', 4.4, 2.2));

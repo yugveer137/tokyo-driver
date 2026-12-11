@@ -180,7 +180,7 @@ window.Robbery = (function () {
         'I-280': 'take the country road west from San Francisco, San Mateo, Palo Alto or San Jose',
         'Highway 1': 'take the country road west from Daly City or Crystal Springs on I-280',
         'Highway 256': 'carry on north off the end of I-880 and over the Carquinez Bridge, or cross the Golden Gate to Sausalito and take Fairies Boulevard north',
-        'I-680': 'take the I-580 exit off Highway 256 on the east shore, then the I-680 exit'
+        'I-680': 'take the I-580 exit off Highway 256 on the east shore, then the I-680 exit; or the Highway 236 exit off I-880 South just past the Hayward bridge'
     };
     R.wayToCity = function () {
         const c = R.city; if (!c || !c.fw || !c.fw.frames) return '';

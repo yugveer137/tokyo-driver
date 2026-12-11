@@ -114,7 +114,10 @@ window.SelfDrive = (function () {
             line(pts, '#cfd3d8', 4);
             ctx.fillStyle = '#9ab'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
             // (a freeway that branches off another, I-580, is named at its far end: its start lies on the other road's line)
-            if (fw.branch) ctx.fillText(fw.name, mapX(end.z) + 7, mapY(end.x) - 2);
+            // (and two that meet end to end, I-680 and Highway 236, each half way along)
+            const mid = fw.frames[Math.floor(fw.frames.length / 2)].p;
+            if (fw.joinEnd) ctx.fillText(fw.name, mapX(mid.z) - 30, mapY(mid.x) - 6);
+            else if (fw.branch) ctx.fillText(fw.name, mapX(end.z) + 7, mapY(end.x) - 2);
             else ctx.fillText(fw.name, mapX(fw.frames[0].p.z) - 34, mapY(fw.frames[0].p.x) - 7);
         });
         // cities: box + name (click one for its street map)
@@ -313,19 +316,31 @@ window.SelfDrive = (function () {
         return fwd.dot(n.frame.tan) >= 0 || !road.typeDef.twoWay ? 1 : -1;
     }
     // the city the destination is in (or nearest to, within its plateau)
-    // A freeway that hangs off another and has a town on it (I-680 off I-580, with San Ramon) is a
-    // dead end: the only way to anywhere else is back to its start. By straight lines, which is
-    // how everything here judges a road, that is the wrong way: Oakland lies south of San Ramon
-    // and the start of I-680 north of it, and the car made for the far end of the frontage road
-    // and stuck there. So while the car is on such a freeway or in its town and the address is
-    // not (nor further up the road it left, which its other exit serves), the goal is a spot on
-    // the road it left, a mile past the interchange the way its lanes run onto that road.
+    // I-580, I-680 and Highway 236 hang off other freeways (`branch`), and I-680 with its town,
+    // San Ramon, runs on into Highway 236 (`joinEnd`): together a road from the top of the bay
+    // (Highway 256) round to I-880 south of Hayward, with nothing else on the way. By straight
+    // lines, which is how everything here judges a road, the way out of it is often the wrong
+    // way: Oakland lies south of San Ramon and the start of I-680 north of it, and the car made
+    // for the far end of the frontage road and stuck there. So while the car is on I-680 or
+    // Highway 236 or in San Ramon and the address is not, the goal is a stand-in: a spot on the
+    // freeway beyond one end of the two, a mile past the interchange the way their lanes run
+    // onto it. Up on a deck that is the end the car is heading for (there is no turning round up
+    // there); in the town it is the end with the shorter way through it to the address.
     function wayOut(pos, dest) {
         const at = World.freewayAt(pos), fw = at.fw, b = fw && fw.branch;
-        if (!b || !fw.cities.length || at.n.dist > 900) return null;
+        if (!b || at.n.dist > 900 || !(fw.cities.length || fw.joinEnd)) return null;
         const to = World.freewayAt(dest);
-        if ((to.fw === fw && to.n.dist < 900) || (to.fw === b.from && to.n.dist < 60 && to.n.s > b.s)) return null;
-        return Road.at(b.from, Math.max(0, b.s - 1500), 0).p;
+        if (to.n.dist < 900 && (to.fw === fw || to.fw === fw.joinEnd)) return null;       // the address is on these roads or in the town
+        if (to.fw === b.from && to.n.dist < 60 && !b.flip && to.n.s > b.s) return null;     // (or further up the road this one left, which its other exit serves)
+        const past = (f) => { const r = f.branch.from; return Road.at(r, Math.max(0, Math.min(r.length, f.branch.s + (f.branch.flip ? 1500 : -1500))), 0).p; };
+        const mine = past(fw), other = fw.joinEnd;
+        if (!other) return mine;
+        const far = past(other), f = at.n.frame;
+        if (at.n.dist < fw.halfW && Math.abs(pos.y - f.p.y) < 4) {
+            const yaw = Car.yaw();
+            return Math.sin(yaw) * f.tan.x + Math.cos(yaw) * f.tan.z < 0 ? mine : far;
+        }
+        return at.n.s + mine.distanceTo(dest) <= (fw.length - at.n.s) + other.length + far.distanceTo(dest) ? mine : far;
     }
     S.wayOut = wayOut;                                                    // (uber.js picks its on-ramp by it)
     function destCity() {
@@ -347,16 +362,29 @@ window.SelfDrive = (function () {
         if (dir !== want.dir) return ahead.find(u => want.dir === -1 ? u.s > want.s + 50 : u.s < want.s - 50) || null;   // (a city's own loop at s+1300 leads back to its exit at s+1200)
         return ahead[0] || null;
     }
-    // A freeway that hangs off another one (`branch`: I-580, I-680) is a dead end. It leads
-    // somewhere only when the address is on it, in its town, or on a freeway that hangs off it
-    // in turn. Judged by straight lines I-680, which runs south toward Oakland and stops, was
+    // A freeway that hangs off another one (`branch`: I-580, I-680, Highway 236) leads somewhere
+    // only when the address is on it, in its town, on a freeway that hangs off it in turn, or on
+    // the one that runs on from its end. Judged by straight lines I-680, which runs south toward Oakland and stops, was
     // the best way from I-580 to Oakland, and the car turned off for it.
     const NOWHERE = new THREE.Vector3(1e7, 0, 1e7);
     let realm = { p: null };
     function inRealm(fw) {
-        if (realm.p !== S.dest) { const at = World.freewayAt(S.dest); realm = { p: S.dest, fw: at.n.dist < 900 ? at.fw : null }; }
-        for (let f = realm.fw; f; f = f.branch && f.branch.from) if (f === fw) return true;
-        return false;
+        // (the freeway the address is by, the one that runs on from its end, and every freeway those two hang off)
+        if (realm.p !== S.dest) {
+            const at = World.freewayAt(S.dest); realm = { p: S.dest, fws: [] };
+            if (at.n.dist < 900) [at.fw, at.fw.joinEnd].forEach(g => { for (let f = g; f; f = f.branch && f.branch.from) realm.fws.push(f); });
+        }
+        return realm.fws.indexOf(fw) !== -1;
+    }
+    // where the freeway the address is up leaves `road` for traffic going `dir`, when that is within 6 km ahead
+    function sideExit(road, s, dir) {
+        let best = null;
+        (World.forks || []).forEach(k => {
+            if (k.fw !== road || !inRealm(k.to)) return;
+            const sx = k.to.branch.exit[dir], ahead = sx === undefined ? -1 : (sx - s) * dir;
+            if (ahead > 60 && ahead < 6000 && (best === null || ahead < (best - s) * dir)) best = sx;
+        });
+        return best;
     }
     // where an exit leads: a ramp onto another freeway (a bridge) counts as the point 1.5 km along
     // it in the merge direction (the two ramps at a bridge end finish side by side, only their
@@ -408,8 +436,8 @@ window.SelfDrive = (function () {
         // (a dead-end freeway: driving on down it gets nowhere unless the address is there, and
         // driving back up it comes out on the road it left, 1.5 km past the interchange)
         const b = fw.branch;
-        if (b && dir === 1 && !inRealm(fw)) best.d = Infinity;
-        if (b && dir === -1 && s < 4000) { const d = Road.at(b.from, Math.max(0, b.s - 1940), 0).p.distanceTo(S.dest); if (d < best.d) best = { d, s: 0 }; }
+        if (b && dir === 1 && !fw.joinEnd && !inRealm(fw)) best.d = Infinity;
+        if (b && dir === -1 && s < 4000) { const d = Road.at(b.from, Math.max(0, Math.min(b.from.length, b.s + (b.flip ? 1940 : -1940))), 0).p.distanceTo(S.dest); if (d < best.d) best = { d, s: 0 }; }
         Traffic.links.forEach(l => {
             if (l.from !== fw || !l.to.isExit || l.to.isUturn || l.fromDir !== dir) return;
             const ahead = (l.sFrom - s) * dir; if (ahead < 0 || ahead > 4000) return;
@@ -576,7 +604,7 @@ window.SelfDrive = (function () {
         if (S.roaming) {                                                   // keep the target at the end of whatever road we are on
             const end = Road.at(S.road, S.dir === 1 ? S.road.length : 0, 0).p;
             if (end.distanceTo(S.dest) > 1) { S.dest = end.clone(); S.destRoad = S.road; }
-            if (pos.distanceTo(S.dest) < 40 && S.road.type === 'freeway') { S.dir = -S.dir; S.laneIndex = S.road.lanes.filter(l => l.dir === S.dir).length - 1; }   // end of the line: turn back (the loops are for exits)
+            if (pos.distanceTo(S.dest) < 40 && S.road.type === 'freeway' && !(S.road.joinEnd && S.dir === 1)) { S.dir = -S.dir; S.laneIndex = S.road.lanes.filter(l => l.dir === S.dir).length - 1; }   // end of the line: turn back (the loops are for exits)
         }
         if (S.farSnap && S.scan % 30 === 0) {
             let fb = null, fd = 60;
@@ -621,6 +649,7 @@ window.SelfDrive = (function () {
         // us, plan a U-turn loop and take the other one; otherwise take the exit when it comes.
         const onFreeway = S.road.type === 'freeway';
         S.wantUturn = null;
+        let mustBeat = Infinity;            // an exit has to lead nearer than this to be taken (see below)
         if (onFreeway && S.destRoad !== S.road) {
             const city = destCity();
             if (city && city.fw === S.road) {
@@ -637,11 +666,19 @@ window.SelfDrive = (function () {
                 // the destination is off this freeway (the other one, over a bridge): if the best
                 // way off behind us (an exit, a bridge) beats the best one ahead, we are heading
                 // away from it, so turn round the same way and make for that one
-                S.wantExit = null;
+                // (the address is up a freeway that leaves this one, and its exit for our side is
+                // within 6 km ahead: that exit and no other. Highway 236 leaves I-880 heading east and
+                // only then turns north for San Ramon, so by straight lines its exit led away and
+                // the car took the bridge exit before it to turn round)
+                S.wantExit = sideExit(S.road, n.s, S.dir);
                 S.offFw = !!city;                                               // (a city across the bay: only an exit onto another freeway is progress, see below)
-                const fore = viaBest(S.road, n.s, S.dir), back = viaBest(S.road, n.s, -S.dir), behind = back.d < fore.d - 200;
+                const fore = viaBest(S.road, n.s, S.dir), back = viaBest(S.road, n.s, -S.dir), behind = S.wantExit === null && back.d < fore.d - 200;
                 if (behind) S.wantUturn = nearLoop(chooseUturn(S.road, n.s, S.dir, { dir: -S.dir, s: back.s }), n.s);
                 S.anyExit = behind && !S.wantUturn;
+                // (an address up one of the side freeways: an exit must also beat driving on.
+                // Heading north on I-880 for San Ramon, the Hayward bridge's exit ended a little
+                // nearer by a straight line than the car was, and it crossed the bay)
+                inRealm(S.road); if (realm.fws.some(f => f.branch) && !S.anyExit) mustBeat = fore.d;
             }
             const ahead = (l) => S.dir === 1 ? (l.sFrom > n.s && l.sFrom < n.s + 900) : (l.sFrom < n.s && l.sFrom > n.s - 900);
             const links = Traffic.links.filter(l => l.from === S.road && l.to.isExit && l.fromDir === S.dir && ahead(l) && Object.keys(l.to.chunks).length);
@@ -658,6 +695,7 @@ window.SelfDrive = (function () {
                     if (l.to.isUturn) return;
                     if (S.offFw && !S.anyExit && !joinOf(l.to, l.from) && !byLand(l.to)) return;   // a city exit is no way across the bay
                     const d = leadsTo(l).distanceTo(S.dest);
+                    if (d > mustBeat) return;
                     if ((S.anyExit || d < pos.distanceTo(S.dest)) && d < bestD) { bestD = d; link = l; }
                 });
             }
@@ -672,7 +710,7 @@ window.SelfDrive = (function () {
         const toEnd = S.dir === 1 ? S.road.length - n.s : n.s;
         // (a bridge ends in ramps: hand over to the one we want, like any road; and so does a
         // freeway that another road carries on from, as Fairies Boulevard does from Highway 256)
-        if (toEnd < 10 && (!onFreeway || S.road.isBridge || (S.road.spec.flushEnd && S.dir === 1) || ((S.road.joinStart || S.road.branch) && S.dir === -1))) {   // (joinStart: another freeway starts back to back with this one, I-880 and Highway 256)
+        if (toEnd < 10 && (!onFreeway || S.road.isBridge || (S.road.spec.flushEnd && S.dir === 1) || ((S.road.joinStart || S.road.branch) && S.dir === -1) || (S.road.joinEnd && S.dir === 1))) {   // (joinEnd: another freeway ends head on with this one, I-680 and Highway 236) (joinStart: another freeway starts back to back with this one, I-880 and Highway 256)
             const nx = chooseNext();
             if (nx) { S.road = nx.road; S.dir = nx.dir; S.laneIndex = openLane(S.road, S.dir, nearestLane(S.road, S.dir, pos)); }   // (keep the lane we arrive in: a ramp joins a bridge's outer lane)
             // where I-580 just stops there is no next road: round on the level ground past its end
@@ -680,7 +718,7 @@ window.SelfDrive = (function () {
             // round in circles on the grass.
             // (only once the car is 10 m past the end: turning a moment sooner it drove into the
             // wall down the middle, which then ran to the very end; the last 60 m have no walls now)
-            else if (onFreeway && S.road.branch && S.dir === 1 && (pos.x - n.frame.p.x) * n.frame.tan.x + (pos.z - n.frame.p.z) * n.frame.tan.z > 10) {
+            else if (onFreeway && S.road.branch && !S.road.joinEnd && S.dir === 1 && (pos.x - n.frame.p.x) * n.frame.tan.x + (pos.z - n.frame.p.z) * n.frame.tan.z > 10) {
                 S.dir = -1; S.laneIndex = S.road.typeDef.lanes - 1;
                 S.offRoad = S.road; S.offDir = -1; S.off = laneOf(S.road, -1, S.laneIndex).offset; S.offTurn = true;   // (aim straight at the lane across the median: no drift)
             }
@@ -806,7 +844,7 @@ window.SelfDrive = (function () {
         // (first across to the exit lane, then the brakes: both at once made it slide)
         const crossing = S.exitDist > 500 && Math.abs(lane.offset - off) > 0.5;
         if (onFreeway && !tow) target = Math.min(target, S.exitDist < 350 ? 45 : S.exitDist < 900 && !crossing ? 90 : top);
-        if ((S.road.isBridge || (S.roaming && onFreeway && !(S.road.joinStart && S.dir === -1)) || (onFreeway && S.road.spec.flushEnd && S.dir === 1) || (onFreeway && S.road.branch && S.dir === -1)) && !tow) target = Math.min(target, toEnd < 350 ? 45 : toEnd < 900 ? 90 : top);   // (a roaming Waymo also eases off before a freeway's open end)   // the end of a bridge is a ramp: slow for it as for an exit
+        if ((S.road.isBridge || (S.roaming && onFreeway && !(S.road.joinStart && S.dir === -1) && !(S.road.joinEnd && S.dir === 1)) || (onFreeway && S.road.spec.flushEnd && S.dir === 1) || (onFreeway && S.road.branch && S.dir === -1)) && !tow) target = Math.min(target, toEnd < 350 ? 45 : toEnd < 900 ? 90 : top);   // (a roaming Waymo also eases off before a freeway's open end)   // the end of a bridge is a ramp: slow for it as for an exit
         if (bend > 0.12) target = Math.min(target, tow ? 60 : 25);
         // and a bend further on (a tight ramp curve needs braking well before 40 m)
         const t3 = Road.at(S.road, Math.max(0, Math.min(S.road.length, n.s + S.dir * 90)), 0).tan;
