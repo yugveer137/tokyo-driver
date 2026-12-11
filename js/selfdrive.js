@@ -38,7 +38,7 @@ window.SelfDrive = (function () {
     S.clearPin = function () { S.pin = null; };
     let hits = [];                                                     // city boxes on the overview, for clicks
     const MAP = { z0: -7100, z1: 29100,                                // (z -7100: Highway 256 runs north to Napa and round the top of the bay, whose water ends at -6600)
- x0: -4800, x1: 5100, top: 22, bottom: 36 };   // the world rectangle shown, and the canvas margins
+ x0: -5500, x1: 5100, top: 22, bottom: 36 };   // the world rectangle shown, and the canvas margins
     const mapX = (z) => PAD + (z - MAP.z0) / (MAP.z1 - MAP.z0) * (W - 2 * PAD);
     const mapY = (x) => MAP.top + (MAP.x1 - x) / (MAP.x1 - MAP.x0) * (H - MAP.top - MAP.bottom);
     const toMap = (p) => ({ x: mapX(p.z), y: mapY(p.x) });
@@ -276,7 +276,7 @@ window.SelfDrive = (function () {
         S.farSnap = !S.destCity && (!best || bd > 100);
         if (S.farSnap) { S.dest = point.clone(); S.destRoad = null; S.target = point.clone(); }
         S.active = true; S.cross = null; S.opts = opts; S.lastTow = null; S.kinRoad = null; S.roaming = false;
-        S.stuck = 0; S.turn = null; S.flipTurn = false;                     // (a fresh trip: the last one's stuck timer and turn are gone)
+        S.stuck = 0; S.turn = null; S.flipTurn = false; S.real = null;      // (a fresh trip: the last one's stuck timer and turn are gone)
         const cur = nearestRoad(Car.body.position);
         S.road = cur.r; S.dir = headingDir(cur.r, cur.n);
         S.laneIndex = S.road.lanes.filter(l => l.dir === S.dir).length - 1;
@@ -313,6 +313,21 @@ window.SelfDrive = (function () {
         return fwd.dot(n.frame.tan) >= 0 || !road.typeDef.twoWay ? 1 : -1;
     }
     // the city the destination is in (or nearest to, within its plateau)
+    // A freeway that hangs off another and has a town on it (I-680 off I-580, with San Ramon) is a
+    // dead end: the only way to anywhere else is back to its start. By straight lines, which is
+    // how everything here judges a road, that is the wrong way: Oakland lies south of San Ramon
+    // and the start of I-680 north of it, and the car made for the far end of the frontage road
+    // and stuck there. So while the car is on such a freeway or in its town and the address is
+    // not (nor further up the road it left, which its other exit serves), the goal is a spot on
+    // the road it left, a mile past the interchange the way its lanes run onto that road.
+    function wayOut(pos, dest) {
+        const at = World.freewayAt(pos), fw = at.fw, b = fw && fw.branch;
+        if (!b || !fw.cities.length || at.n.dist > 900) return null;
+        const to = World.freewayAt(dest);
+        if ((to.fw === fw && to.n.dist < 900) || (to.fw === b.from && to.n.dist < 60 && to.n.s > b.s)) return null;
+        return Road.at(b.from, Math.max(0, b.s - 1500), 0).p;
+    }
+    S.wayOut = wayOut;                                                    // (uber.js picks its on-ramp by it)
     function destCity() {
         let best = null, bd = Infinity;
         World.cities.forEach(c => { const d = Math.hypot(c.center.x - S.dest.x, c.center.z - S.dest.z); if (d < c.radius + 150 && d < bd) { bd = d; best = c; } });
@@ -332,11 +347,23 @@ window.SelfDrive = (function () {
         if (dir !== want.dir) return ahead.find(u => want.dir === -1 ? u.s > want.s + 50 : u.s < want.s - 50) || null;   // (a city's own loop at s+1300 leads back to its exit at s+1200)
         return ahead[0] || null;
     }
+    // A freeway that hangs off another one (`branch`: I-580, I-680) is a dead end. It leads
+    // somewhere only when the address is on it, in its town, or on a freeway that hangs off it
+    // in turn. Judged by straight lines I-680, which runs south toward Oakland and stops, was
+    // the best way from I-580 to Oakland, and the car turned off for it.
+    const NOWHERE = new THREE.Vector3(1e7, 0, 1e7);
+    let realm = { p: null };
+    function inRealm(fw) {
+        if (realm.p !== S.dest) { const at = World.freewayAt(S.dest); realm = { p: S.dest, fw: at.n.dist < 900 ? at.fw : null }; }
+        for (let f = realm.fw; f; f = f.branch && f.branch.from) if (f === fw) return true;
+        return false;
+    }
     // where an exit leads: a ramp onto another freeway (a bridge) counts as the point 1.5 km along
     // it in the merge direction (the two ramps at a bridge end finish side by side, only their
     // freeways point different ways), any other ramp as its end
     function leadsTo(l) {
         const j = joinOf(l.to, l.from);
+        if (j && j.fw.branch && !inRealm(j.fw)) return NOWHERE;
         return j ? Road.at(j.fw, Math.max(0, Math.min(j.fw.length, j.s + j.dir * 1500)), 0).p : Road.at(l.to, l.to.length, 0).p;
     }
     // the freeway a ramp joins at its end, and where and which way: through a traffic link, or
@@ -378,6 +405,11 @@ window.SelfDrive = (function () {
     function viaBest(fw, s, dir) {
         const end = Math.max(0, Math.min(fw.length, s + dir * 4000));
         let best = { d: Road.at(fw, end, 0).p.distanceTo(S.dest), s: end };
+        // (a dead-end freeway: driving on down it gets nowhere unless the address is there, and
+        // driving back up it comes out on the road it left, 1.5 km past the interchange)
+        const b = fw.branch;
+        if (b && dir === 1 && !inRealm(fw)) best.d = Infinity;
+        if (b && dir === -1 && s < 4000) { const d = Road.at(b.from, Math.max(0, b.s - 1940), 0).p.distanceTo(S.dest); if (d < best.d) best = { d, s: 0 }; }
         Traffic.links.forEach(l => {
             if (l.from !== fw || !l.to.isExit || l.to.isUturn || l.fromDir !== dir) return;
             const ahead = (l.sFrom - s) * dir; if (ahead < 0 || ahead > 4000) return;
@@ -519,7 +551,7 @@ window.SelfDrive = (function () {
         const cur = nearestRoad(Car.body.position); if (!cur) return;
         S.road = cur.r; S.dir = headingDir(cur.r, cur.n); S.destRoad = cur.r; S.roaming = true;
         S.dest = Road.at(cur.r, S.dir === 1 ? cur.r.length : 0, 0).p.clone();
-        S.active = true; S.cross = null; S.opts = { quiet: true }; S.lastTow = null; S.kinRoad = null; S.destCity = null; S.stuck = 0; S.turn = null; S.flipTurn = false;
+        S.active = true; S.cross = null; S.opts = { quiet: true }; S.lastTow = null; S.kinRoad = null; S.destCity = null; S.stuck = 0; S.turn = null; S.flipTurn = false; S.real = null;
         S.laneIndex = S.road.lanes.filter(l => l.dir === S.dir).length - 1;
     };
     let idle = 0, btnShown = null;
@@ -540,6 +572,7 @@ window.SelfDrive = (function () {
         if (!waymo && !(S.opts && (S.opts.tow || S.opts.ride))) { S.cancel(true); S.roaming = false; return; }   // (changed car in the garage: only the Waymo drives itself; the tow truck pulls any car)
         if (hands) { S.cancel(S.roaming); S.roaming = false; return; }
         const pos = Car.body.position;
+        if (S.real) { S.dest = S.real; S.real = null; }                     // (last frame's stand-in goal, see wayOut below)
         if (S.roaming) {                                                   // keep the target at the end of whatever road we are on
             const end = Road.at(S.road, S.dir === 1 ? S.road.length : 0, 0).p;
             if (end.distanceTo(S.dest) > 1) { S.dest = end.clone(); S.destRoad = S.road; }
@@ -565,6 +598,10 @@ window.SelfDrive = (function () {
             if (o.onArrive) o.onArrive(); else if (o.who) UI.toast(o.who + ': "Here we are."', 3000); else if (!o.quiet) UI.toast('You have arrived.', 2500);
             return;
         }
+        // (on a freeway that is a dead end, or in its town, with the address somewhere else:
+        // everything from here on steers for a stand-in goal, the way out. `S.real` keeps the address.)
+        const out = !S.roaming && wayOut(pos, S.dest);
+        if (out) { S.real = S.dest; S.dest = out; }
         // re-snap to whatever road we're actually on (ramps, lane changes)
         // (only once we've actually left the current road's corridor, so a turn in progress sticks)
         const cur = nearestRoad(pos);
@@ -627,6 +664,10 @@ window.SelfDrive = (function () {
             S.exitDist = link ? Math.abs(n.s - link.sFrom) : Infinity;          // how far to the exit we will take
             // 30 m before the ramp begins, hand over to it (and measure ourselves against it from now on)
             if (link) { S.laneIndex = S.road.typeDef.lanes - 1; if (S.exitDist < 40) { S.road = link.to; S.dir = 1; S.laneIndex = 0; n = Road.nearest(S.road, pos); } }
+            // (a freeway that starts at an interchange, driven back to its start: every lane runs
+            // onto the one ramp that begins at its outer lane, so that is an exit to be in lane for.
+            // Arriving in the middle lane the car bumped the ramp's edge and stuck: I-580, Dec 2026)
+            else if (S.road.branch && S.dir === -1) { S.exitDist = n.s; if (n.s < 800) S.laneIndex = S.road.typeDef.lanes - 1; }
         } else S.exitDist = Infinity;
         const toEnd = S.dir === 1 ? S.road.length - n.s : n.s;
         // (a bridge ends in ramps: hand over to the one we want, like any road; and so does a
@@ -773,6 +814,10 @@ window.SelfDrive = (function () {
         // well off our lane (just joined a road, or knocked aside): get back into it before speeding up
         if (laneErr > 4 && !tow) target = Math.min(target, 45);
         if (Math.abs(e) > 0.25) target = Math.min(target, tow ? 45 : 18);
+        // (a sharp turn on a street: at a walk. The car's turning circle grows with its speed, 17 m
+        // at 13 mph and 11 m at 6: turning off a frontage road into a town's first street at 13 it
+        // swung 7 m wide, across the street into the corner post beyond, and in San Ramon it stuck there)
+        if (!onFreeway && !tow && Math.abs(e) > 0.5) target = Math.min(target, 6);
         if (toEnd < 30 && !onFreeway && !S.road.isOnramp) target = Math.min(target, tow ? 40 : 16);   // (an on-ramp's end is a merge: keep rolling)
         if (S.road.isOnramp && n.s < 80 && !tow) target = Math.min(target, 20);                      // turning off a street onto the ramp: take it slowly or we swing wide
         if (wrongWay) target = Math.min(target, 6);                                                   // turning round: at a crawl

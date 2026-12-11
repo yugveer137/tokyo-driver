@@ -77,7 +77,24 @@ window.Nav = (function () {
             const a = first(fw), b = first(other);
             if (a && b) add(a, b, a.s + b.s, { kind: 'join', fw, t: -1, onto: other });
         });
+        // a town on a freeway that leaves another one by an interchange (San Ramon on I-680,
+        // off I-580, off Highway 256): from the place that interchange is on the freeway all the
+        // others hang on (`root`), to the cities either way along it and along the freeway that
+        // starts back to back with it
+        World.freeways.forEach(fw => {
+            const on = World.cities.filter(c => c.fw === fw && !c.parentCity).sort((a, b) => a.s - b.s);
+            if (!fw.branch || !on.length) return;
+            let root = fw, rootS = 0, far = on[0].s, first = fw;
+            while (root.branch) { first = root; far += rootS; rootS = root.branch.s; root = root.branch.from; }
+            World.cities.forEach(c => {
+                if (c.parentCity) return;
+                const d = c.fw === root ? Math.abs(c.s - rootS) : root.joinStart && c.fw === root.joinStart ? rootS + c.s : -1;
+                if (d >= 0) both(on[0], c, far + d, { kind: 'branch', root, rootS, first });
+            });
+        });
     }
+    // a freeway and the ones it is reached by, nearest first: I-680, I-580, Highway 256
+    const chain = (fw) => { const out = []; for (let f = fw; f; f = f.branch && f.branch.from) out.push(f); return out; };
     // the shortest way from wherever `start` says ({ city id: metres to it }) to a city:
     // [{ city, via: the edge that leads to it }]
     function way(start, dest) {
@@ -101,7 +118,7 @@ window.Nav = (function () {
         const fx = Math.sin(yaw), fz = Math.cos(yaw);
         const onDeck = (road) => {
             const n = Road.nearest(road, p), f = n.frame;
-            if (n.dist > road.width / 2 + 3 || Math.abs(p.y - f.p.y) > 5) return null;
+            if (n.dist > road.width / 2 + 3 || Math.abs(p.y - f.p.y) > 3.5) return null;   // (3.5 m: a ground ramp turning under the deck is 4 m below it, and counted as the freeway: "turn round")
             return { road, s: n.s + (p.x - f.p.x) * f.tan.x + (p.z - f.p.z) * f.tan.z, t: fx * f.tan.x + fz * f.tan.z >= 0 ? 1 : -1, lat: (p.x - f.p.x) * f.right.x + (p.z - f.p.z) * f.right.z };
         };
         const f = onDeck(World.freewayAt(p).fw);
@@ -181,8 +198,12 @@ window.Nav = (function () {
         const spot = inCity ? null : deck;                                    // an address out on a freeway
         // (an address on a freeway with no city of its own, I-580: the way there is the way to the
         // nearest city on the road it leaves, Highway 256, and then its exit)
-        const branch = spot && spot.fw.branch, home = branch ? branch.from : spot && spot.fw, homeS = branch ? branch.s : spot && spot.n.s;
-        const dest = inCity || World.cities.filter(c => c.fw === home && !c.parentCity).sort((a, b) => Math.abs(a.s - homeS) - Math.abs(b.s - homeS))[0];
+        const onFw = (f) => World.cities.filter(c => c.fw === f && !c.parentCity);
+        let home = spot && spot.fw, homeS = spot && spot.n.s;
+        while (home && home.branch && !onFw(home).length) { homeS = home.branch.s; home = home.branch.from; }
+        const dest = inCity || onFw(home).sort((a, b) => Math.abs(a.s - homeS) - Math.abs(b.s - homeS))[0];
+        // the freeway the address is on or its city stands on, and the freeways that one is reached by
+        const goal = chain(spot ? spot.fw : dest && dest.fw);
         const plain = (pts, text) => ({ pts, text: text || pin.label + ' · ' + far(dist) });
         // (from the streets a spot on the freeway is reached by a ramp, however near it is; and so is a spot on another freeway than the one you are on)
         const close = dist < 500 && !(onDeck && (here.kind === 'city' || (here.kind === 'fw' && here.fw !== deck.fw)));
@@ -213,19 +234,23 @@ window.Nav = (function () {
                 return left > 0 ? { pts: along(fw, s, spot.n.s, t), text: 'Your spot is ' + far(left) + ' ahead on ' + fw.name }
                     : { pts: along(fw, s, s + t * 500, t), text: 'Turn round: your spot is ' + far(-left) + ' behind you.' };
             }
-            if (branch && branch.from === fw) return leg(branch.exit[t], spot.fw.name + ' East', '', rampAt(fw, branch.exit[t], t, [World.fork]));
-            // On I-580 itself, with the address somewhere else: it only goes back to Highway 256,
-            // by the exit 320 m before its start for 256 North (the bridge, Napa) or straight on
-            // at its start for 256 South (Oakland). Which, is the first city on the shortest way.
-            if (fw.branch) {
+            // the address is on, or by, a freeway that leaves this one at an interchange: I-580 off Highway 256, I-680 off I-580
+            const off = goal.find(f => f.branch && f.branch.from === fw);
+            if (off) return leg(off.branch.exit[t], off.name + ' ' + off.branch.label, off === goal[0] ? '' : ', then ' + goal[goal.indexOf(off) - 1].name, rampAt(fw, off.branch.exit[t], t, World.forks || []));
+            // On such a freeway itself, with the address somewhere else: it only goes back to the
+            // road it left, by the exit 320 m before its start for the way that road's s grows
+            // (I-580 to Highway 256 North, the bridge and Napa) or straight on at its start for the
+            // other (256 South, Oakland). Which, is the first city on the shortest way; I-680 has
+            // nothing up I-580 to go to but an address on its last kilometre.
+            if (fw.branch && goal.indexOf(fw) === -1) {
                 const b = fw.branch, to = b.from;
                 if (t === 1) return { pts: along(fw, s, fw.length, t), text: 'Turn round where ' + fw.name + ' stops: ' + to.name + ' is behind you.' };
                 const from = {};
                 World.cities.forEach(c => { if (c.parentCity) return; if (c.fw === to) from[c.id] = Math.abs(c.s - b.s); else if (to.joinStart && c.fw === to.joinStart) from[c.id] = b.s + c.s; });
                 const path = way(from, dest), first = path && path[0].city;
                 const up = spot && spot.fw === to ? spot.n.s > b.s : !!first && first.fw === to && first.s > b.s;   // (up Highway 256, the way its s grows: over the bridge)
-                if (up) return leg(320, to.name + ' ' + compass(to, 1, b.s), '', rampAt(fw, 320, t, [World.fork]));
-                return { pts: along(fw, s, 0, t), text: 'Stay on ' + fw.name + ': it joins ' + to.name + ' ' + compass(to, -1, b.s) };
+                if (up) return leg(320, to.name + ' ' + b.up, '', rampAt(fw, 320, t, World.forks || []));
+                return { pts: along(fw, s, 0, t), text: 'Stay on ' + fw.name + ': it joins ' + to.name + ' ' + b.stay };
             }
             // (a city behind you costs a turn round, so the way past the next exit is only chosen when it really is shorter)
             const start = {};
@@ -234,7 +259,7 @@ window.Nav = (function () {
             if (!path) return plain([me, pin.p]);
             let i = 0;
             while (i + 1 < path.length && path[i + 1].via.kind === 'fw' && path[i + 1].via.fw === fw) i++;
-            const at = path[i].city, next = path[i + 1], cityExit = (then) => leg(exitS(at, t), 'Exit ' + at.exitNumber + ' ' + at.name, then, rampAt(fw, exitS(at, t), t, [at]));
+            const at = path[i].city, next = path[i + 1], cityExit = (then) => leg(exitS(at, t), 'Exit ' + at.exitNumber + ' ' + (at.exitName ? at.exitName + ' to ' + at.name : at.name), then, rampAt(fw, exitS(at, t), t, [at]));
             if (!next) return cityExit('');
             // a road that carries straight on from this freeway's end (Fairies Boulevard, off Highway 256): no exit, stay on
             if (next.via.k && next.via.k.joins === fw) {
@@ -246,6 +271,11 @@ window.Nav = (function () {
                 return leg(sLeave, b.name, ' to ' + (west ? b.other.fw.name : b.owner.fw.name), rampAt(fw, sLeave, t, [b.owner]));
             }
             if (next.via.kind === 'merge') return { pts: along(fw, s, fw.length, t), text: 'Stay on ' + fw.name + ': it joins ' + next.city.fw.name + ' before ' + next.city.name };
+            // (a town up a freeway that leaves the one this runs into: San Ramon from I-880, by Highway 256 and I-580)
+            if (next.via.kind === 'branch') {
+                return t === -1 ? { pts: along(fw, s, 0, t), text: 'Stay on ' + fw.name + ': it runs into ' + next.via.root.name + ', then ' + next.via.first.name + ' ' + next.via.first.branch.label }
+                    : { pts: along(fw, s, s + t * 500, t), text: 'Turn round: ' + next.city.name + ' is behind you. Take the next exit and come back.' };
+            }
             if (next.via.kind === 'join') {                                     // (this freeway's start is the other's start)
                 return t === next.via.t ? { pts: along(fw, s, 0, t), text: 'Stay on ' + fw.name + ': it runs into ' + next.via.onto.name + ' to ' + next.city.name }
                     : { pts: along(fw, s, s + t * 500, t), text: 'Turn round: ' + next.city.name + ' is behind you. Take the next exit and come back.' };
@@ -286,6 +316,13 @@ window.Nav = (function () {
             }
             if (next.via.kind === 'merge') return ramp(1, ', toward ' + next.city.name);
             if (next.via.kind === 'join') return ramp(next.via.t, ', toward ' + next.city.name);
+            // (a freeway that leaves another: out of its own town the only way is back to its start;
+            // from a city on the road they all hang on, toward the interchange)
+            if (next.via.kind === 'branch') {
+                const v = next.via;
+                if (c.fw.branch) return ramp(-1, ', toward ' + chain(c.fw).slice(1).map(f => f.name).join(' and '));
+                return ramp(c.fw === v.root && v.rootS > c.s ? 1 : -1, ', toward ' + v.first.name + ' and ' + next.city.name);
+            }
             if (next.via.kind === 'bridge') { const b = bridgeOf(next.via.owner), sB = c === b.owner ? b.sWest : b.sEast; return ramp(sB > c.s ? 1 : -1, ', then ' + b.name); }
             const k = next.via.k;                                               // a country road (or the Golden Gate) out of town
             if (!k) return { pts: streets(c, me, next.city.center, yaw), text: 'Take ' + next.via.name + ' to ' + next.city.name };

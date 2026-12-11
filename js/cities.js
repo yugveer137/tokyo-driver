@@ -424,6 +424,18 @@ window.CITIES = (function () {
             skyline: () => [6, 16],
             palette: [0xf3e7d0, 0xe6d6b8, 0xd9c7a6, 0xc7d1d8, 0xf6f1e6],
             landmarks: [], exitNumber: 18, parks: [[2, 2]]
+        },
+        // --- I-680 (fw: 6) has one town, San Ramon (the owner asked, Dec 2026: "an exit called
+        // Farm Hill Road. You take that exit, and you go a little bit on Farm Hill Road, and then
+        // you reach San Ramon"). `exitName` is what its exit boards say over the town's name, and
+        // `collectorName` the road the exit comes down onto: its frontage road. ---
+        {
+            id: 'sanramon', name: 'San Ramon', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 6, side: 1,
+            exitName: 'Farm Hill Road', collectorName: 'Farm Hill Road',
+            streets: { ns: ['San Ramon Valley Blvd', 'Alcosta Blvd', 'Bollinger Canyon Rd', 'Crow Canyon Rd', 'Norris Canyon Rd'], ew: ['Montevideo Dr', 'Pine Valley Rd', 'Broadmoor Dr', 'Davona Dr'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 34
         }
     ];
 })();

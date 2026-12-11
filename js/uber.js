@@ -219,7 +219,8 @@ window.Uber = (function () {
         const city = World.cities.find(c => c.loaded && c.collector && c.roads.indexOf(near.r) !== -1);
         if (!city || city === U.city || city.satellite === U.city || near.r === city.collector) return null;
         if (city.fw !== U.city.fw && (city.beside || U.city.beside)) return null;
-        const road = city.collector, goal = dropPoint(U.city), built = (r) => Object.keys(r.chunks).length > 0;
+        const road = city.collector, built = (r) => Object.keys(r.chunks).length > 0;
+        const goal = SelfDrive.wayOut(p, dropPoint(U.city)) || dropPoint(U.city);   // (out of San Ramon the way to anywhere is north, back up I-680)
         const along = (q) => onRoad(road, Road.nearest(road, q), q).s;       // how far along the frontage road a point is
         // the side streets that reach the frontage road (every second row of the grid: world.js)
         const corners = [];
