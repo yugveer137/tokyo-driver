@@ -358,7 +358,7 @@ window.Road = (function () {
             };
             if (!spec.openLeft) wall(-halfW + 0.35, 0.6, 1.1, gapsLeft);
             if (!spec.openRight) wall(halfW - 0.35, 0.6, 1.1, gapsRight);
-            if (type.median > 0 && type.twoWay) wall(0, 0.6, 1.0, []);
+            if (type.median > 0 && type.twoWay) wall(0, 0.6, 1.0, spec.medianEnd ? [[length - spec.medianEnd, length]] : []);   // (medianEnd: the wall down the middle stops this far short of the end, where a road just stops and cars turn round)
             furniture(rec, fr, spec.openLeft ? null : gapsLeft, spec.openRight ? null : gapsRight, chunk);
         }
         // Join the chunk's still parts into one mesh per material (batch.js): a 400 m stretch of

@@ -38,7 +38,7 @@ window.SelfDrive = (function () {
     S.clearPin = function () { S.pin = null; };
     let hits = [];                                                     // city boxes on the overview, for clicks
     const MAP = { z0: -7100, z1: 29100,                                // (z -7100: Highway 256 runs north to Napa and round the top of the bay, whose water ends at -6600)
- x0: -3300, x1: 5100, top: 22, bottom: 36 };   // the world rectangle shown, and the canvas margins
+ x0: -4800, x1: 5100, top: 22, bottom: 36 };   // the world rectangle shown, and the canvas margins
     const mapX = (z) => PAD + (z - MAP.z0) / (MAP.z1 - MAP.z0) * (W - 2 * PAD);
     const mapY = (x) => MAP.top + (MAP.x1 - x) / (MAP.x1 - MAP.x0) * (H - MAP.top - MAP.bottom);
     const toMap = (p) => ({ x: mapX(p.z), y: mapY(p.x) });
@@ -113,7 +113,9 @@ window.SelfDrive = (function () {
             const end = fw.frames[fw.frames.length - 1].p; pts.push([end.x, end.z]);
             line(pts, '#cfd3d8', 4);
             ctx.fillStyle = '#9ab'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
-            ctx.fillText(fw.name, mapX(fw.frames[0].p.z) - 34, mapY(fw.frames[0].p.x) - 7);
+            // (a freeway that branches off another, I-580, is named at its far end: its start lies on the other road's line)
+            if (fw.branch) ctx.fillText(fw.name, mapX(end.z) + 7, mapY(end.x) - 2);
+            else ctx.fillText(fw.name, mapX(fw.frames[0].p.z) - 34, mapY(fw.frames[0].p.x) - 7);
         });
         // cities: box + name (click one for its street map)
         World.cities.forEach(c => {
@@ -254,6 +256,7 @@ window.SelfDrive = (function () {
 
     // ---------- self-drive ----------
     S.goTo = function (point, opts) {
+        S.offRoad = null;                                                  // (a new trip: the aim across the road starts from where the car is)
         opts = opts || {};
         if (!opts.tow && !opts.ride && !canSelfDrive()) { UI.toast('Only the Waymo drives itself — pick it in the GARAGE', 3000); return; }   // (opts.ride: an Uber's driver is driving, see uber.js)
         if (!opts.tow && !opts.ride && who()) opts = Object.assign({ top: Driver.TOP, who: who() }, opts);   // (a hired driver at the wheel: her speed, her words)
@@ -485,9 +488,15 @@ window.SelfDrive = (function () {
             }
         });
         if (!opts.length) return null;
+        // (landing on the start of a freeway: a ramp that begins on its other carriageway is across
+        // the median wall and no way on. The exit onto I-580 ends 19 m from where the on-ramp
+        // back to Highway 256 begins, and the car drove at the wall between them)
+        const deck = opts.find(c => c.road.type === 'freeway');
+        const side = (p) => { const f = Road.nearest(deck.road, p).frame; return (p.x - f.p.x) * f.right.x + (p.z - f.p.z) * f.right.z; };
+        const open = deck ? opts.filter(c => c.road.type !== 'ramp' || side(Road.at(c.road, 0, 0).p) * side(endP) > 0) : opts;
         const score = (c) => c.score !== undefined ? c.score : c.far.distanceTo(S.dest);
-        opts.sort((a, b) => score(a) - score(b));
-        return opts[0];
+        open.sort((a, b) => score(a) - score(b));
+        return open[0];
     }
     // How close to the destination road `o` gets us going `dir` from arc length `s`: its own far
     // end, or the far end of any road that leaves it further along that way (a country road off
@@ -497,7 +506,7 @@ window.SelfDrive = (function () {
         Road.all.forEach(q => {
             if (q === o || q.type === 'freeway' || q.isExit || !Object.keys(q.chunks).length) return;
             const start = Road.at(q, 0, 0).p, at = Road.nearest(o, start);
-            if (at.dist > 12 || (at.s - s) * dir < 5) return;                    // it does not leave this road, or not ahead of us that way
+            if (at.dist > 12 || Math.abs(start.y - at.frame.p.y) > 3 || (at.s - s) * dir < 5) return;   // it does not leave this road (or starts under or over it), or not ahead of us that way
             const d = q.type === 'ramp' ? rampScore(q) : Road.at(q, q.length, 0).p.distanceTo(S.dest);
             if (d < best) best = d;
         });
@@ -622,9 +631,18 @@ window.SelfDrive = (function () {
         const toEnd = S.dir === 1 ? S.road.length - n.s : n.s;
         // (a bridge ends in ramps: hand over to the one we want, like any road; and so does a
         // freeway that another road carries on from, as Fairies Boulevard does from Highway 256)
-        if (toEnd < 10 && (!onFreeway || S.road.isBridge || (S.road.spec.flushEnd && S.dir === 1) || (S.road.joinStart && S.dir === -1))) {   // (joinStart: another freeway starts back to back with this one, I-880 and Highway 256)
+        if (toEnd < 10 && (!onFreeway || S.road.isBridge || (S.road.spec.flushEnd && S.dir === 1) || ((S.road.joinStart || S.road.branch) && S.dir === -1))) {   // (joinStart: another freeway starts back to back with this one, I-880 and Highway 256)
             const nx = chooseNext();
             if (nx) { S.road = nx.road; S.dir = nx.dir; S.laneIndex = openLane(S.road, S.dir, nearestLane(S.road, S.dir, pos)); }   // (keep the lane we arrive in: a ramp joins a bridge's outer lane)
+            // where I-580 just stops there is no next road: round on the level ground past its end
+            // (no walls there) and back up the other side. It used to drive off the end and go
+            // round in circles on the grass.
+            // (only once the car is 10 m past the end: turning a moment sooner it drove into the
+            // wall down the middle, which then ran to the very end; the last 60 m have no walls now)
+            else if (onFreeway && S.road.branch && S.dir === 1 && (pos.x - n.frame.p.x) * n.frame.tan.x + (pos.z - n.frame.p.z) * n.frame.tan.z > 10) {
+                S.dir = -1; S.laneIndex = S.road.typeDef.lanes - 1;
+                S.offRoad = S.road; S.offDir = -1; S.off = laneOf(S.road, -1, S.laneIndex).offset; S.offTurn = true;   // (aim straight at the lane across the median: no drift)
+            }
         }
         // side roads joining mid-way (city stubs off the collector): turn onto one if its far
         // end gets us closer to the destination than staying on this road would. Staying on
@@ -636,7 +654,10 @@ window.SelfDrive = (function () {
             if (pos.distanceTo(S.dest) > 800) Road.all.forEach(o => {
                 if (o.type !== 'ramp' || o.isExit || o === S.road || !Object.keys(o.chunks).length) return;
                 const f0 = Road.at(o, 0, 0), at = Road.nearest(S.road, f0.p);
-                if (at.dist >= 12) return;
+                // (a ramp that starts under or over this road does not leave it: the exit onto I-580
+                // crosses 7 m above where the ground ramp to 580 begins, and the car took that for an
+                // on-ramp it had driven past and turned round on the exit)
+                if (at.dist >= 12 || Math.abs(f0.p.y - at.frame.p.y) > 3) return;
                 const along = (at.s - n.s) * S.dir, same = f0.tan.dot(at.frame.tan.clone().multiplyScalar(S.dir)) > 0.3;
                 ramps.push({ road: o, along, same, tan: f0.tan, atTan: at.frame.tan, far: Road.at(o, o.length, 0).p, d: rampScore(o) });
             });
@@ -699,7 +720,20 @@ window.SelfDrive = (function () {
         // steer toward a point ahead in our lane (further ahead at speed); firm gain like Debug.drive
         const lane = laneOf(S.road, S.dir, S.laneIndex);
         const ahead1 = Math.max(0, Math.min(S.road.length, n.s + S.dir * (10 + Car.mph * 0.12)));
-        const look = Road.at(S.road, ahead1, lane.offset).p;
+        // On a freeway the car drifts across to a new lane at 3 m a second: `S.off` is where
+        // across the road it is aiming now, on its way to the lane's own offset. Aimed straight
+        // at a lane two over (the exit lane, 900 m before an exit) at 200 mph it went onto full
+        // lock, braked for being "well off its lane", slid and hit the freeway's wall at 134 mph
+        // (before the I-580 exit, Dec 2026). On a new road it starts from where the car is.
+        let off = lane.offset;
+        if (onFreeway) {
+            const fr = n.frame, lat = (pos.x - fr.p.x) * fr.right.x + (pos.z - fr.p.z) * fr.right.z;
+            if (S.offTurn && Math.abs(S.off - lat) < 2.5 && alignedWith(n) > 0.9) S.offTurn = false;   // (the turn round at I-580's end is done: in the lane and facing along it)
+            if (S.offRoad !== S.road || S.offDir !== S.dir || (Math.abs(S.off - lat) > 5 && !S.offTurn)) { S.off = lat; S.offRoad = S.road; S.offDir = S.dir; S.offTurn = false; }   // (or put somewhere else: a new trip, a knock)
+            S.off += Math.max(-3 * dt, Math.min(3 * dt, lane.offset - S.off));
+            off = S.off;
+        } else S.offRoad = null;
+        const look = Road.at(S.road, ahead1, off).p;
         const yaw = Car.yaw();
         let e = Math.atan2(look.x - pos.x, look.z - pos.z) - yaw;
         while (e > Math.PI) e -= 2 * Math.PI; while (e < -Math.PI) e += 2 * Math.PI;
@@ -727,19 +761,22 @@ window.SelfDrive = (function () {
         const top = (S.opts && S.opts.top) || 200;                               // (an Uber's top speed depends on the ride you paid for)
         const limit = S.road.type === 'freeway' ? top : (tow ? 90 : 40);
         let target = limit;
-        if (onFreeway && !tow) target = Math.min(target, S.exitDist < 350 ? 45 : S.exitDist < 900 ? 90 : top);
-        if ((S.road.isBridge || (S.roaming && onFreeway && !(S.road.joinStart && S.dir === -1)) || (onFreeway && S.road.spec.flushEnd && S.dir === 1)) && !tow) target = Math.min(target, toEnd < 350 ? 45 : toEnd < 900 ? 90 : top);   // (a roaming Waymo also eases off before a freeway's open end)   // the end of a bridge is a ramp: slow for it as for an exit
+        const laneP = Road.at(S.road, Road.nearest(S.road, pos).s, off).p, laneErr = Math.hypot(laneP.x - pos.x, laneP.z - pos.z);   // (n may still be the road we just left)
+        // (first across to the exit lane, then the brakes: both at once made it slide)
+        const crossing = S.exitDist > 500 && Math.abs(lane.offset - off) > 0.5;
+        if (onFreeway && !tow) target = Math.min(target, S.exitDist < 350 ? 45 : S.exitDist < 900 && !crossing ? 90 : top);
+        if ((S.road.isBridge || (S.roaming && onFreeway && !(S.road.joinStart && S.dir === -1)) || (onFreeway && S.road.spec.flushEnd && S.dir === 1) || (onFreeway && S.road.branch && S.dir === -1)) && !tow) target = Math.min(target, toEnd < 350 ? 45 : toEnd < 900 ? 90 : top);   // (a roaming Waymo also eases off before a freeway's open end)   // the end of a bridge is a ramp: slow for it as for an exit
         if (bend > 0.12) target = Math.min(target, tow ? 60 : 25);
         // and a bend further on (a tight ramp curve needs braking well before 40 m)
         const t3 = Road.at(S.road, Math.max(0, Math.min(S.road.length, n.s + S.dir * 90)), 0).tan;
         if (!onFreeway && Math.acos(Math.max(-1, Math.min(1, t1.dot(t3)))) > 0.5) target = Math.min(target, tow ? 60 : 25);
         // well off our lane (just joined a road, or knocked aside): get back into it before speeding up
-        const laneP = Road.at(S.road, Road.nearest(S.road, pos).s, lane.offset).p, laneErr = Math.hypot(laneP.x - pos.x, laneP.z - pos.z);   // (n may still be the road we just left)
         if (laneErr > 4 && !tow) target = Math.min(target, 45);
         if (Math.abs(e) > 0.25) target = Math.min(target, tow ? 45 : 18);
         if (toEnd < 30 && !onFreeway && !S.road.isOnramp) target = Math.min(target, tow ? 40 : 16);   // (an on-ramp's end is a merge: keep rolling)
         if (S.road.isOnramp && n.s < 80 && !tow) target = Math.min(target, 20);                      // turning off a street onto the ramp: take it slowly or we swing wide
         if (wrongWay) target = Math.min(target, 6);                                                   // turning round: at a crawl
+        if (S.offTurn && !tow) target = Math.min(target, 18);                                         // ...and round the end of I-580, until back in a lane (the turn is 36 m across)
         if (S.flipSoon && !onFreeway && !tow) target = Math.min(target, 10);                          // ...and slow before a turn round we can see coming
         if (!onFreeway && !tow && !wrongWay && alignedWith(n) < 0.9) target = Math.min(target, 12);   // not lined up with the road yet (out of a turn): ease back onto it
         if (pos.distanceTo(S.dest) < 60) target = Math.min(target, tow ? 25 : 12);
