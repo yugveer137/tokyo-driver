@@ -66,6 +66,7 @@ window.Trees = (function () {
                 if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 50) return false;   // (the road's S strays a little from these straight pieces; a clump spreads 23 m)
             }
         }
+        if (World.museum && Math.hypot(x - World.museum.x, z - World.museum.z) < 150) return false;   // the Tech Museum and its car park
         const p = new THREE.Vector3(x, 8, z);
         for (let i = 0; i < World.freeways.length; i++) if (Road.nearest(World.freeways[i], p).dist < 100) return false;
         for (let i = 0; i < City.all.length; i++) {

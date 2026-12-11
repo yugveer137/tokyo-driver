@@ -244,6 +244,10 @@ window.Nav = (function () {
                 const text = (left > 450 ? name + ' in ' + far(left) : '\u2197 ' + name + ': exit now') + (then || '');
                 return { pts, turn, text: text + (wrongLane ? ' \u00b7 MOVE TO THE RIGHT LANE' : left > 450 ? '' : ' \u00b7 keep right'), key: name, left };
             };
+            // the Tech Museum is no city, but it has a town's exits: an address beside it is reached by its Exit 12
+            const mu = World.museum;
+            if (mu && mu.fw === fw && Math.hypot(pin.p.x - mu.x, pin.p.z - mu.z) < 220)
+                return leg(exitS(mu, t), 'Exit ' + mu.exitNumber + ' ' + mu.name, '', rampAt(fw, exitS(mu, t), t, [mu]));
             if (spot && spot.fw === fw) {                                       // the address is on this freeway
                 const left = (spot.n.s - s) * t;
                 return left > 0 ? { pts: along(fw, s, spot.n.s, t), text: 'Your spot is ' + far(left) + ' ahead on ' + fw.name }

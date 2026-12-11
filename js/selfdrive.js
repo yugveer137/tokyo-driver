@@ -133,6 +133,13 @@ window.SelfDrive = (function () {
             ctx.fillText(c.name, m.x, above ? m.y - h / 2 - 4 : m.y + h / 2 + 12);
             hits.push({ city: c, x0: m.x - w / 2 - 6, x1: m.x + w / 2 + 6, y0: m.y - h / 2 - 6, y1: m.y + h / 2 + 6 });
         });
+        // the Tech Museum beside Highway 236: an orange square (click it to set it as the address)
+        if (World.museum) {
+            const mu = World.museum, m = toMap(new THREE.Vector3(mu.x, 0, mu.z));
+            ctx.fillStyle = '#ff7a1a'; ctx.fillRect(m.x - 5, m.y - 5, 10, 10); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(m.x - 5, m.y - 5, 10, 10);
+            ctx.fillStyle = '#ffd9b8'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(mu.name, m.x, m.y + 17);       // (under it: the freeway's name is above)
+            hits.push({ museum: mu, x0: m.x - 30, x1: m.x + 30, y0: m.y - 9, y1: m.y + 21 });
+        }
         // player
         if (Car.body) {
             const m = toMap(Car.body.position);
@@ -240,7 +247,14 @@ window.SelfDrive = (function () {
         const mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
         if (S.view.kind === 'overview') {
             const hit = hits.find(h => mx >= h.x0 && mx <= h.x1 && my >= h.y0 && my <= h.y1);
-            if (S.pick) { if (hit) S.pick(hit.city); else UI.toast('Click a city on the map', 2000); return; }
+            if (S.pick) { if (hit && hit.city) S.pick(hit.city); else UI.toast('Click a city on the map', 2000); return; }
+            if (hit && hit.museum) {                                           // the Tech Museum: the address is Museum Way, by its car park
+                UI.closeModals();
+                const go = drives(), label = 'the Tech Museum';
+                S.setPin(hit.museum.gate.clone(), label, go);
+                if (go) S.goTo(hit.museum.gate.clone(), { label });
+                return;
+            }
             if (hit) { S.showCity(hit.city); return; }
             const spot = fromMap(mx, my), fw = World.freewayAt ? World.freewayAt(spot).fw : null;
             UI.closeModals();
@@ -275,6 +289,11 @@ window.SelfDrive = (function () {
         S.destCity = null;
         const city = World.cities.find(c => Math.hypot(c.center.x - point.x, c.center.z - point.z) < c.radius + 60);
         if (city && !(best && bd < 60 && city.roads.indexOf(best.r) !== -1)) { S.destCity = city; S.dest = point.clone(); S.destRoad = null; S.target = point.clone(); }
+        // (the Tech Museum is built only when you are near, as a city is, and its road runs 48 m
+        // from Highway 236: an address there stays the goal until Museum Way exists, or the trip
+        // ended on the freeway beside it)
+        const mu = World.museum;
+        if (!S.destCity && mu && Math.hypot(mu.x - point.x, mu.z - point.z) < 220 && !(best && bd < 60 && mu.roads.indexOf(best.r) !== -1)) { S.destCity = mu; S.dest = point.clone(); S.destRoad = null; S.target = point.clone(); }
         // (a point out on the other freeway, unbuilt yet: keep it as the goal and snap once a road is built within 60 m)
         S.farSnap = !S.destCity && (!best || bd > 100);
         if (S.farSnap) { S.dest = point.clone(); S.destRoad = null; S.target = point.clone(); }
@@ -721,6 +740,14 @@ window.SelfDrive = (function () {
             else if (onFreeway && S.road.branch && !S.road.joinEnd && S.dir === 1 && (pos.x - n.frame.p.x) * n.frame.tan.x + (pos.z - n.frame.p.z) * n.frame.tan.z > 10) {
                 S.dir = -1; S.laneIndex = S.road.typeDef.lanes - 1;
                 S.offRoad = S.road; S.offDir = -1; S.off = laneOf(S.road, -1, S.laneIndex).offset; S.offTurn = true;   // (aim straight at the lane across the median: no drift)
+            }
+            // a two-way street that just stops, with no street or freeway anywhere near its end (Museum
+            // Way by the Tech Museum has no streets off it as a town's frontage road has): turn
+            // round there and go back for the on-ramp. The car used to creep on over the grass.
+            else if (!onFreeway && S.road.typeDef.twoWay && !S.turn && !S.flipTurn && !S.roaming) {
+                const end = Road.at(S.road, S.dir === 1 ? S.road.length : 0, 0).p;
+                const alone = !Road.all.some(o => o !== S.road && o.type !== 'ramp' && Object.keys(o.chunks).length && Road.nearest(o, end).dist < 30);   // (a ramp passing by is no way on: chooseNext has just said so)
+                if (alone) { S.dir = -S.dir; S.laneIndex = openLane(S.road, S.dir, 0); S.flipTurn = true; }
             }
         }
         // side roads joining mid-way (city stubs off the collector): turn onto one if its far

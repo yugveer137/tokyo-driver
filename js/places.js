@@ -12,7 +12,7 @@
 // Places.prompt also runs the one big button at the bottom of the screen (GO IN, LEAVE, BUY,
 // RIDE WITH a player), so all of this works without a keyboard.
 window.Places = (function () {
-    const P = { inside: null };
+    const P = { inside: null, extra: [] };                              // (extra: doors that belong to no city, the Tech Museum's)
     let scene, paint = null, button = null, shown = '';
     const glows = {};
     const rnd = (a, b) => a + Math.random() * (b - a);
@@ -31,6 +31,7 @@ window.Places = (function () {
             if (!c.loaded || !c.places) return;
             c.places.forEach(pl => { const d = flat(pl.p, pos); if (d < bd && Math.abs(pl.p.y - pos.y) < 3) { bd = d; best = pl; } });
         });
+        P.extra.forEach(pl => { const d = flat(pl.p, pos); if (d < bd && Math.abs(pl.p.y - pos.y) < 3) { bd = d; best = pl; } });
         return best;
     };
 
@@ -69,7 +70,8 @@ window.Places = (function () {
             room.glow(0.7, 0.22, 0.05, 0x2fd06a, 0, 2.62, D / 2 - 0.09);                      // the green EXIT light over it
         } else room.noDoor = true;
         for (let x = -W / 4; x <= W / 4; x += W / 2) for (let z = -D / 4; z <= D / 4; z += D / 2) room.glow(1.3, 0.05, 0.5, 0xfff4d6, x, H - 0.08, z);
-        const lamp = new THREE.PointLight(0xfff0d8, 1.3, 18, 1.5); lamp.position.set(0, H - 0.7, 0); g.add(lamp);   // (for the people, who are lit)
+        // (for the people, who are lit; opts.lamps: where they hang in a room too big for one)
+        (opts && opts.lamps || [[0, 0]]).forEach(([x, z]) => { const lamp = new THREE.PointLight(0xfff0d8, 1.3, opts && opts.lampReach || 18, 1.5); lamp.position.set(x, H - 0.7, z); g.add(lamp); });
         return room;
     }
     // the room is built: join its still parts, put it in the world, and give walk.js what it needs
@@ -474,12 +476,287 @@ window.Places = (function () {
         });
     }
 
+    // ---------- the Tech Museum ----------
+    // (world.js builds the outside, beside Highway 236, and lists its door in Places.extra.)
+    // Three floors, each one big hall of 44 x 30 m built on its own when you get to it, like a
+    // hotel's lobby and room: 1 how machines work, 2 the art gallery, 3 how the Bay Area was
+    // built. The stairs are in the two back corners. Every exhibit stands in a slot: against a
+    // wall or on the island in the middle, 5 m wide and 3 deep, facing the aisle that runs
+    // round the hall (a rectangle, RX by RZ from the middle). E in front of one reads its
+    // label. Visitors walk round the aisle from one exhibit to the next and stand and look.
+    const MUSEUM = { W: 44, D: 30, H: [6, 5.6, 5.2], RX: 16, RZ: 9 };       // (a different height each: a room's id is made from its size)
+    const FLOORS = ['HOW MACHINES WORK', 'THE ART GALLERY', 'HOW THE BAY AREA WAS BUILT'];
+    // where a slot is, where you stand on the aisle to look at it (`at`), which way the exhibit
+    // is turned to face you there, and how far behind its middle the wall is (`wall`)
+    const SLOT = {
+        back: (x) => ({ x, z: -12.3, at: { x, z: -MUSEUM.RZ }, turn: 0, wall: 2.63 }),
+        left: (z) => ({ x: -19.5, z, at: { x: -MUSEUM.RX, z }, turn: Math.PI / 2, wall: 2.43 }),
+        right: (z) => ({ x: 19.5, z, at: { x: MUSEUM.RX, z }, turn: -Math.PI / 2, wall: 2.43 }),
+        midBack: (x) => ({ x, z: -5.2, at: { x, z: -MUSEUM.RZ }, turn: Math.PI }),
+        midFront: (x) => ({ x, z: 5.2, at: { x, z: MUSEUM.RZ }, turn: 0 }),
+        middle: () => ({ x: 0, z: 0, at: { x: 0, z: MUSEUM.RZ }, view: { x: 0, z: 4.6 }, turn: 0, big: true })
+    };
+    // the corners of the aisle you pass going from one spot on it to another, the short way round
+    function roundAisle(a, b) {
+        const RX = MUSEUM.RX, RZ = MUSEUM.RZ, all = 4 * (RX + RZ);
+        const along = (p) => p.z <= -RZ + 0.01 ? p.x + RX : p.x >= RX - 0.01 ? 2 * RX + p.z + RZ : p.z >= RZ - 0.01 ? 3 * RX + 2 * RZ - p.x : 4 * RX + 3 * RZ - p.z;
+        const corners = [{ t: 0, x: -RX, z: -RZ }, { t: 2 * RX, x: RX, z: -RZ }, { t: 2 * RX + 2 * RZ, x: RX, z: RZ }, { t: 4 * RX + 2 * RZ, x: -RX, z: RZ }];
+        const ta = along(a), ahead = (along(b) - ta + all) % all, dir = ahead <= all / 2 ? 1 : -1, span = dir === 1 ? ahead : all - ahead;
+        return corners.map(c => ({ c, d: ((c.t - ta) * dir + all) % all })).filter(o => o.d > 0.01 && o.d < span - 0.01).sort((p, q) => p.d - q.d).map(o => ({ x: o.c.x, z: o.c.z }));
+    }
+    // An exhibit's parts are put into a group of its own, standing on its plinth and turned to
+    // face the aisle, so every model is written as if you looked at it from +z.
+    function standOf(room, slot, y) {
+        const e = new THREE.Group(); e.position.set(slot.x, y, slot.z); e.rotation.y = slot.turn; room.group.add(e);
+        const part = (geom, color, x, yy, z, rot, mat) => { const m = new THREE.Mesh(geom, mat || paint); m.userData.color = lin(color); m.position.set(x, yy, z); if (rot) m.rotation.set(rot[0] || 0, rot[1] || 0, rot[2] || 0); e.add(m); return m; };
+        const glowOf = (color) => glows[color] || (glows[color] = new THREE.MeshBasicMaterial({ color: lin(color) }));
+        return {
+            group: e,
+            box: (w, h, d, c, x, yy, z, rot) => part(new THREE.BoxGeometry(w, h, d), c, x, yy, z, rot),
+            cyl: (r1, r2, h, c, x, yy, z, rot) => part(new THREE.CylinderGeometry(r1, r2, h, 14), c, x, yy, z, rot),
+            ball: (r, c, x, yy, z) => part(new THREE.SphereGeometry(r, 14, 10), c, x, yy, z),
+            cone: (r, h, c, x, yy, z, rot) => part(new THREE.ConeGeometry(r, h, 14), c, x, yy, z, rot),
+            glow: (w, h, d, c, x, yy, z, rot) => part(new THREE.BoxGeometry(w, h, d), c, x, yy, z, rot, glowOf(c)),
+            // a thin bar from one point to another in the x-y plane (a cable, a strut)
+            beam: function (x1, y1, x2, y2, z, c, thick) { return this.box(Math.hypot(x2 - x1, y2 - y1), thick || 0.03, thick || 0.03, c, (x1 + x2) / 2, (y1 + y2) / 2, z, [0, 0, Math.atan2(y2 - y1, x2 - x1)]); }
+        };
+    }
+    // something on a plinth, with its label on a little stand at the front corner
+    function exhibit(room, slot, name, text, build) {
+        const turned = Math.abs(Math.sin(slot.turn)) > 0.5, w = slot.big ? 8 : 5, d = slot.big ? 5 : 3;
+        room.solid(turned ? d : w, 0.4, turned ? w : d, 0x2c3138, slot.x, 0.2, slot.z);
+        const k = standOf(room, slot, 0.4);
+        build(k);
+        k.box(0.07, 0.9, 0.07, 0x55595e, w / 2 - 0.5, 0.05, d / 2 + 0.45);
+        k.box(0.62, 0.04, 0.42, 0xf4f1ea, w / 2 - 0.5, 0.52, d / 2 + 0.45, [0.5, 0, 0]);
+        const view = slot.view || slot.at;
+        room.actions.push({ x: view.x, z: view.z, reach: slot.big ? 2.6 : 1.9, label: 'READ ABOUT ' + name.toUpperCase(), run: () => UI.toast(name + '. ' + text, 9000) });
+        room.spots.push({ at: slot.at, view, face: slot.turn + Math.PI });
+    }
+    // a picture on the wall behind a slot, or on a screen of its own for a slot on the island
+    const ART = {};
+    function hang(room, slot, key, name, text, draw) {
+        const dx = Math.sin(slot.turn), dz = Math.cos(slot.turn);            // toward whoever is looking
+        const back = slot.wall !== undefined ? -slot.wall : 0.19;
+        if (slot.wall === undefined) room.solid(Math.abs(dz) > 0.5 ? 5.4 : 0.3, 3.9, Math.abs(dz) > 0.5 ? 0.3 : 5.4, 0xdcd6c8, slot.x, 1.95, slot.z);
+        const mat = ART[key] || (ART[key] = new THREE.MeshBasicMaterial({ map: Tex.textCanvas(384, 256, draw) }));
+        const k = standOf(room, { x: slot.x + dx * back, z: slot.z + dz * back, turn: slot.turn }, 0);
+        k.box(3.9, 2.7, 0.08, 0x3a2a1c, 0, 2.45, 0);                         // the frame
+        const pic = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.4), mat); pic.position.set(0, 2.45, 0.05); k.group.add(pic);
+        k.box(0.5, 0.16, 0.03, 0xf4f1ea, 2.35, 1.5, 0.02);                   // the little card beside it
+        if (slot.wall === undefined) {                                        // a screen of its own shows the picture on its other side too
+            const o = standOf(room, { x: slot.x - dx * back, z: slot.z - dz * back, turn: slot.turn + Math.PI }, 0);
+            o.box(3.9, 2.7, 0.08, 0x3a2a1c, 0, 2.45, 0);
+            const twin = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.4), mat); twin.position.set(0, 2.45, 0.05); o.group.add(twin);
+        }
+        const view = { x: slot.x + dx * (back + 2.6), z: slot.z + dz * (back + 2.6) };
+        room.actions.push({ x: view.x, z: view.z, reach: 2.1, label: 'READ ABOUT ' + name.toUpperCase(), run: () => UI.toast(name + '. ' + text, 9000) });
+        room.spots.push({ at: slot.at, view, face: slot.turn + Math.PI });
+    }
+    // the same numbers every time, so a picture is the same picture for everybody
+    const dice = (seed) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+    const PICTURES = [
+        ['Sunset over the Bay', 'Painted outdoors in one evening, wet paint on wet paint, before the light went. The streaks on the water were pulled with the edge of a knife.', (c, w, h) => {
+            const g = c.createLinearGradient(0, 0, 0, h * 0.6); g.addColorStop(0, '#3a2a6a'); g.addColorStop(0.6, '#e2603a'); g.addColorStop(1, '#ffd070'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+            c.fillStyle = '#fff2b0'; c.beginPath(); c.arc(w * 0.62, h * 0.55, 30, 0, 7); c.fill();
+            c.fillStyle = '#1d2a4a'; c.fillRect(0, h * 0.6, w, h * 0.4);
+            const r = dice(3); c.fillStyle = 'rgba(255,190,110,0.7)'; for (let i = 0; i < 40; i++) c.fillRect(w * 0.62 - 60 + r() * 120, h * 0.62 + r() * h * 0.36, 10 + r() * 40, 2);
+            c.fillStyle = '#16203a'; c.beginPath(); c.moveTo(0, h * 0.6); c.quadraticCurveTo(w * 0.2, h * 0.42, w * 0.42, h * 0.6); c.fill(); }],
+        ['Night Freeway', 'The painter sat on a bridge over the road with the shutter of a camera open, then copied the trails of light: red going away, white coming.', (c, w, h) => {
+            c.fillStyle = '#070b18'; c.fillRect(0, 0, w, h); const r = dice(8);
+            c.fillStyle = '#fff'; for (let i = 0; i < 60; i++) c.fillRect(r() * w, r() * h * 0.45, 1.5, 1.5);
+            for (let i = 0; i < 26; i++) { const red = i % 2, x = w / 2 + (red ? 1 : -1) * (20 + r() * 170); c.strokeStyle = red ? 'rgba(255,60,40,0.8)' : 'rgba(255,245,210,0.8)'; c.lineWidth = 1 + r() * 3; c.beginPath(); c.moveTo(w / 2 + (red ? 4 : -4), h * 0.48); c.lineTo(x, h); c.stroke(); } }],
+        ['Blue Squares', 'Each square is one thin coat of see-through paint. Where two overlap the blue is twice as deep, and the painter never mixed a darker blue at all.', (c, w, h) => {
+            c.fillStyle = '#efe8d8'; c.fillRect(0, 0, w, h); const r = dice(21);
+            for (let i = 0; i < 26; i++) { c.fillStyle = 'rgba(' + Math.round(20 + r() * 50) + ',' + Math.round(80 + r() * 80) + ',' + Math.round(170 + r() * 80) + ',0.42)'; const s = 40 + r() * 90; c.fillRect(r() * (w - s), r() * (h - s), s, s); } }],
+        ['The Red Bridge', 'Painted from a boat in the fog. The towers were done last, in one go, with a wide flat brush loaded with red.', (c, w, h) => {
+            const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#c9d2d8'); g.addColorStop(1, '#8fa0aa'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+            c.fillStyle = '#5d7786'; c.fillRect(0, h * 0.74, w, h * 0.26);
+            c.strokeStyle = '#c0392b'; c.lineWidth = 4; c.beginPath(); c.moveTo(0, h * 0.5); c.quadraticCurveTo(w * 0.14, h * 0.5, w * 0.28, h * 0.2); c.quadraticCurveTo(w * 0.5, h * 0.78, w * 0.72, h * 0.2); c.quadraticCurveTo(w * 0.86, h * 0.5, w, h * 0.5); c.stroke();
+            c.fillStyle = '#c0392b'; [0.28, 0.72].forEach(x => { c.fillRect(w * x - 9, h * 0.18, 6, h * 0.58); c.fillRect(w * x + 3, h * 0.18, 6, h * 0.58); [0.26, 0.38, 0.5].forEach(y => c.fillRect(w * x - 9, h * y, 18, 5)); });
+            c.fillRect(0, h * 0.6, w, 7); c.fillStyle = 'rgba(230,236,240,0.55)'; c.fillRect(0, h * 0.3, w, h * 0.16); }],
+        ['Hills in June', 'Five layers, the farthest hill first and palest. Each layer had to dry for a day before the next went over it.', (c, w, h) => {
+            c.fillStyle = '#cfe6f2'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; [[80, 50], [250, 36], [320, 70]].forEach(([x, y]) => { c.beginPath(); c.ellipse(x, y, 34, 11, 0, 0, 7); c.fill(); });
+            ['#a9c98a', '#8fb86a', '#c9b85a', '#6f9a4a', '#4f7a3a'].forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w; x += 8) c.lineTo(x, h * (0.42 + i * 0.11) + Math.sin(x * 0.02 + i * 1.7) * 18); c.lineTo(w, h); c.fill(); }); }],
+        ['Portrait of a Robot', 'The robot sat very still for it, which robots are good at. Its eyes are two coats of yellow over white so that they seem to be lit.', (c, w, h) => {
+            c.fillStyle = '#2f8a8a'; c.fillRect(0, 0, w, h); c.fillStyle = '#b9c2cc'; c.fillRect(w / 2 - 70, 60, 140, 120); c.fillRect(w / 2 - 40, 180, 80, 76); c.fillRect(w / 2 - 4, 26, 8, 36);
+            c.fillStyle = '#e2362f'; c.beginPath(); c.arc(w / 2, 24, 9, 0, 7); c.fill();
+            c.fillStyle = '#fff'; [-32, 32].forEach(x => { c.beginPath(); c.arc(w / 2 + x, 104, 20, 0, 7); c.fill(); }); c.fillStyle = '#ffd24a'; [-32, 32].forEach(x => { c.beginPath(); c.arc(w / 2 + x, 104, 13, 0, 7); c.fill(); });
+            c.fillStyle = '#3a4048'; for (let i = 0; i < 6; i++) c.fillRect(w / 2 - 42 + i * 15, 142, 9, 22); }],
+        ['Circuit', 'Real gold leaf, laid on in strips thinner than a hair and rubbed down with a soft brush. It is a drawing of the inside of a radio.', (c, w, h) => {
+            c.fillStyle = '#10301f'; c.fillRect(0, 0, w, h); const r = dice(5); c.strokeStyle = '#e2b84a'; c.fillStyle = '#e2b84a'; c.lineWidth = 3;
+            for (let i = 0; i < 22; i++) { let x = 20 + Math.round(r() * 17) * 20, y = 20 + Math.round(r() * 10) * 20; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 4; k++) { if (k % 2) y += (r() < 0.5 ? -1 : 1) * 40; else x += (r() < 0.5 ? -1 : 1) * 60; c.lineTo(x, y); } c.stroke(); c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); } }],
+        ['Waves', 'One brush, one blue, and the same curve of the wrist four hundred times. It took a morning to paint and a year to learn.', (c, w, h) => {
+            c.fillStyle = '#e8f1f6'; c.fillRect(0, 0, w, h); c.lineWidth = 4;
+            for (let y = 16, row = 0; y < h + 20; y += 22, row++) { c.strokeStyle = row % 2 ? '#2f6fd0' : '#1b3a8a'; for (let x = (row % 2) * 22 - 22; x < w + 22; x += 44) { c.beginPath(); c.arc(x, y, 22, Math.PI, 0); c.stroke(); } } }],
+        ['City Lights', 'Every window is a dot from the wrong end of the brush. There are 1,204 of them; the painter counted.', (c, w, h) => {
+            c.fillStyle = '#0c1226'; c.fillRect(0, 0, w, h); const r = dice(13);
+            for (let x = 0; x < w;) { const bw = 22 + r() * 30, bh = 60 + r() * 130; c.fillStyle = '#18203a'; c.fillRect(x, h * 0.82 - bh, bw, bh); c.fillStyle = '#ffd87a'; for (let yy = h * 0.82 - bh + 6; yy < h * 0.82 - 6; yy += 9) for (let xx = x + 4; xx < x + bw - 4; xx += 7) if (r() < 0.45) c.fillRect(xx, yy, 3, 4); x += bw + 3; }
+            c.fillStyle = '#0a1020'; c.fillRect(0, h * 0.82, w, h * 0.18); c.fillStyle = 'rgba(255,216,122,0.35)'; for (let i = 0; i < 70; i++) c.fillRect(r() * w, h * 0.84 + r() * h * 0.14, 2, 6); }],
+        ['Rain on Glass', 'Painted on a sheet of glass from the back, so the last thing you see, the drops, was the first thing painted.', (c, w, h) => {
+            const g = c.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#6a7f92'); g.addColorStop(0.5, '#93a6b4'); g.addColorStop(1, '#4f6274'); c.fillStyle = g; c.fillRect(0, 0, w, h); const r = dice(34);
+            for (let i = 0; i < 9; i++) { c.fillStyle = ['rgba(255,200,120,0.25)', 'rgba(255,90,70,0.22)', 'rgba(140,220,255,0.22)'][i % 3]; c.beginPath(); c.arc(r() * w, r() * h, 20 + r() * 34, 0, 7); c.fill(); }
+            for (let i = 0; i < 90; i++) { const x = r() * w, y = r() * h, l = 10 + r() * 50; c.strokeStyle = 'rgba(235,245,255,0.5)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 2, y + l); c.stroke(); c.fillStyle = 'rgba(245,250,255,0.75)'; c.beginPath(); c.arc(x + 2, y + l, 2.6, 0, 7); c.fill(); } }]
+    ];
+    const BAY_MAP = (c, w, h) => {                                         // a plan of the roads, north at the top
+        c.fillStyle = '#e9e2cf'; c.fillRect(0, 0, w, h); c.fillStyle = '#7fb4d8'; c.fillRect(150, 30, 70, 200); c.fillRect(150, 30, 150, 26);
+        c.lineWidth = 4; c.lineCap = 'round';
+        const road = (col, pts) => { c.strokeStyle = col; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); };
+        road('#3a6ea8', [[130, 40], [130, 236]]); road('#3a6ea8', [[240, 60], [240, 215], [140, 236]]); road('#3a6ea8', [[130, 40], [100, 18], [240, 18], [240, 60]]);
+        road('#3a6ea8', [[240, 30], [320, 30]]); road('#3a6ea8', [[300, 30], [300, 80]]); road('#d2542a', [[240, 150], [300, 150], [300, 80]]);
+        road('#8a8478', [[130, 70], [240, 70]]); road('#8a8478', [[130, 120], [240, 120]]); road('#8a8478', [[130, 180], [240, 180]]);
+        c.fillStyle = '#d2542a'; c.beginPath(); c.arc(300, 118, 7, 0, 7); c.fill();
+        c.fillStyle = '#222'; c.font = 'bold 13px Helvetica, Arial'; c.fillText('YOU ARE HERE', 262, 104); c.fillText('236', 262, 165); c.fillText('101', 100, 140); c.fillText('880', 246, 200); c.fillText('San Ramon', 306, 70); c.fillText('San Francisco', 24, 62); c.fillText('San Jose', 60, 244);
+    };
+    const boards = {};
+    function museum(place, floor) {
+        const M = MUSEUM, W = M.W, D = M.D, H = M.H[floor];
+        const room = startRoom(place, W, D, H, [0xe8ecf0, 0xf6f3ec, 0xe6eef2][floor], [0x8d949c, 0x9a7a55, 0x70808c][floor], { noDoor: floor > 0, lamps: [[-11, 0], [11, 0]], lampReach: 30 });
+        room.spots = [];
+        // more lights for so big a ceiling, and the floor's name high on the front wall
+        for (let x = -16; x <= 16; x += 8) [-11, 0, 11].forEach(z => room.glow(1.6, 0.05, 0.5, 0xfff4d6, x, H - 0.08, z));
+        const title = 'FLOOR ' + (floor + 1) + '   ' + FLOORS[floor];
+        const board = boards[title] || (boards[title] = new THREE.MeshBasicMaterial({ map: Tex.textCanvas(1024, 96, (c, w, h) => { c.fillStyle = '#131d29'; c.fillRect(0, 0, w, h); c.fillStyle = '#ff7a1a'; c.fillRect(0, h - 8, w, 8); c.fillStyle = '#fff'; c.font = 'bold 54px Helvetica, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(title, w / 2, h / 2 - 2); }) }));
+        const head = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 1.2), board); head.position.set(0, H - 0.9, D / 2 - 0.08); head.rotation.y = Math.PI; room.group.add(head);
+        // the stairs: up in one back corner, down in the other (you come up where the floor below goes up)
+        const upX = floor === 0 ? 19.8 : floor === 1 ? -19.8 : null, downX = floor === 1 ? 19.8 : floor === 2 ? -19.8 : null;
+        if (upX !== null) {
+            for (let k = 0; k < 10; k++) room.box(3, (k + 1) * 0.3, 0.56, k % 2 ? 0x6a7078 : 0x7a8088, upX, (k + 1) * 0.15, -8.6 - k * 0.56);
+            room.blocks.push({ x: upX, z: -11.4, hx: 1.6, hz: 3.2 });
+            room.glow(1.4, 0.3, 0.05, 0x2fd06a, upX, 3.6, -14.9);
+            room.actions.push({ x: upX, z: -7.3, reach: 1.7, up: true, label: 'GO UP TO FLOOR ' + (floor + 2), run: () => { const next = museum(place, floor + 1); moveTo(next, next.actions.find(a => a.down).at); UI.toast(next.hint, 6000); } });
+        }
+        if (downX !== null) {
+            room.box(3, 0.02, 5.6, 0x16181c, downX, 0.11, -11.4);
+            for (let k = 0; k < 4; k++) room.box(3, 0.04, 0.5, 0x6a7078, downX, 0.09 - k * 0.02, -9 - k * 0.55);
+            room.solid(0.1, 1.0, 5.8, 0x55595e, downX - Math.sign(downX) * 1.55, 0.5, -11.4);
+            room.blocks.push({ x: downX, z: -11.6, hx: 1.5, hz: 2.9 });
+            room.actions.push({ x: downX, z: -7.3, reach: 1.7, down: true, label: 'GO DOWN TO FLOOR ' + floor, run: () => { const next = museum(place, floor - 1); moveTo(next, next.actions.find(a => a.up).at); UI.toast(next.hint, 6000); } });
+        }
+        const S = SLOT;
+        if (floor === 0) {
+            // the desk by the door, where the guide stands, and a bench on the other side
+            room.solid(4, 1.05, 1, 0x20262e, -8, 0.53, 12.6); room.box(4.2, 0.06, 1.2, 0xff7a1a, -8, 1.08, 12.6);
+            room.actions.push({ x: -8, z: 11.2, reach: 1.9, label: 'ASK THE GUIDE', run: () => UI.toast('"Welcome to the Tech Museum! It is free. This floor is how machines work, floor 2 is the art gallery, floor 3 is how the Bay Area was built. The stairs are at the back on the right."', 9000) });
+            room.solid(3.2, 0.45, 0.8, 0x6b4a32, 9, 0.23, 13.6);
+            exhibit(room, S.back(-12), 'The robot', 'A robot only does what its program says, one step at a time. Sensors tell it where things are, and little motors in its joints do the moving.', k => {
+                k.box(0.9, 1.1, 0.5, 0xc9ced6, 0, 1.55, 0); k.box(0.6, 0.5, 0.5, 0xdfe3e8, 0, 2.4, 0); [-0.15, 0.15].forEach(x => k.glow(0.12, 0.12, 0.02, 0x4ad8ff, x, 2.45, 0.26));
+                k.cyl(0.02, 0.02, 0.3, 0x55595e, 0, 2.8, 0); k.ball(0.06, 0xe2362f, 0, 2.97, 0); k.glow(0.4, 0.25, 0.02, 0xffd24a, 0, 1.7, 0.26);
+                [-0.6, 0.6].forEach(x => k.box(0.2, 0.9, 0.2, 0x9aa0a8, x, 1.55, 0)); [-0.22, 0.22].forEach(x => k.box(0.25, 1.0, 0.3, 0x9aa0a8, x, 0.5, 0)); });
+            exhibit(room, S.back(-4), 'The rocket', 'A rocket burns fuel and throws the hot gas out of the bottom as hard as it can. Pushing the gas down is what pushes the rocket up.', k => {
+                k.cyl(0.45, 0.45, 2.6, 0xf2f2ee, 0, 1.9, 0); k.cone(0.45, 0.9, 0xe2362f, 0, 3.65, 0); k.cyl(0.3, 0.42, 0.4, 0x2a2a2a, 0, 0.42, 0); k.glow(0.3, 0.22, 0.3, 0xffb030, 0, 0.12, 0);
+                k.glow(0.22, 0.22, 0.03, 0x4ad8ff, 0, 2.6, 0.45); for (let i = 0; i < 4; i++) k.box(0.06, 0.8, 0.5, 0xe2362f, Math.sin(i * Math.PI / 2) * 0.62, 0.95, Math.cos(i * Math.PI / 2) * 0.62, [0, i * Math.PI / 2, 0]); });
+            exhibit(room, S.back(4), 'The first computers', 'The first computers filled a whole room and did less than a phone does now. They counted with thousands of switches, and bugs were real moths that got stuck in them.', k => {
+                [-1.5, 0, 1.5].forEach((x, n) => { k.box(1.3, 2.3, 0.7, 0x4a5562, x, 1.15, -0.5); for (let i = 0; i < 12; i++) k.glow(0.09, 0.09, 0.02, [0xffd24a, 0x2fd06a, 0xe2362f][(i + n) % 3], x - 0.36 + (i % 4) * 0.24, 1.2 + Math.floor(i / 4) * 0.22, -0.14); });
+                [-0.3, 0.3].forEach(x => k.cyl(0.24, 0.24, 0.05, 0x1f1f1f, x, 1.95, -0.13, [Math.PI / 2, 0, 0])); k.box(1.4, 0.08, 0.6, 0x6b4a32, 0, 0.8, 0.8); k.box(0.5, 0.36, 0.3, 0x33373d, 0, 1.02, 0.8); k.glow(0.4, 0.26, 0.02, 0x7fffd0, 0, 1.03, 0.96); });
+            exhibit(room, S.back(12), 'Inside an engine', 'Inside each cylinder a tiny fire pushes a piston down, hundreds of times a second. The crank at the bottom turns that up and down into round and round.', k => {
+                k.box(2.0, 0.8, 0.9, 0x6a7078, 0, 0.75, 0); [-0.72, -0.24, 0.24, 0.72].forEach((x, i) => { k.cyl(0.19, 0.19, 0.6, 0xb9c2cc, x, 1.45, 0); k.box(0.3, 0.1, 0.3, 0xd9a03f, x, 1.2 + [0.42, 0.1, 0.3, 0.2][i], 0.2); k.glow(0.1, 0.1, 0.1, 0xff8a3a, x, 1.82, 0); });
+                k.cyl(0.09, 0.09, 2.5, 0x2a2a2a, 0, 0.32, 0, [0, 0, Math.PI / 2]); k.cyl(0.55, 0.55, 0.12, 0x2a2a2a, 1.25, 0.75, 0, [0, 0, Math.PI / 2]); });
+            exhibit(room, S.midBack(-8), 'The electric car', 'An electric car has no engine at all. A big flat battery under the floor feeds a motor no bigger than a watermelon, right at the wheels.', k => {
+                k.box(3.0, 0.2, 1.4, 0x2f6fe2, 0, 0.55, 0); for (let i = 0; i < 6; i++) k.glow(0.36, 0.02, 1.2, 0x7fffd0, -1.2 + i * 0.48, 0.66, 0);
+                [-1.45, 1.45].forEach(x => [-0.85, 0.85].forEach(z => k.cyl(0.4, 0.4, 0.24, 0x1a1a1a, x, 0.4, z, [Math.PI / 2, 0, 0]))); k.cyl(0.26, 0.26, 0.7, 0xb9c2cc, -1.45, 0.45, 0, [Math.PI / 2, 0, 0]);
+                [-0.78, 0.78].forEach(z => k.box(3.8, 0.08, 0.08, 0x8a8f94, 0, 0.42, z)); });
+            exhibit(room, S.midBack(8), 'Sun and wind', 'Sunlight knocks tiny electrons loose inside a solar panel, and electrons on the move are electricity. The wind does the same job by turning the blades.', k => {
+                k.box(1.7, 0.06, 1.1, 0x1b3a6a, -1.2, 1.1, 0, [-0.6, 0, 0]); k.cyl(0.06, 0.06, 1.0, 0x8a8f94, -1.2, 0.5, 0);
+                k.cyl(0.06, 0.1, 3.2, 0xf2f2ee, 1.2, 1.6, 0); k.ball(0.14, 0xf2f2ee, 1.2, 3.25, 0.1);
+                for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + 0.4; k.box(0.14, 1.4, 0.04, 0xf2f2ee, 1.2 - Math.sin(a) * 0.7, 3.25 + Math.cos(a) * 0.7, 0.14, [0, 0, a]); } });
+            exhibit(room, S.midFront(-8), 'The chip', 'A chip is a city of switches too small to see, drawn with light. This model is ten thousand times bigger than the real one, which would sit on your fingernail.', k => {
+                k.box(2.2, 0.22, 2.2, 0x1f2a24, 0, 0.3, 0); k.box(0.9, 0.1, 0.9, 0x55595e, 0, 0.46, 0); k.glow(0.5, 0.02, 0.5, 0x7fffd0, 0, 0.52, 0);
+                for (let i = 0; i < 8; i++) { const p = -0.9 + i * 0.257; [-1.16, 1.16].forEach(e => { k.box(0.1, 0.3, 0.12, 0xd9a03f, p, 0.16, e); k.box(0.12, 0.3, 0.1, 0xd9a03f, e, 0.16, p); }); }
+                [[-0.7, 0], [0.7, 0], [0, -0.7], [0, 0.7]].forEach(([x, z]) => k.box(x ? 0.5 : 0.05, 0.02, x ? 0.05 : 0.5, 0xd9a03f, x, 0.42, z)); });
+            exhibit(room, S.midFront(8), 'The telescope', 'A telescope is a bucket for light. Its mirror catches far more than your eye can, so stars too faint to see show up.', k => {
+                k.cyl(0.24, 0.3, 2.4, 0xf2f2ee, 0, 1.9, 0, [0.9, 0, 0]); k.cyl(0.08, 0.08, 0.3, 0x2a2a2a, 0, 1.05, -1.05, [0.9, 0, 0]);
+                for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3; k.box(0.06, 1.7, 0.06, 0x55595e, Math.sin(a) * 0.4, 0.8, Math.cos(a) * 0.4, [Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45]); } });
+            exhibit(room, S.middle(), 'The satellite', 'A satellite is falling all the time, but it is going sideways so fast that it keeps missing the Earth. That is what an orbit is.', k => {
+                k.cyl(1.6, 1.8, 0.3, 0x3a4048, 0, 0.15, 0); k.ball(1.25, 0x2f6fd0, 0, 1.7, 0);
+                [[0.5, 0.6, 1.0], [-0.7, 0.2, 0.9], [0.2, -0.5, 1.1], [-0.3, 0.9, -0.7], [0.9, -0.1, -0.8]].forEach(([x, y, z]) => k.ball(0.38, 0x3f9a4f, x * 0.95, 1.7 + y * 0.95, z * 0.95));
+                k.box(0.03, H - 4.65, 0.03, 0x8a8f94, 1.6, (H + 3.85) / 2, 0); k.box(0.7, 0.7, 1.0, 0xd9a03f, 1.6, 3.9, 0); [-1, 1].forEach(sd => k.box(0.04, 0.8, 1.9, 0x1b3a6a, 1.6, 3.9, sd * 1.5)); k.cone(0.3, 0.3, 0xdfe3e8, 1.6, 3.45, 0, [Math.PI, 0, 0]); });
+        } else if (floor === 1) {
+            const slots = [S.back(-12), S.back(-4), S.back(4), S.back(12), S.left(-2), S.left(6), S.right(-2), S.right(6), S.midBack(-8), S.midFront(8)];
+            PICTURES.forEach((p, i) => hang(room, slots[i], 'pic' + i, p[0], p[1], p[2]));
+            exhibit(room, S.midBack(8), 'Knot', 'Cast in bronze. The artist made it in wax first, packed the wax in sand and poured in hot metal, which melted the wax and took its place.', k => {
+                const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.75, 0.2, 90, 10), paint); knot.userData.color = lin(0xa8743a); knot.position.set(0, 1.7, 0); k.group.add(knot); k.cyl(0.12, 0.2, 0.6, 0x2a2a2a, 0, 0.3, 0); });
+            exhibit(room, S.midFront(-8), 'Balance', 'Seven stones from one river. Each was drilled through and threaded on a steel rod that you cannot see, so they only look as if they might fall.', k => {
+                let y = 0; [[0.7, 0x7a7f86], [0.56, 0x9a948a], [0.46, 0x6a6f76], [0.38, 0xb0a898], [0.3, 0x80858c], [0.23, 0xa49c90], [0.16, 0x70757c]].forEach(([r, c], i) => { const s = k.ball(r, c, (i % 2 ? 0.08 : -0.06), y + r * 0.62, 0); s.scale.set(1.2, 0.62, 1); y += r * 1.2; }); });
+            exhibit(room, S.middle(), 'Turning', 'Cut from one tree trunk into thirty slices. Each slice is turned a little more than the one below, so a straight trunk became a twist.', k => {
+                for (let i = 0; i < 30; i++) k.box(2.0 - i * 0.035, 0.13, 0.9 - i * 0.012, i % 2 ? 0xb98a4a : 0xa87a3e, 0, 0.1 + i * 0.13, 0, [0, i * 0.13, 0]); });
+            room.solid(3.2, 0.45, 0.8, 0x6b4a32, 0, 0.23, 12.6);
+        } else {
+            // a long window in the back wall: sky, the hills and the towers of the city far off
+            room.box(15, 3.2, 0.06, 0xf4f1ea, 0, 2.7, -14.93); room.glow(14.6, 2.8, 0.04, 0xbfe3ff, 0, 2.7, -14.9);
+            [[-5, 1.1, 0x6f9a5a], [-1, 0.8, 0x86ac6a], [3.5, 1.3, 0x5f8a4e], [6.2, 0.7, 0x7aa262]].forEach(([x, h, c]) => room.glow(5, h, 0.02, c, x, 1.3 + h / 2, -14.87));
+            [[-2.2, 1.5], [-1.6, 2.1], [-1.0, 1.2], [-0.5, 1.8]].forEach(([x, h]) => room.glow(0.4, h, 0.02, 0x8fa1b3, x, 1.9 + h / 2, -14.86));
+            exhibit(room, S.back(-12), 'The suspension bridge', 'The towers went up first. Then two cables, each spun from thousands of thin wires, were hung over them, and the road was hung from the cables piece by piece.', k => {
+                k.box(4.8, 0.05, 1.7, 0x2f6fd0, 0, 0.03, 0); k.box(4.6, 0.08, 0.5, 0x55595e, 0, 1.0, 0);
+                [-1.3, 1.3].forEach(x => { [-0.2, 0.2].forEach(z => k.box(0.12, 2.3, 0.12, 0xc0392b, x, 1.15, z)); [1.4, 1.9, 2.25].forEach(y => k.box(0.12, 0.08, 0.5, 0xc0392b, x, y, 0)); });
+                [-0.2, 0.2].forEach(z => { k.beam(-2.3, 1.05, -1.3, 2.3, z, 0xc0392b); k.beam(1.3, 2.3, 2.3, 1.05, z, 0xc0392b); k.beam(-1.3, 2.3, -0.65, 1.45, z, 0xc0392b); k.beam(-0.65, 1.45, 0, 1.2, z, 0xc0392b); k.beam(0, 1.2, 0.65, 1.45, z, 0xc0392b); k.beam(0.65, 1.45, 1.3, 2.3, z, 0xc0392b); }); });
+            exhibit(room, S.back(12), 'The freeway on legs', 'A freeway stands on piers so that streets and trains can pass underneath. Each piece of deck is made on the ground and lifted into place by two cranes at once.', k => {
+                k.box(4.4, 0.12, 0.9, 0x6a6e74, 0, 0.95, 0); for (let x = -1.8; x <= 1.81; x += 0.9) k.cyl(0.09, 0.11, 0.9, 0xb9b4a8, x, 0.45, 0); [-0.43, 0.43].forEach(z => k.box(4.4, 0.08, 0.04, 0xb9b4a8, 0, 1.05, z));
+                k.box(0.8, 0.02, 2.6, 0x3b3d40, 0.45, 0.02, 0); [[-1.5, 0xe2362f, 0.2], [-0.4, 0xf2d21e, -0.2], [0.9, 0x2f6fe2, 0.2], [1.6, 0xf2f2ee, -0.2]].forEach(([x, c, z]) => k.box(0.24, 0.1, 0.12, c, x, 1.07, z)); });
+            exhibit(room, S.left(-2), 'How a tower stands up', 'A tower stands on piles driven as deep into the ground as the tower is wide. The steel frame goes up first, then the floors, and the glass goes on last.', k => {
+                k.box(4.2, 0.1, 2.4, 0x8a8f94, 0, 0.05, 0); const r = dice(77);
+                for (let i = 0; i < 16; i++) { const h = 0.4 + r() * 2.2, w = 0.3 + r() * 0.3; k.box(w, h, w, [0x8fa1b3, 0xb9c2cc, 0x6f86a0, 0xd9d2c4][i % 4], -1.8 + (i % 8) * 0.5 + r() * 0.1, 0.1 + h / 2, -0.7 + Math.floor(i / 8) * 1.2 + r() * 0.3); } });
+            exhibit(room, S.left(6), 'The tunnel machine', 'A tunnel machine is a drill as wide as the tunnel. As it chews forward it lines the hole behind it with concrete rings, so the tunnel is finished as it is dug.', k => {
+                k.cyl(0.7, 0.7, 2.4, 0xb9c2cc, -0.1, 0.9, 0, [0, 0, Math.PI / 2]); k.cyl(0.76, 0.76, 0.2, 0xd9a03f, 1.2, 0.9, 0, [0, 0, Math.PI / 2]);
+                for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; k.box(0.1, 0.16, 0.16, 0x2a2a2a, 1.33, 0.9 + Math.sin(a) * 0.5, Math.cos(a) * 0.5); }
+                [-1.6, -1.95].forEach(x => k.cyl(0.78, 0.78, 0.3, 0x9a9a94, x, 0.9, 0, [0, 0, Math.PI / 2])); [-0.8, 0.6].forEach(x => k.box(0.2, 0.2, 1.2, 0x55595e, x, 0.1, 0)); });
+            exhibit(room, S.right(-2), 'The crane that builds itself', 'A tower crane makes itself taller: it lifts a new piece of its own mast, slides it in underneath its top and climbs up onto it.', k => {
+                k.box(0.9, 0.2, 0.9, 0x6a6e74, -0.6, 0.1, 0); k.box(0.18, 3.3, 0.18, 0xf2b01e, -0.6, 1.75, 0); k.box(3.2, 0.12, 0.12, 0xf2b01e, 0.2, 3.4, 0); k.box(0.45, 0.32, 0.32, 0x6a6e74, -1.15, 3.22, 0);
+                k.beam(-0.6, 3.9, 1.7, 3.46, 0, 0x2a2a2a, 0.02); k.beam(-0.6, 3.9, -1.3, 3.46, 0, 0x2a2a2a, 0.02); k.box(0.1, 0.5, 0.1, 0xf2b01e, -0.6, 3.65, 0);
+                k.box(0.02, 1.5, 0.02, 0x2a2a2a, 1.5, 2.6, 0); k.box(0.45, 0.32, 0.45, 0x8a5a3a, 1.5, 1.7, 0); });
+            exhibit(room, S.right(6), 'The car that drives itself', 'It sees with cameras, radar and a laser that spins on the roof ten times a second. A computer in the boot works out where everything is and how to steer.', k => {
+                k.box(2.4, 0.5, 1.05, 0xf2f2ee, 0, 0.6, 0); k.box(1.3, 0.45, 0.95, 0x2a3a4a, -0.05, 1.06, 0); [-0.8, 0.8].forEach(x => [-0.54, 0.54].forEach(z => k.cyl(0.26, 0.26, 0.16, 0x1a1a1a, x, 0.28, z, [Math.PI / 2, 0, 0])));
+                k.cyl(0.16, 0.2, 0.22, 0x2a2a2a, 0, 1.4, 0); k.glow(0.34, 0.04, 0.34, 0x4ad8ff, 0, 1.53, 0); [0.5, 0, -0.5].forEach(a => k.glow(1.6, 0.015, 0.015, 0xff5040, Math.cos(a) * 0.8, 1.4, 0.55 + Math.sin(a) * 0.5 + 0.3, [0, -a - Math.PI / 2, 0])); });
+            hang(room, S.midBack(-8), 'baymap', 'The map of the roads', 'Every freeway in the game: 101 down one side of the bay, 880 down the other, three bridges between them, and Highway 236 in red, which is how you got here.', BAY_MAP);
+            exhibit(room, S.midBack(8), 'The train', 'A train rolls on steel wheels on steel rails, and steel on steel hardly rubs at all. That is why one engine can pull a whole street of carriages.', k => {
+                [-0.3, 0.3].forEach(z => k.box(4.6, 0.05, 0.06, 0x55595e, 0, 0.1, z)); for (let x = -2.2; x <= 2.21; x += 0.4) k.box(0.14, 0.04, 0.9, 0x6b4a32, x, 0.05, 0);
+                k.box(3.6, 0.75, 0.62, 0xdfe3e8, -0.2, 0.72, 0); k.box(3.6, 0.12, 0.64, 0xd8402f, -0.2, 0.5, 0); k.glow(3.2, 0.24, 0.64, 0x1b3a6a, -0.25, 0.86, 0); k.box(0.5, 0.6, 0.6, 0xdfe3e8, 1.75, 0.6, 0, [0, 0, -0.5]);
+                [-1.5, -0.4, 0.7].forEach(x => [-0.3, 0.3].forEach(z => k.cyl(0.16, 0.16, 0.06, 0x2a2a2a, x, 0.28, z, [Math.PI / 2, 0, 0]))); });
+            exhibit(room, S.midFront(-8), 'Roads that float on land', 'The streets in a city lie right on the ground and follow every bump. Under the tarmac there are layers of crushed stone, big stones at the bottom and small ones on top.', k => {
+                [[0.5, 0x6b5a48], [0.3, 0x9a948a], [0.2, 0xb9b4a8], [0.12, 0x3b3d40]].forEach(([h, c], i) => { const y = [0.25, 0.65, 0.9, 1.06][i]; k.box(3.6 - i * 0.5, h, 1.6, c, -i * 0.25, y, 0); });
+                k.box(0.06, 0.01, 1.0, 0xf2f2ee, -0.75, 1.125, 0); });
+            exhibit(room, S.midFront(8), 'The digger', 'A digger has no muscles: it has oil. A pump pushes oil down thin pipes into the arm, and the oil pushes with the strength of fifty people.', k => {
+                k.box(1.6, 0.4, 1.1, 0x2a2a2a, -0.5, 0.3, 0); k.box(1.2, 0.8, 1.0, 0xf2b01e, -0.6, 0.9, 0); k.box(0.6, 0.6, 0.7, 0x2a3a4a, -0.3, 1.5, 0.1);
+                k.beam(0, 1.1, 1.2, 2.3, 0, 0xf2b01e, 0.16); k.beam(1.2, 2.3, 2.0, 1.2, 0, 0xf2b01e, 0.13); k.box(0.4, 0.35, 0.5, 0x55595e, 2.05, 1.0, 0, [0, 0, 0.5]); });
+            exhibit(room, S.middle(), 'The Bay Area in miniature', 'Two shores, one bay and the bridges over it. It took the model makers a year, and every tower downtown is carved from a single matchstick.', k => {
+                k.box(7.4, 0.5, 4.4, 0x6b4a32, 0, 0.25, 0); k.box(7.0, 0.08, 4.0, 0x6f9a5a, 0, 0.54, 0); k.box(5.2, 0.09, 1.3, 0x2f6fd0, 0, 0.55, 0);
+                [-1.7, 0, 1.7].forEach(x => k.box(0.08, 0.06, 1.5, 0xc0392b, x, 0.63, 0)); [-1.1, 1.1].forEach(z => k.box(6.6, 0.03, 0.08, 0x3b3d40, 0, 0.6, z));
+                const r = dice(9); for (let i = 0; i < 40; i++) { const h = 0.08 + r() * 0.3; k.box(0.1, h, 0.1, 0xd9d2c4, -3 + r() * 6, 0.58 + h / 2, (i % 2 ? 1 : -1) * (1.3 + r() * 0.55)); } });
+            room.solid(3.2, 0.45, 0.8, 0x6b4a32, 0, 0.23, 12.6);
+        }
+        room.hint = 'Floor ' + (floor + 1) + ' of the Tech Museum: ' + FLOORS[floor].toLowerCase() + '. E in front of anything reads about it. '
+            + (floor === 0 ? 'The stairs up are at the back on the right. E at the door to leave.' : floor === 1 ? 'Stairs: up at the back on the left, down on the right.' : 'This is the top floor: the stairs down are at the back on the left.');
+        // a visitor goes from one exhibit to another round the aisle, stepping up to each to look
+        const visitor = () => {
+            let here = pick(room.spots);
+            const side = rnd(-0.9, 0.9);                                      // (each stands a little to one side, so two at one piece are not one inside the other)
+            return () => {
+                const steps = [{ x: here.at.x, z: here.at.z }];
+                for (let n = 0, stops = 3 + Math.floor(Math.random() * 3); n < stops; n++) {
+                    let next = pick(room.spots); if (next === here) next = room.spots[(room.spots.indexOf(here) + 1) % room.spots.length];
+                    roundAisle(here.at, next.at).forEach(c => steps.push(c));
+                    steps.push({ x: next.at.x, z: next.at.z }, { x: next.view.x + Math.cos(next.face) * side, z: next.view.z - Math.sin(next.face) * side, wait: rnd(4, 11), face: next.face }, { x: next.at.x, z: next.at.z });
+                    here = next;
+                }
+                return steps;
+            };
+        };
+        finishRoom(room, () => {
+            if (floor === 0) { stander(room, -8, 13.4, Math.PI, { shirt: 0xff7a1a, pants: 0x20262e }); stander(room, 9.6, 13.5, Math.PI, null, true); }
+            else stander(room, floor === 1 ? -0.6 : 0.7, 12.5, Math.PI, null, true);
+            stander(room, (upX !== null ? upX : downX) - Math.sign(upX !== null ? upX : downX) * 2.6, -13.6, 0, { shirt: 0x1b2a44, pants: 0x1b2a44, style: 'cap' });   // the guard by the stairs
+            for (let n = 0; n < 7; n++) walker(room, visitor(), 0, { loop: true });
+        });
+        if (floor > 0) room.doorIn = room.actions.find(a => a.down).at.clone();   // (no street door up here: you arrive at the stairs)
+        return room;
+    }
+
     // ---------- going in and out ----------
     function enter(place) {
-        const room = place.kind === 'hotel' ? hotel(place) : place.kind === 'apartment' ? apartment(place) : shop(place);
+        const room = place.kind === 'museum' ? museum(place, 0) : place.kind === 'hotel' ? hotel(place) : place.kind === 'apartment' ? apartment(place) : shop(place);
         P.inside = { place, room };
         Walk.enterRoom(room);
-        UI.toast((place.kind === 'shop' ? 'Inside the ' + place.name.toLowerCase() + '. ' : place.kind === 'hotel' ? 'Inside the hotel. ' : 'Inside an apartment. ') + room.hint, 5000);
+        UI.toast((place.kind === 'museum' ? '' : place.kind === 'shop' ? 'Inside the ' + place.name.toLowerCase() + '. ' : place.kind === 'hotel' ? 'Inside the hotel. ' : 'Inside an apartment. ') + room.hint, 5000);
     }
     function leave() {
         const i = P.inside; if (!i) return;

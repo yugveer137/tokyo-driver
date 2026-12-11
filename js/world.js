@@ -8,6 +8,7 @@
 window.World = (function () {
     const W = { spawn: new THREE.Vector3(0, 2, 0), spawnYaw: 0, freeway: null, freeways: [], cities: [], exits: [] };
     const CHUNK = 400, LOAD_DIST = 1400, DROP_DIST = 2400;
+    const MUSEUM_LAT = 136;           // the middle of the Tech Museum's building, this far out from Highway 236
     const COLLECTOR_LAT = 48;         // collector avenue runs this far beside the freeway centreline
     const LANE_R = () => Road.types.freeway.median / 2 + Road.types.freeway.laneW * 2.5;   // rightmost lane
     const UP = new THREE.Vector3(0, 1, 0);
@@ -367,10 +368,23 @@ window.World = (function () {
             for (let k = 0; k <= 6; k++) { const h = k * Math.PI / 12; p236.push([x680 + R236 - R236 * Math.sin(h), 0, zJ - R236 + R236 * Math.cos(h)]); }
             for (let z = zJ - R236 - 400; z > zEnd + 100; z -= 400) p236.push([x680, 0, z]);
             p236.push([x680, 0, zEnd]);
-            const fw236 = defineFreeway('Highway 236', p236, [], () => 0, { openStart: 40 });
+            // The Tech Museum stands beside 236's straight run north, 4.9 km past the bend (see updateMuseum):
+            // level land for its road, car park and ramps, and the four gaps a town leaves in the walls.
+            const zMus = 6900, yMus = Terrain.height(x680 + 110, zMus);
+            const padMus = (x, z, h) => { const k = Math.min(1, 1 - Math.max(x680 - 90 - x, x - x680 - 230, zMus - 620 - z, z - zMus - 620) / 200); return k <= 0 ? h : h + (yMus - h) * k * k * (3 - 2 * k); };
+            padMus.reach = { x: x680 + 70, z: zMus, r: 1060 };
+            Terrain.shapers.push(padMus);
+            const sMus = (-BAY_W - 200 - x680 - R236) + Math.PI / 2 * R236 + (zJ - R236 - zMus);   // how far along 236 that is
+            const fw236 = defineFreeway('Highway 236', p236, [], () => 0, { openStart: 40,
+                gapsRight: [[sMus - 700, sMus - 490], [sMus + 400, sMus + 610]], gapsLeft: [[sMus - 1050, sMus - 840], [sMus + 840, sMus + 1050]] });
             fw236.noRail = true;
             fw236.branch = { from: fw1, s: S236, exit: { 1: S236 - 380 }, label: 'North', stay: 'South', flip: true };
             fw680.joinEnd = fw236; fw236.joinEnd = fw680;
+            {
+                const s = Road.nearest(fw236, new THREE.Vector3(x680, yMus + 7, zMus)).s, c = Road.at(fw236, s, MUSEUM_LAT).p;
+                W.museum = { fw: fw236, side: 1, s, x: c.x, z: c.z, name: 'Tech Museum', sub: 'Museum Way', exitNumber: 12, town: true, noLimit: true, roads: [], signs: [], meshes: [], bodies: [] };
+                W.museum.gate = Road.at(fw236, s, COLLECTOR_LAT).p.clone(); W.museum.gate.y = yMus;   // on Museum Way in front of the car park: the address the big map gives
+            }
             // (`branch`: a freeway that is reached from another one by an interchange at its start.
             // nav.js and selfdrive.js read where its exits leave that road for each direction, what
             // the boards call it (`label`), and what the two ways back onto that road are called:
@@ -839,7 +853,7 @@ window.World = (function () {
         board(sExit - e * 800, '1 MILE'); board(sExit - e * 400, '1/2 MILE'); board(sExit - e * 100, 'EXIT ONLY');
         const g = at(sExit + e * 210, hw + 1.5); city.signs.push(Signs.goreSign(g.p, g.facing, 'EXIT'));
         const limS = sExit - e * 1000;
-        if (limS > 60 && limS < fw.length - 60) { const a = at(limS, hw + 2.6); city.signs.push(Signs.plain(a.p, a.facing, 'ENTERING', city.name.toUpperCase(), 5, 2.4)); }
+        if (!city.noLimit && limS > 60 && limS < fw.length - 60) { const a = at(limS, hw + 2.6); city.signs.push(Signs.plain(a.p, a.facing, 'ENTERING', city.name.toUpperCase(), 5, 2.4)); }
         const wel = Road.at(exit, 300, Road.types.ramp.laneW / 2 + Road.types.ramp.shoulder + 1.5); city.signs.push(Signs.plain(wel.p, Signs.facingFrom(wel.tan), 'WELCOME TO', city.name.toUpperCase(), 5, 2.4));
     }
 
@@ -942,6 +956,114 @@ window.World = (function () {
 
     // Stream freeway chunks and cities around the player, on every freeway
     let frame = 0;
+    // The Tech Museum (the owner asked, Dec 2026: an exit called Tech Museum on Highway 236, where
+    // you park your car and go inside). It stands beside the freeway like a town with nothing in
+    // it but its frontage road, Museum Way: a town's four ramps (its own side's exit and on-ramp,
+    // and the other carriageway's pair under the deck, `loadFarRamps`), then a car park, then the
+    // building, whose door places.js takes you in by (`Places.extra`). Built within 1800 m and
+    // dropped past 2600, like the interchanges. Everything is laid out in one Group standing at
+    // the middle of the building, its +z toward the freeway (the front) and x along the road.
+    function updateMuseum(pos) {
+        const m = W.museum; if (!m) return;
+        const dist = Math.hypot(pos.x - m.x, pos.z - m.z);
+        if (m.built && dist > 2600) {
+            m.roads.forEach(r => { Traffic.unlinkRoad(r); Road.remove(r); }); m.roads = [];
+            m.signs.forEach(sg => game.scene.remove(sg)); m.signs = [];
+            m.meshes.forEach(o => { game.scene.remove(o); o.traverse(c => { if (c.geometry) c.geometry.dispose(); }); }); m.meshes = [];
+            m.bodies.forEach(b => game.world.removeBody(b)); m.bodies = [];
+            Solids.drop(m);
+            if (window.Places) Places.extra = Places.extra.filter(p => p !== m.place);
+            m.built = m.loaded = false;
+            return;
+        }
+        if (m.built || dist > 1800) return;
+        m.built = true;
+        const fw = m.fw, d = m.side, s = m.s, hw = fw.width / 2;
+        // the road and the ramps, as a town has them
+        const sExit = s - d * 650, sMerge = s + d * 560, pts = [];
+        for (let k = -360; k <= 300; k += 60) { const f = Road.at(fw, s + d * k, d * COLLECTOR_LAT); pts.push([f.p.x, 0, f.p.z]); }
+        const way = Road.build({ type: 'avenue', name: 'Museum Way', conform: true, points: pts });
+        const land = Road.at(fw, s - d * 310, d * COLLECTOR_LAT);
+        const exit = Road.exit(fw, sExit, d, land.p, slant(land.tan.clone().multiplyScalar(d), land.right.clone().multiplyScalar(-d), -1), 'Exit ' + m.exitNumber, { stub: 12, spread: true });
+        const leave = Road.at(fw, s + d * 170, d * COLLECTOR_LAT);
+        const ramp = Road.onramp(fw, sMerge, d, leave.p, slant(leave.tan.clone().multiplyScalar(d), leave.right.clone().multiplyScalar(-d), 1), m.name + ' on-ramp', { stub: 12 });
+        m.roads.push(way, exit, ramp); Traffic.linkRamp(exit); Traffic.linkRamp(ramp);
+        const board = (sAt, sub) => m.signs.push(Signs.exitBoard(fw, sAt, d, 'EXIT ' + m.exitNumber, boardLines(m), sub));
+        board(sExit - d * 800, '1 MILE'); board(sExit - d * 400, '1/2 MILE'); board(sExit - d * 100, 'EXIT ONLY');
+        const gore = Road.at(fw, sExit + d * 210, d * (hw + 1.5)); m.signs.push(Signs.goreSign(gore.p, Signs.facingFrom(gore.tan.clone().multiplyScalar(d)), 'EXIT'));
+        loadFarRamps(m);
+
+        // the building and what is in front of it
+        const f = Road.at(fw, s, 0), out = f.right.clone().multiplyScalar(d);
+        const y0 = Terrain.height(m.x, m.z), yaw = Math.atan2(-out.x, -out.z);
+        const g = new THREE.Group(); g.position.set(m.x, y0, m.z); g.rotation.y = yaw;
+        const mat = (color, more) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.8 }, more));
+        const white = mat(0xe9edf1), dark = mat(0x20262e, { roughness: 0.6 }), orange = mat(0xff7a1a, { roughness: 0.5 }), steel = mat(0xb9c2cc, { roughness: 0.3, metalness: 0.7 });
+        const glass = mat(0x27425e, { roughness: 0.12, metalness: 0.7, emissive: 0x1b3a5a, emissiveIntensity: 0.5 });
+        const put = (geom, material, x, y, z) => { const o = new THREE.Mesh(geom, material); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+        const box = (w, h, dd, material, x, y, z) => put(new THREE.BoxGeometry(w, h, dd), material, x, y, z);
+        const BW = 64, BD = 44, BH = 16, front = BD / 2;
+        box(BW, BH, BD, white, 0, BH / 2, 0);                                   // the block: three floors
+        box(52, 10.8, 0.5, glass, 0, 6.6, front + 0.1);                         // the glass front
+        [4.8, 8.4].forEach(y => box(52.4, 0.35, 0.7, white, 0, y, front + 0.15));   // a band at each floor
+        for (let x = -22; x <= 22; x += 5.5) box(0.3, 10.8, 0.7, white, x, 6.6, front + 0.15);
+        box(BW + 1, 0.5, BD + 1, dark, 0, BH + 0.25, 0);                        // the roof's edge
+        box(12, 0.4, 6, orange, 0, 3.7, front + 3);                             // the canopy over the way in, on two posts
+        [-5.4, 5.4].forEach(x => box(0.35, 3.7, 0.35, steel, x, 1.85, front + 5.6));
+        box(4.2, 3, 0.25, dark, 0, 1.5, front + 0.4);                           // the doors
+        const name = Tex.textCanvas(1024, 128, (ctx, w, h) => {
+            ctx.fillStyle = '#131d29'; ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.arc(70, h / 2, 34, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ffffff'; ctx.font = 'bold 92px Helvetica, Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('TECH MUSEUM', w / 2 + 40, h / 2 + 4);
+        });
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(26, 3.25), new THREE.MeshBasicMaterial({ map: name })); sign.position.set(0, 14, front + 0.3); g.add(sign);
+        // on the roof: an observatory dome and a mast with a red light
+        put(new THREE.SphereGeometry(8, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), steel, -17, BH + 0.5, -4);
+        box(0.25, 6.5, 3, dark, -17, BH + 4, 3.4);                              // (the slot the telescope looks out of)
+        box(0.8, 11, 0.8, steel, 22, BH + 5.5, -8); put(new THREE.SphereGeometry(0.6, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3020 }), 22, BH + 11.4, -8);
+        // on the forecourt: a rocket on a stand
+        const rx = -20, rz = front + 4.5;
+        box(3.4, 0.6, 3.4, dark, rx, 0.3, rz);
+        put(new THREE.CylinderGeometry(0.9, 0.9, 6, 16), white, rx, 4.2, rz);
+        put(new THREE.ConeGeometry(0.9, 2.2, 16), orange, rx, 8.3, rz);
+        put(new THREE.CylinderGeometry(0.6, 0.85, 0.7, 16), dark, rx, 0.95, rz);
+        for (let k = 0; k < 4; k++) { const fin = box(0.12, 1.8, 1.1, orange, rx + Math.cos(k * Math.PI / 2) * 1.1, 2.0, rz + Math.sin(k * Math.PI / 2) * 1.1); fin.rotation.y = -k * Math.PI / 2 + Math.PI / 2; }
+        // the car park, from the building's steps out to the edge of Museum Way: one flat sheet
+        // (the land is level here) with the bays painted on it, ten pixels to the metre. From
+        // the building outward: paving, a row of bays, an aisle, two rows back to back, an
+        // aisle, a row, and open tarmac beside the road. A striped walk leads up the middle.
+        const PW = 110, PD = MUSEUM_LAT - COLLECTOR_LAT - 8 - front, px = 10;
+        const paint = Tex.textCanvas(PW * px, Math.round(PD * px), (ctx, w, h) => {
+            ctx.fillStyle = '#3b3d40'; ctx.fillRect(0, 0, w, h);
+            for (let k = 0; k < 2600; k++) { ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.06)'; ctx.fillRect(Math.random() * w, Math.random() * h, 3, 3); }
+            ctx.fillStyle = '#b9b4a8'; ctx.fillRect(0, 0, w, 8 * px);          // paving along the front
+            ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 2; for (let x = 0; x < w; x += 2 * px) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 8 * px); ctx.stroke(); }
+            ctx.fillStyle = '#f2f2ee';
+            const row = (z, deep) => { for (let x = 5 * px; x <= w - 5 * px + 1; x += 2.7 * px) { if (Math.abs(x - w / 2) < 5 * px) continue; ctx.fillRect(x - 1.5, z * px, 3, deep * px); } };
+            row(8, 5); row(20, 10); row(37, 5);
+            ctx.fillRect(5 * px, 25 * px - 1.5, w - 10 * px, 3);               // the line between the two rows back to back
+            for (let z = 9; z < 42; z += 2) ctx.fillRect(w / 2 - 2 * px, z * px, 4 * px, 1 * px);   // the walk up the middle
+            ctx.fillStyle = '#3b3d40'; ctx.fillRect(w / 2 - 5 * px, 25 * px - 4, 10 * px, 8);
+        });
+        const lot = new THREE.Mesh(new THREE.PlaneGeometry(PW, PD).rotateX(-Math.PI / 2), mat(0xffffff, { map: paint, roughness: 0.95 }));
+        lot.position.set(0, 0.07, front + PD / 2); lot.receiveShadow = true; g.add(lot);
+        // lamps along the lines between the rows, out of the aisles
+        [front + 8, front + 25, front + 42].forEach(z => [-40.1, -13.1, 13.9, 40.9].forEach(x => {
+            box(0.22, 7, 0.22, steel, x, 3.5, z); box(1.6, 0.18, 0.5, steel, x, 7, z);
+            put(new THREE.BoxGeometry(1.2, 0.08, 0.4), new THREE.MeshBasicMaterial({ color: 0xfff2c8 }), x, 6.88, z);
+            const w = new THREE.Vector3(x, 0, z).applyAxisAngle(UP, yaw).add(g.position);
+            Solids.add(m, w.x, y0, w.z, 0.2, 7);                               // (the car hits a lamp post)
+        }));
+        game.scene.add(g); m.meshes.push(g);
+        City.addBox(m, BW, BH, BD, m.x, y0 + BH / 2, m.z, yaw);
+        // the door, for somebody on foot
+        const door = new THREE.Vector3(0, 0, front + 1.6).applyAxisAngle(UP, yaw).add(g.position);
+        m.place = { kind: 'museum', name: 'TECH MUSEUM', p: door, centre: new THREE.Vector3(m.x, y0, m.z), yaw };
+        if (window.Places) Places.extra.push(m.place);
+        m.parking = new THREE.Vector3(8, 0, front + 16.5).applyAxisAngle(UP, yaw).add(g.position);   // a spot in the first aisle
+        m.loaded = true;                                                  // (selfdrive.js waits for this, as for a city's streets)
+    }
+
     W.update = function (pos, force) {
         frame++;
         Signs.update();                                 // (a board with a post in a road just built is moved)
@@ -970,7 +1092,7 @@ window.World = (function () {
                 else if ((city.loaded || city.steps) && !holds && (!active || d > DROP_DIST + 1700 + pad)) { City.unload(city); if (city.satellite) City.unload(city.satellite); }
             });
         });
-        if (force || frame % 10 === 1) { updateConnectors(pos); updateSpan(pos); (W.forks || []).forEach(k => updateFork(k, pos)); }
+        if (force || frame % 10 === 1) { updateConnectors(pos); updateSpan(pos); (W.forks || []).forEach(k => updateFork(k, pos)); updateMuseum(pos); }
     };
 
     // Fast travel: drop the player on the city's freeway half a mile before its exit, on the
