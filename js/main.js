@@ -203,6 +203,7 @@
         if (Car.body) {
             Traffic.update(dt, Car.body.position, Car.mph / CFG.MPH);
             Roadworks.update(dt, Walk.active ? Walk.pos : focus);
+            Museum.update(dt, Walk.active ? Walk.pos : focus);                 // (the cars and people coming and going at the Tech Museum)
             if (Game.started && !Uber.riding() && !Driver.driving()) Game.updateCoins(dt, Car.body.position);   // (a passenger picks up no coins, in an Uber or behind a hired driver: a 6-coin ride paid 100)
             if (frameNo++ % 15 === 0 && !OSM.isReal()) {
                 UI.area = World.areaAt(Car.body.position);

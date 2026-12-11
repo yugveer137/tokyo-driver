@@ -1060,6 +1060,7 @@ window.World = (function () {
         const door = new THREE.Vector3(0, 0, front + 1.6).applyAxisAngle(UP, yaw).add(g.position);
         m.place = { kind: 'museum', name: 'TECH MUSEUM', p: door, centre: new THREE.Vector3(m.x, y0, m.z), yaw };
         if (window.Places) Places.extra.push(m.place);
+        m.yaw = yaw;                                                      // (museum.js lays the car park's comings and goings out in this frame)
         m.parking = new THREE.Vector3(8, 0, front + 16.5).applyAxisAngle(UP, yaw).add(g.position);   // a spot in the first aisle
         m.loaded = true;                                                  // (selfdrive.js waits for this, as for a city's streets)
     }
