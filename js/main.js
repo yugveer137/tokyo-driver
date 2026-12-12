@@ -110,7 +110,7 @@
         Road.init(scene, world);
         Signs.init(scene);
         Train.init(scene);
-        Peds.init(scene); Walk.init(scene, camera); Police.init(scene); Robbery.init(scene); Places.init(scene); Shop.init(scene);
+        Peds.init(scene); Walk.init(scene, camera); Police.init(scene); Robbery.init(scene); Heist.init(scene, camera); Places.init(scene); Shop.init(scene);
         City.init(scene, world);
         Traffic.init(scene, world);
         Roadworks.init(scene);

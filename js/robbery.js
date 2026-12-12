@@ -1,14 +1,16 @@
 // tokyo-driver1 v2 — ROBBERY mode (Settings > Game mode). The same world, but each level is a
 // city with houses to rob: a glowing marker stands at each front door, you park, get out (G),
-// walk up and hold E for six seconds to grab the loot. That alerts the police: get 500 m away
-// and the loot is yours, get caught and you lose it. Rob every house in the level and the next
-// city opens. San Francisco's level includes the big downtown tower, worth the most.
+// walk up and press E to go in. Inside, a house is played like the owner's game Night Heist
+// (heist.js): officers with flashlights, a gun in your hand, glowing things to rob. Rob every
+// house in the level, then the police station, and the next city opens.
 window.Robbery = (function () {
     const R = { on: false, level: 1, done: [], targets: [], loot: 0, active: null, inside: null, friends: [], crew: null };
     let scene, hud, lastHint = 0, pulse = 0;
     const ROB_TIME = 4, REACH = 3.2, NOISE_RUN = 0.9, NOISE_NEAR = 0.3, NOISE_DRAWER = 0.18;
 
-    // one level per city and town along the route (US-101 first, then I-880)
+    // one level per city and town, freeway by freeway in the order world.js defines them: US-101,
+    // I-880, I-280, Highway 1, then Napa on Highway 256 (level 24) and San Ramon on I-680 (level 25).
+    // A new city on any freeway joins the end of the list by itself; after the last one it starts again.
     function cityForLevel(n) {
         const list = World.freeways.flatMap(fw => fw.cities);
         return list[(n - 1) % list.length];
@@ -68,7 +70,7 @@ window.Robbery = (function () {
         if (!R.on) { hud.textContent = ''; const box = document.getElementById('rob-map'); if (box) box.classList.remove('on'); return; }
         const left = R.targets.filter(t => !t.robbed).length;
         const copOutside = R.inside && !R.inside.room.awake && Police.car && Police.state === 'watch' && Police.car.mesh.position.distanceTo(R.inside.room.doorOut) < COP_SEES;   // (the car that would see you step out)
-        const inside = R.jail ? (R.jail.sneaking ? ' — SNEAKING OUT: walk, don\'t run' : ' — IN JAIL (press SNEAK)') : R.inside ? (R.inside.room.awake ? ' — THEY ARE AWAKE: get out!' : ' — INSIDE: sneak (walk, don\'t run)' + (copOutside ? ' — a patrol car is right outside: wait for it to pass' : '')) : '';
+        const inside = R.jail ? (R.jail.sneaking ? ' — SNEAKING OUT: walk, don\'t run' : ' — IN JAIL (press SNEAK)') : R.inside ? (R.inside.room.heist ? ' — INSIDE: stay out of the flashlights' : R.inside.room.awake ? ' — THEY ARE AWAKE: get out!' : ' — INSIDE: sneak (walk, don\'t run)' + (copOutside ? ' — a patrol car is right outside: wait for it to pass' : '')) : '';
         const crew = R.friends.length ? ' — ' + R.friends.map(f => { const tn = f.target ? f.target.name : 'a house'; return f.name + ': ' + (f.state === 'drive' ? 'driving to ' + tn : f.state === 'walk' ? 'walking to ' + tn : f.state === 'inside' ? 'inside ' + tn : f.state === 'back' ? 'back to the car' : f.state === 'wait' ? 'waiting' : f.state === 'come' ? 'coming' : f.state === 'riding' ? 'riding with you' : f.state === 'police' ? 'after the cops' : 'behind you'); }).join(', ') : '';   // (a target can be cleared mid-trip: never read through null)
         hud.textContent = 'ROBBERY — Level ' + R.level + ': ' + R.city.name + ' — ' + (R.targets.length - left) + '/' + R.targets.length + ' robbed' + inside + crew + (R.active ? ' — ROBBING ' + Math.ceil(ROB_TIME - R.active.t) + 's' : '') + (Police.state === 'chase' && Police.wanted ? ' — WANTED: lose the police!' : '');
     }
@@ -77,7 +79,7 @@ window.Robbery = (function () {
         if (on && !(World.freeways && World.freeways.length && World.freeways[0].cities.length)) { setTimeout(() => R.setEnabled(true), 500); return; }
         R.on = !!on; Save.set('mode', R.on ? 'robbery' : 'drive');
         ['friends-btn', 'msg-btn'].forEach(id => { const b = document.getElementById(id); if (b) b.style.display = R.on ? '' : 'none'; });
-        if (R.on) { load(); setup(); UI.toast('ROBBERY mode. Level ' + R.level + ': ' + R.city.name + '. Fast travel there, find the glowing doors, get out (G), go in with E and sneak to the drawers.', 5000); }
+        if (R.on) { load(); setup(); UI.toast('ROBBERY mode. Level ' + R.level + ': ' + R.city.name + '. Fast travel there, find the glowing doors, get out (G), go in with E. Inside: stay out of the police flashlights, rob the glowing things, SPACE shoots.', 6500); }
         else { leaveHouse(true); R.levelDone = false; if (R.jail) R.escape(); showNextCity(false); if (CARS[Game.state.selectedCar] && CARS[Game.state.selectedCar].robberyOnly) Game.selectCar('starter'); /* the Robber's Car stays in the garage outside the mode */ const gm = document.getElementById('getmoney-big'); if (gm) gm.classList.remove('on'); clearMarkers(); dismissFriends(); R.targets = []; R.active = null; updateHud(); UI.toast('Back to driving.'); }
     };
     R.isOn = function () { return R.on; };
@@ -93,10 +95,26 @@ window.Robbery = (function () {
             f.state = f.state === 'walk' ? 'back' : 'follow'; if (f.state === 'follow') f.mesh.visible = false;
             say(f, pick(['You got ' + t.name + '? Fine, I\'ll find another.', 'Beat me to it. Moving on.']));
         }
-        const room = t.station ? City.stationInterior(t.station) : City.houseInterior(t.plan);
+        // a house is played like Night Heist (heist.js): officers with flashlights, a gun in your
+        // hand, glowing things to rob. What you took on an earlier visit stays taken (t.heist).
+        const room = t.station ? City.stationInterior(t.station) : Heist.house(t.plan, {
+            stolen: t.heist || (t.heist = []), value: t.value,
+            onSteal: (name, got, left) => {
+                const i = R.inside; if (!i) return;
+                i.took += got; R.loot += got; Game.addCoins(got);
+                UI.toast(left ? 'Got the ' + name.toLowerCase() + ': +' + got + ' coins. ' + left + ' to go.' : 'That is everything! Now get out through the front door.', 2500);
+            },
+            onDown: () => {                                                    // out of hearts: handcuffed, and off to the cells
+                const i = R.inside; if (!i) return;
+                Walk.cuffed = true; i.caught = 0;
+                UI.toast('You are hit! "HANDS UP!" The officers have you.', 3500);
+            },
+            onExit: () => leaveHouse()
+        });
         R.inside = { t, room, noise: 0, took: 0 };
         Walk.enterRoom(room);
-        if (t.station) UI.toast('Inside the police station. The night officer is asleep on the cot: WALK, don\'t run. The cash is in the evidence locker drawers (E opens, E takes). E at the door to leave.', 6000);
+        if (room.heist) UI.toast('Inside ' + t.name + '. Stay out of the police flashlights or they will shoot. Stand next to the glowing things to rob them. SPACE shoots.', 7000);
+        else if (t.station) UI.toast('Inside the police station. The night officer is asleep on the cot: WALK, don\'t run. The cash is in the evidence locker drawers (E opens, E takes). E at the door to leave.', 6000);
         else UI.toast('Inside ' + t.name + '. Someone is asleep: WALK, don\'t run. E at the side table pulls a drawer open, E again takes the money. E at the door to leave.', 5500);
         updateHud();
     }
@@ -104,12 +122,15 @@ window.Robbery = (function () {
         if (!R.inside) return;
         const i = R.inside; R.inside = null; R.active = null;
         if (window.Walk && Walk.room === i.room) Walk.leaveRoom();
+        const heist = !!i.room.heist, all = heist && i.room.allStolen(), still = heist ? i.room.left() : 0;
         i.room.remove();
-        if (i.took && !i.t.robbed) { i.t.spooked = false; robbed(i.t); }      // you grabbed money and left: that house is done
+        if (heist) { if (all && !i.t.robbed) robbed(i.t); }                   // a house with officers is done once everything in it is stolen
+        else if (i.took && !i.t.robbed) { i.t.spooked = false; robbed(i.t); }      // you grabbed money and left: that house is done
         if (!quiet) {
             // step out with the money while the patrol car is right there and it has seen you
             const cop = Police.car && Police.state === 'watch' && Police.car.mesh.position.distanceTo(Walk.pos) < COP_SEES;
             if (i.took && cop && !Police.wanted) { UI.toast('The police saw you come out with the money — big chase! Get to the car!', 4000); Police.alert(); }
+            else if (heist && still) UI.toast('You still have ' + still + (still === 1 ? ' robbery' : ' robberies') + ' to do in there. Get back in!', 4000);
             else UI.toast(i.room.awake ? 'Out. Now lose the police!' : i.took ? 'Out with the money, nobody saw a thing.' : 'Out, nice and quiet.', 2500);
         }
         if (R.levelDone && R.on) finishLevel();                                // the last house of the level: it ends on the doorstep
@@ -191,9 +212,15 @@ window.Robbery = (function () {
         const far = dist > 2000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist) + ' m';
         if (n.dist > 400) {                                                 // off the city's freeway (the other one, or deep in a city)
             const other = (window.World && World.freeways || []).find(f => f !== c.fw && Road.nearest(f, me).dist < 400);
+            // a road that runs straight into the city's freeway (I-880 into Highway 256, Highway 236 into I-680)
+            if (other && (other.joinStart === c.fw || other.joinEnd === c.fw)) return 'Follow ' + other.name + ' to where it runs into ' + c.fw.name + ', then Exit ' + c.exitNumber + ' for ' + c.name;
             return 'Get onto ' + c.fw.name + (other && WAY_ONTO[c.fw.name] ? ' (' + WAY_ONTO[c.fw.name] + ')' : '') + ', then Exit ' + c.exitNumber + ' for ' + c.name;
         }
-        return c.fw.name + ' ' + (along > 0 ? 'south' : 'north') + ' ' + far + ', then Exit ' + c.exitNumber + ' for ' + c.name;
+        // which way that is on the compass here (north is -z, east is -x): Highway 256 goes up the
+        // east shore, west over its bridge and then south to Napa, so "further along" is not always south
+        const tan = n.frame.tan, go = along > 0 ? 1 : -1;
+        const way = Math.abs(tan.z) >= Math.abs(tan.x) ? (tan.z * go > 0 ? 'south' : 'north') : (tan.x * go > 0 ? 'west' : 'east');
+        return c.fw.name + ' ' + way + ' ' + far + ', then Exit ' + c.exitNumber + ' for ' + c.name;
     };
     // NEXT CITY takes you (and the friends) straight to the level's city, a mile before its exit
     R.nextCity = function () {
@@ -475,6 +502,7 @@ window.Robbery = (function () {
         if (R.inside) {
             const i = R.inside, me = Walk.pos;
             if (me.distanceTo(i.room.doorIn) < 1.6) { leaveHouse(); return; }
+            if (i.room.heist) { UI.toast('Stand next to the glowing things to rob them. SPACE shoots. The front door is the way out.', 2500); return; }
             if (me.distanceTo(i.room.loot) < 1.7) useDrawer(i);
             else UI.toast('The money is in the side table drawers, by the lamp. The door is the way out.', 2000);
             return;
@@ -503,10 +531,11 @@ window.Robbery = (function () {
         if (R.jail && !walking) R.escape();
         if (R.inside) {
             // noise: running is loud, walking close to the bed is risky, standing still is quiet
-            const i = R.inside, nearBed = Walk.pos.distanceTo(i.room.bed) < 2.4;
+            const i = R.inside, nearBed = !i.room.heist && Walk.pos.distanceTo(i.room.bed) < 2.4;
             const moving = Car.keys.fwd || Car.keys.back;
             if (i.caught !== undefined) { i.caught += dt; if (i.caught > 2.5) { Walk.cuffed = false; R.onArrested(); return; } }
-            if (!i.room.awake) {
+            if (i.room.heist) Heist.update(dt);                               // (the officers, the gun and the robbing are all in heist.js)
+            else if (!i.room.awake) {
                 if (Walk.running) i.noise += NOISE_RUN * dt;
                 else if (moving && nearBed) i.noise += NOISE_NEAR * dt;
                 else i.noise = Math.max(0, i.noise - 0.15 * dt);
@@ -557,7 +586,8 @@ window.Robbery = (function () {
         if (!R.on || !window.Walk || !Walk.active || R.jail || Walk.ride) return;
         if (R.inside) {
             const i = R.inside, room = i.room;
-            if (room.awake) { UI.toast('Too late — they are awake. Get out!', 2000); }
+            if (room.heist) { UI.toast('Stand next to the glowing things to rob them.', 2000); }
+            else if (room.awake) { UI.toast('Too late — they are awake. Get out!', 2000); }
             else if (Walk.pos.distanceTo(room.loot) > 2.2) { UI.toast('Get to the drawers first (' + Math.round(Walk.pos.distanceTo(room.loot)) + ' m).', 2000); }
             else {
                 let got = 0, n = 0;
@@ -589,7 +619,8 @@ window.Robbery = (function () {
         const b = document.getElementById('getmoney-big'); if (!b) return;
         let on = false, note = '';
         if (R.on && window.Walk && Walk.active && !R.jail && !Walk.ride && !Walk.cuffed && Police.state !== 'arrest') {
-            if (R.inside) { const room = R.inside.room; on = !room.awake && room.drawers.some(d => d.cash && !d.taken); note = 'grab it all, and the crew too'; }
+            if (R.inside && R.inside.room.heist) on = false;                    // (nothing to grab at once in there)
+            else if (R.inside) { const room = R.inside.room; on = !room.awake && room.drawers.some(d => d.cash && !d.taken); note = 'grab it all, and the crew too'; }
             else { const t = nearTarget(Walk.pos); on = !!t; note = t ? 'go in and grab it, and the crew too' : ''; }
         }
         b.classList.toggle('on', on);

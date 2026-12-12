@@ -135,7 +135,7 @@ window.Walk = (function () {
 
     W.update = function (dt) {
         if (!W.active || !W.avatar) return;
-        const k = Car.keys, run = k.drift, sp = run ? 9 : 4;
+        const k = Car.keys, run = k.drift && !(W.room && W.room.noRun), sp = run ? 9 : 4;   // (in a house with officers in it Space is the gun: heist.js)
         if (k.left) W.yaw += 2.6 * dt;
         if (k.right) W.yaw -= 2.6 * dt;
         let mv = 0; if (k.fwd) mv = sp; else if (k.back) mv = -sp * 0.55;
