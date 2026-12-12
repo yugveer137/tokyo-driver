@@ -110,13 +110,21 @@ window.Shop = (function () {
         for (let i = 0; i < city.rows; i++) for (let j = 0; j < city.suburbCols; j++) [-1, 1].forEach(side => {
             for (let k = 0; k < City.housesPerBlock(city); k++) all.push({ i, j, side, k, key: city.id + ':' + i + ':' + j + ':' + side + ':' + k });
         });
-        return all.sort((a, b) => chance(a.key, 3) - chance(b.key, 3))
-            .filter(h => !S.owns(h.key) && lost.indexOf(h.key) === -1).slice(0, 8)
+        const open = all.sort((a, b) => chance(a.key, 3) - chance(b.key, 3)).filter(h => !S.owns(h.key) && lost.indexOf(h.key) === -1);
+        // (a town that shows houses off with their garage, see SHOW: they are two-storey ones,
+        // the first of them in that same order, and they head the list)
+        const n = SHOW[city.id] || 0;
+        if (n) {
+            const two = open.filter(h => City.housePlan(city, h.i, h.j, h.side, h.k).floors === 2).slice(0, n);
+            two.forEach(h => open.splice(open.indexOf(h), 1)); open.unshift(...two);
+        }
+        return open.slice(0, 8)
             .map(h => { const plan = City.housePlan(city, h.i, h.j, h.side, h.k); return Object.assign(h, { address: plan.address, price: priceOf(city, plan) }); });
     }
     // In some towns the first houses on the list are for sale with their garage already built
     // and its door up, so you can see what you would be getting (the owner asked for two such
-    // houses on the market in San Carlos, Dec 2026). They are built like a friend's house in a
+    // houses on the market in San Carlos, Dec 2026, and then for them to have two floors, so
+    // `forSale` puts the town's first two-storey houses at the head of its list). They are built like a friend's house in a
     // room: the bay, a door and a drive, but no button, since nobody's garage is yours until
     // you have bought it. `shown` is worked out when first asked for and again whenever a house
     // is bought, lost or sold (`reshow`), since the list moves up then.
@@ -183,7 +191,7 @@ window.Shop = (function () {
         const list = forSale(city);
         if (!list.length) body.appendChild(el('div', 'Nothing left for sale here. Try another city.', 'own-row'));
         list.forEach(h => {
-            const r = el('div', undefined, 'own-row'); r.appendChild(el('span', h.address + '   asking ' + h.price + ' coins' + (showHouses()[h.key] ? '   \u00b7 WITH GARAGE' : '')));
+            const r = el('div', undefined, 'own-row'); r.appendChild(el('span', h.address + '   asking ' + h.price + ' coins' + (showHouses()[h.key] ? '   \u00b7 2 FLOORS, WITH GARAGE' : '')));
             const open = bidding === h.key, buttons = el('span', undefined, 'own-buttons');
             const see = el('button', 'SEE IT', 'toggle-btn'); see.onclick = () => seeHouse(city, h); buttons.appendChild(see);
             const b = el('button', open ? 'CLOSE' : 'BID', 'toggle-btn'); b.onclick = () => { bidding = open ? null : h.key; renderHouses(); }; buttons.appendChild(b);
