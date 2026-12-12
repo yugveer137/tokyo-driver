@@ -114,6 +114,21 @@ window.Shop = (function () {
             .filter(h => !S.owns(h.key) && lost.indexOf(h.key) === -1).slice(0, 8)
             .map(h => { const plan = City.housePlan(city, h.i, h.j, h.side, h.k); return Object.assign(h, { address: plan.address, price: priceOf(city, plan) }); });
     }
+    // In some towns the first houses on the list are for sale with their garage already built
+    // and its door up, so you can see what you would be getting (the owner asked for two such
+    // houses on the market in San Carlos, Dec 2026). They are built like a friend's house in a
+    // room: the bay, a door and a drive, but no button, since nobody's garage is yours until
+    // you have bought it. `shown` is worked out when first asked for and again whenever a house
+    // is bought, lost or sold (`reshow`), since the list moves up then.
+    const SHOW = { sancarlos: 2 };
+    let shown = null;
+    function showHouses() {
+        if (shown) return shown;
+        shown = {};
+        Object.keys(SHOW).forEach(id => { const city = cityOf(id); if (city) forSale(city).slice(0, SHOW[id]).forEach(h => { shown[h.key] = { city, h }; }); });
+        return shown;
+    }
+    const reshow = () => { shown = null; };
     // The bidding on a house. The other buyer's bid is fixed for the house (somewhere round the
     // asking price) and you are not told it. You bid once: higher than theirs and the house is
     // yours for what you bid, otherwise it is theirs and gone from the list. Returns what to tell
@@ -135,12 +150,13 @@ window.Shop = (function () {
             lossStreak = 0;
             Game.addCoins(-amount);
             houses.push({ key: h.key, city: city.id, i: h.i, j: h.j, side: h.side, k: h.k, address: h.address, cityName: city.name, paid: amount });
-            Save.set('houses', houses);
+            Save.set('houses', houses); reshow();
             rebuildCity(city);                                              // (the house is rebuilt with its garage)
             result = 'SOLD to you! You bid ' + amount + ' coins and the other buyer bid ' + theirs + '. ' + h.address + ' is yours.';
         } else {
             lossStreak++;
             lost.push(h.key); Save.set('housesLost', lost);
+            if (SHOW[city.id]) { reshow(); rebuildCity(city); }             // (the next house on the list is the one with its garage to see now)
             result = 'The other buyer got ' + h.address + ': they bid ' + theirs + ' coins and you bid ' + amount + '. Bid on another house.';
         }
         Save.set('houseLosses', lossStreak);
@@ -167,7 +183,7 @@ window.Shop = (function () {
         const list = forSale(city);
         if (!list.length) body.appendChild(el('div', 'Nothing left for sale here. Try another city.', 'own-row'));
         list.forEach(h => {
-            const r = el('div', undefined, 'own-row'); r.appendChild(el('span', h.address + '   asking ' + h.price + ' coins'));
+            const r = el('div', undefined, 'own-row'); r.appendChild(el('span', h.address + '   asking ' + h.price + ' coins' + (showHouses()[h.key] ? '   \u00b7 WITH GARAGE' : '')));
             const open = bidding === h.key, buttons = el('span', undefined, 'own-buttons');
             const see = el('button', 'SEE IT', 'toggle-btn'); see.onclick = () => seeHouse(city, h); buttons.appendChild(see);
             const b = el('button', open ? 'CLOSE' : 'BID', 'toggle-btn'); b.onclick = () => { bidding = open ? null : h.key; renderHouses(); }; buttons.appendChild(b);
@@ -255,6 +271,7 @@ window.Shop = (function () {
         Game.addCoins(b.amount);
         houses = houses.filter(x => x.key !== o.key); Save.set('houses', houses);
         lost.push(o.key); Save.set('housesLost', lost);                      // (it is somebody else's now, not for sale again)
+        reshow();
         delete listings[o.key];
         dropGarage(o.key); rebuildCity(cityOf(o.city));                      // (and it is built as a plain house again)
         UI.toast('SOLD! ' + b.name + ' bought ' + o.address + ' for ' + coinsText(b.amount) + '.', 6000);
@@ -351,7 +368,7 @@ window.Shop = (function () {
     // list of them changes (someone joins, leaves, buys or sells); and each says which of their
     // garage doors are up, so a door opens on every screen at once.
     let friendKeys = {}, doorsUp = {};
-    S.hasGarage = (key) => S.owns(key) || !!friendKeys[key];
+    S.hasGarage = (key) => S.owns(key) || !!friendKeys[key] || !!showHouses()[key];   // (mine, a friend's, or one for sale with its garage to see)
     S.setOthers = function (list) {
         others = Array.isArray(list) ? list : [];
         const now = {}; friendsHouses().forEach(h => { now[h.key] = h.city; });
@@ -545,7 +562,7 @@ window.Shop = (function () {
             // (another player's door does what they say. So does one you both own: every player is
             // offered the same houses, so two friends often own the same one, and then each only
             // saw their own door move)
-            G.want = (!G.friend && (busy || G.up)) || doorsUp[key] ? 1 : 0;
+            G.want = (!G.friend && (busy || G.up)) || doorsUp[key] || (shown && shown[key] && !S.owns(key)) ? 1 : 0;   // (and a house for sale shows its garage off with the door up)
             if (G.open !== G.want) {
                 G.open += Math.sign(G.want - G.open) * Math.min(Math.abs(G.want - G.open), dt * 1.6);
                 G.door.scale.y = 1 - 0.93 * G.open; G.door.position.y = G.g.bay.floor + G.g.bay.high - G.g.bay.high / 2 * G.door.scale.y;
@@ -576,7 +593,7 @@ window.Shop = (function () {
     }
 
     // A YOUR HOUSE board over the door of every house you own, and its garage, while its city is built.
-    const boards = {};
+    const boards = {}, saleBoards = {};
     let frame = 0;
     S.update = function (dt) {
         garageFrame(dt || 0);
@@ -602,6 +619,27 @@ window.Shop = (function () {
             if (up && !garages[h.key]) garages[h.key] = buildGarage({ key: h.key, city: h.city.id, i: p.i, j: p.j, side: p.side, k: p.k });
             else if (!up && garages[h.key]) dropGarage(h.key);
         });
+        // the houses for sale that show their garage
+        const show = showHouses();
+        Object.keys(show).forEach(key => {
+            const up = show[key].city.loaded, h = show[key].h;
+            if (up && !garages[key]) garages[key] = buildGarage({ key, city: show[key].city.id, i: h.i, j: h.j, side: h.side, k: h.k });
+            else if (!up && garages[key]) dropGarage(key);
+            // ...and a FOR SALE board over the door, so you can tell which they are (the realtor
+            // puts her own up while she shows you one)
+            const board = up && !(S.viewing && S.viewing.h.key === key);
+            if (board && !saleBoards[key]) {
+                const city = show[key].city, plan = City.housePlan(city, h.i, h.j, h.side, h.k);
+                const b = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.75), Signs.nameFace('FOR SALE', '#7a1f1f'));
+                const on = city.toWorld(plan.lx + plan.facing * (plan.d / 2 + 0.12), plan.lz);
+                b.position.set(on.x, plan.ground + 3.05, on.z); b.rotation.y = city.heading + plan.facing * Math.PI / 2;
+                scene.add(b); saleBoards[key] = b;
+            }
+        });
+        Object.keys(saleBoards).forEach(key => {
+            if (show[key] && show[key].city.loaded && !(S.viewing && S.viewing.h.key === key)) return;
+            scene.remove(saleBoards[key]); saleBoards[key].geometry.dispose(); delete saleBoards[key];
+        });
         Object.keys(garages).forEach(key => { if (!S.hasGarage(key)) dropGarage(key); });
     };
 
@@ -611,6 +649,7 @@ window.Shop = (function () {
         houses = Save.get('houses', []); if (!Array.isArray(houses)) houses = [];
         lost = Save.get('housesLost', []); if (!Array.isArray(lost)) lost = [];
         lossStreak = Number(Save.get('houseLosses', 0)) || 0;
+        reshow();                                                            // (the list of houses for sale depends on the two above)
         $('shop-btn').onclick = () => { if (Game.started) S.open(); };
         $('house-btn').onclick = () => { if (Game.started) S.openHouses(); };
         $('sell-btn').onclick = () => { if (Game.started) S.openSell(); };
