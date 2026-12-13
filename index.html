@@ -145,6 +145,8 @@
         #menu-content { padding: 40px 48px; max-width: 460px; }
         #menu-content h1 { font-family: ui-monospace, Menlo, monospace; color: var(--cyan); letter-spacing: 4px; font-size: 2.6rem; margin: 0 0 10px; text-shadow: 0 0 18px #00e5ff66; }
         #menu-content p { color: #c9d2e0; font-size: 0.95rem; line-height: 1.5; margin: 0 0 24px; }
+        /* how many people have played (visits.js): hidden until the counter answers */
+        #menu-content #menu-count { display: none; margin: -12px 0 20px; color: #7fffa0; font-size: 0.85rem; font-weight: 700; letter-spacing: 0.5px; }
         .menu-btn { display: block; width: 100%; padding: 14px; margin: 10px 0; border: none; border-radius: 10px; font-size: 1rem; font-weight: 800; letter-spacing: 2px; cursor: pointer; color: #fff; background: linear-gradient(135deg, #4cd964, #2fb24a); box-shadow: 0 4px 14px #0007; }
         .menu-btn-alt { background: linear-gradient(135deg, #ff9a2f, #e0701c); }
         .menu-btn-ghost { background: #ffffff18; border: 1px solid #ffffff33; }
@@ -342,6 +344,7 @@
         <div id="menu-content">
             <h1>Bay Area Driver 1</h1>
             <p>Drive the Bay Area: US-101 down the peninsula, I-880 up the east bay, three bridges over the water. Take the exits, cruise the cities, collect coins, buy cars.</p>
+            <p id="menu-count"></p>
             <div id="menu-main">
                 <button id="continue-btn" class="menu-btn">CONTINUE GAME</button>
                 <button id="newgame-btn" class="menu-btn menu-btn-alt">NEW GAME</button>
@@ -478,7 +481,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
     <script>
     // Load the game files with a cache-busting stamp so Safari never runs a stale mix of old and new files
-    (function () { const v = Date.now(); ['config','save','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','heist','city','places','shop','cities','traffic','roadworks','world','carmodels','models','museum','car','game','features','races','selfdrive','nav','uber','rental','driver','music','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
+    (function () { const v = Date.now(); ['config','save','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','heist','city','places','shop','cities','traffic','roadworks','world','carmodels','models','museum','car','game','features','races','selfdrive','nav','uber','rental','driver','music','visits','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
     </script>
 </body>
 </html>

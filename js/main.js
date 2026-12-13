@@ -134,6 +134,7 @@
         World.update(World.spawn);
         Car.spawn(Game.carData(), World.spawn, World.spawnYaw);
         UI.showMenu();
+        Visits.start();                 // count this player and show how many have played (visits.js)
         Multiplayer.checkInvite();
 
         clock = new THREE.Clock();
