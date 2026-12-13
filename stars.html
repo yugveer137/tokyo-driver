@@ -54,8 +54,8 @@
         <div id="stars">…</div>
         <div class="word" id="stars-word">STARS ON GITHUB</div>
         <div class="row">
-            <div class="box"><b id="players">…</b><span>people have played</span></div>
-            <div class="box"><b id="games">…</b><span>times opened</span></div>
+            <div class="box"><b id="players">…</b><span id="players-word">people have played</span></div>
+            <div class="box"><b id="games">…</b><span id="games-word">times opened</span></div>
         </div>
         <p class="note">A star is a like on GitHub. Anybody who is signed in to GitHub can give the game one with the Star button at the top of its page.</p>
         <a class="btn" id="repo" target="_blank" rel="noopener">SEE THE GAME ON GITHUB</a>
@@ -87,8 +87,8 @@
         const count = (key) => fetch(COUNTER + key, { cache: 'no-store' })
             .then(r => r.status === 404 ? { value: 0 } : r.ok ? r.json() : null)
             .then(d => d && typeof d.value === 'number' ? d.value : null).catch(() => null);
-        count('players').then(n => put('players', n));
-        count('games').then(n => put('games', n));
+        count('players').then(n => { put('players', n); $('players-word').textContent = n === 1 ? 'person has played' : 'people have played'; });
+        count('games').then(n => { put('games', n); $('games-word').textContent = n === 1 ? 'time opened' : 'times opened'; });
         $('when').textContent = 'Checked at ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '. It checks again every two minutes.';
     }
 
