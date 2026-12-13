@@ -382,6 +382,16 @@
         return s.visitor ? e + VISITOR : e;                                   // (a visitor never touches the real account's save: see askVisitor)
     }
     function isCreator() { return account() === 'creator'; }
+    // Is this the owner's device? Yes in a tab signed in as the creator, on a device where the
+    // creator password has been typed (it is kept there for the MY EMAIL & PASSWORD panel), and
+    // when `typed` is that password. For the star count page (stars.html), which is his alone.
+    // The kept copy is not trusted by itself: it has to be the real password.
+    async function ownerHere(typed) {
+        if (isCreator()) return true;
+        let kept = ''; try { kept = localStorage.getItem(CREATOR_PASS_KEY) || ''; } catch (e) {}
+        const pass = String(typed || kept).replace(/\s+/g, '');
+        return !!pass && await sha256HexOf(pass) === CREATOR_PASS_HASH;
+    }
     function nsKey(name) { return 'td:' + account() + ':' + name; }
 
     let frozen = false;                                                     // (set once a backup has been put back: see restore)
@@ -926,6 +936,7 @@
         boot: boot,
         account: account,
         isCreator: isCreator,
+        ownerHere: ownerHere,
         trial: trial,
         get: get,
         set: set,

@@ -182,3 +182,13 @@ the name `bay-area-driver-1`: `players`, one per device that has got past the si
 Only the real site (`CFG.SITE`) adds to the numbers: localhost and the home Wi-Fi address read and show them.
 Nothing about the player is sent. Abacus forgets a number nobody has added to for 168 days, and reading does
 not count as adding. For tests `localStorage.td_counter = '<another name>'` counts under that name on any address.
+
+`stars.html` is the owner's star count page (he asked, Dec 2026, and that it be private): the game's stars on
+GitHub (a star is GitHub's like; read from `api.github.com/repos/yugveer137/tokyo-driver`, the public copy),
+and the two visitor numbers, read only. It checks again every two minutes. The yellow STAR COUNT side button
+(`#stars-btn`) opens it in a new tab and shows for the creator alone (ui.js). A GitHub page cannot really be
+private, so it is kept to him like this: the page is in no sitemap and says `noindex`, and it stays locked,
+with a box for the owner password, unless `Save.ownerHere()` says yes: a tab signed in as the creator (a tab
+opened by the button gets a copy of the game tab's sign-in), or a device that holds the real creator password
+in `td_creator_pass`. The numbers are no secret (GitHub shows the stars to anybody): the lock is a door, not
+a safe. `tools/serve.py` does not hand the page out.

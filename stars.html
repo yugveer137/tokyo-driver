@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Bay Area Driver 1: star count</title>
+<style>
+    /* The owner's star count page (the owner asked, Dec 2026): how many stars the game has on
+       GitHub (a star is GitHub's "like") and how many people have played (js/visits.js).
+       It is the owner's alone: the STAR COUNT button in the game shows only for the creator,
+       this page is in no list for search engines, and it stays locked on a device that is not
+       his (Save.ownerHere). The numbers themselves are no secret: GitHub shows the stars to
+       anybody, so the lock is only a door, not a safe. */
+    :root { --cyan: #00e5ff; --gold: #ffc233; --ink: #0b1020; }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; margin: 0; background: radial-gradient(circle at 50% 20%, #17213a, var(--ink) 70%); color: #fff; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .card { width: min(460px, 100%); background: #121726ee; border: 1px solid #2a3550; border-radius: 18px; padding: 30px 30px 24px; text-align: center; box-shadow: 0 12px 40px #000a; }
+    h1 { font-family: ui-monospace, Menlo, monospace; color: var(--cyan); letter-spacing: 3px; font-size: 1.5rem; margin: 0 0 4px; text-shadow: 0 0 14px #00e5ff66; }
+    .sub { color: #9fb0c8; font-size: 0.9rem; margin: 0 0 22px; }
+    #stars { font-size: 5.2rem; font-weight: 900; line-height: 1; color: var(--gold); text-shadow: 0 0 26px #ffc23355; font-variant-numeric: tabular-nums; }
+    #stars small { font-size: 0.55em; }
+    .word { color: #ffe9a8; font-weight: 800; letter-spacing: 2px; margin: 6px 0 20px; }
+    .row { display: flex; gap: 10px; margin: 0 0 18px; }
+    .box { flex: 1; background: #0b0f1a; border: 1px solid #263048; border-radius: 12px; padding: 12px 6px; }
+    .box b { display: block; font-size: 1.6rem; color: #7fffa0; font-variant-numeric: tabular-nums; }
+    .box span { font-size: 0.72rem; color: #9fb0c8; letter-spacing: 1px; text-transform: uppercase; }
+    .note { color: #9fb0c8; font-size: 0.8rem; line-height: 1.45; margin: 0 0 18px; }
+    a.btn, button.btn { display: block; width: 100%; padding: 13px; margin: 8px 0 0; border: 0; border-radius: 10px; font-size: 0.95rem; font-weight: 800; letter-spacing: 1.5px; cursor: pointer; text-decoration: none; color: #1a1300; background: linear-gradient(135deg, #ffd65a, #f0a81c); }
+    a.btn.ghost { color: #fff; background: #ffffff18; border: 1px solid #ffffff33; }
+    #when { color: #6f7f99; font-size: 0.72rem; margin-top: 14px; }
+    /* the door: shown on a device that is not the owner's */
+    #locked { display: none; }
+    #locked input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #2a3550; background: #0b0f1a; color: #fff; font-size: 1rem; text-align: center; }
+    #lock-err { color: #ff6b7a; font-size: 0.82rem; min-height: 1.2em; margin-top: 8px; }
+    #open { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+    <h1>Bay Area Driver 1</h1>
+
+    <div id="locked">
+        <p class="sub">This page is the owner's.</p>
+        <input id="lock-pass" type="password" placeholder="owner password" autocomplete="off">
+        <div id="lock-err"></div>
+        <button class="btn" id="lock-go">OPEN</button>
+        <a class="btn ghost" href="./">BACK TO THE GAME</a>
+    </div>
+
+    <div id="open">
+        <p class="sub">Star count</p>
+        <div id="stars">…</div>
+        <div class="word" id="stars-word">STARS ON GITHUB</div>
+        <div class="row">
+            <div class="box"><b id="players">…</b><span>people have played</span></div>
+            <div class="box"><b id="games">…</b><span>times opened</span></div>
+        </div>
+        <p class="note">A star is a like on GitHub. Anybody who is signed in to GitHub can give the game one with the Star button at the top of its page.</p>
+        <a class="btn" id="repo" target="_blank" rel="noopener">SEE THE GAME ON GITHUB</a>
+        <a class="btn ghost" href="./">BACK TO THE GAME</a>
+        <div id="when"></div>
+    </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/save.js"></script>
+<script>
+(function () {
+    const REPO = 'yugveer137/tokyo-driver';                       // the public copy on GitHub: its stars are the ones counted
+    const COUNTER = 'https://abacus.jasoncameron.dev/get/bay-area-driver-1/';   // read only: this page never adds to the count (js/visits.js)
+    const $ = (id) => document.getElementById(id);
+
+    function getJson(url) {
+        return fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    }
+    function put(id, n) { $(id).textContent = n === null ? '?' : n.toLocaleString(); }
+
+    function refresh() {
+        getJson('https://api.github.com/repos/' + REPO).then(d => {
+            const n = d && typeof d.stargazers_count === 'number' ? d.stargazers_count : null;
+            $('stars').innerHTML = '<small>⭐</small> ' + (n === null ? '?' : n.toLocaleString());
+            $('stars-word').textContent = n === 1 ? 'STAR ON GITHUB' : 'STARS ON GITHUB';
+        });
+        // a number nobody has added to yet is "not found" there, which means none
+        const count = (key) => fetch(COUNTER + key, { cache: 'no-store' })
+            .then(r => r.status === 404 ? { value: 0 } : r.ok ? r.json() : null)
+            .then(d => d && typeof d.value === 'number' ? d.value : null).catch(() => null);
+        count('players').then(n => put('players', n));
+        count('games').then(n => put('games', n));
+        $('when').textContent = 'Checked at ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '. It checks again every two minutes.';
+    }
+
+    function open() {
+        $('locked').style.display = 'none';
+        $('open').style.display = 'block';
+        $('repo').href = 'https://github.com/' + REPO;
+        refresh();
+        setInterval(refresh, 120000);                             // (GitHub lets a device ask 60 times an hour)
+    }
+
+    function tryPass() {
+        Save.ownerHere($('lock-pass').value).then(ok => {
+            if (ok) open(); else $('lock-err').textContent = 'That is not the owner password.';
+        });
+    }
+
+    Save.ownerHere().then(ok => {
+        if (ok) { open(); return; }
+        $('locked').style.display = 'block';
+        $('lock-go').onclick = tryPass;
+        $('lock-pass').onkeydown = (e) => { if (e.key === 'Enter') tryPass(); };
+    });
+})();
+</script>
+</body>
+</html>

@@ -140,6 +140,8 @@ window.UI = (function () {
         };
         $('saves-btn').onclick = () => { Save.backup(); U.renderSaves(); $('saves-modal').classList.add('open'); };
         $('login-btn').onclick = () => { U.renderLogin(); $('login-modal').classList.add('open'); };
+        // STAR COUNT, for the creator alone: his page of the game's stars on GitHub and how many have played
+        if (Save.isCreator()) { $('stars-btn').style.display = ''; $('stars-btn').onclick = () => window.open('stars.html', '_blank'); }
         $('reset-btn').onclick = () => { if (Game.started) Car.reset(); };
         $('tow-btn').onclick = () => { if (Game.started) Features.callTow(); };
         document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $(b.dataset.close).classList.remove('open'));
