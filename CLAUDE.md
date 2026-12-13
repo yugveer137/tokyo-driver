@@ -179,13 +179,19 @@ the name `bay-area-driver-1`: `players`, one per device that has got past the si
 (counted once, remembered on the device in `td_counted`), and `games`, one for every time the game is opened.
 `Visits.start()` runs at the end of `init` in main.js and writes the line on the start menu (`#menu-count`:
 "12 people have played · opened 85 times"; hidden while the count is zero or the counter does not answer).
+A third number there, `stars`, is the game's own likes (the owner asked, Dec 2026: a button to give a star,
+since a real GitHub star needs a GitHub account and some players have none): the yellow GIVE A STAR side
+button (`#star-btn`, everybody has it) calls `Visits.star()`, which adds one, remembers it on the device in
+`td_starred` (one star a device) and answers 'given', 'already', 'offsite' or 'failed' for the toast; the
+button then reads YOU GAVE A STAR and fades. Nothing in the game can give a real GitHub star.
 Only the real site (`CFG.SITE`) adds to the numbers: localhost and the home Wi-Fi address read and show them.
 Nothing about the player is sent. Abacus forgets a number nobody has added to for 168 days, and reading does
 not count as adding. For tests `localStorage.td_counter = '<another name>'` counts under that name on any address.
 
-`stars.html` is the owner's star count page (he asked, Dec 2026, and that it be private): the game's stars on
-GitHub (a star is GitHub's like; read from `api.github.com/repos/yugveer137/tokyo-driver`, the public copy),
-and the two visitor numbers, read only. It checks again every two minutes. The yellow STAR COUNT side button
+`stars.html` is the owner's star count page (he asked, Dec 2026, and that it be private): the big number is
+the stars given in the game plus the game's stars on GitHub (a star is GitHub's like; read from
+`api.github.com/repos/yugveer137/tokyo-driver`, the public copy), with each of the two under it, and the two
+visitor numbers, all read only. It checks again every two minutes. The yellow STAR COUNT side button
 (`#stars-btn`) opens it in a new tab and shows for the creator alone (ui.js). A GitHub page cannot really be
 private, so it is kept to him like this: the page is in no sitemap and says `noindex`, and it stays locked,
 with a box for the owner password, unless `Save.ownerHere()` says yes: a tab signed in as the creator (a tab

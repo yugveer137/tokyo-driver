@@ -140,6 +140,16 @@ window.UI = (function () {
         };
         $('saves-btn').onclick = () => { Save.backup(); U.renderSaves(); $('saves-modal').classList.add('open'); };
         $('login-btn').onclick = () => { U.renderLogin(); $('login-modal').classList.add('open'); };
+        // GIVE A STAR: the game's own likes, one a device (visits.js). The button fades once you have given yours.
+        const starLabel = () => { const b = $('star-btn'), done = Visits.starred(); b.textContent = done ? 'YOU GAVE A STAR ⭐' : 'GIVE A STAR ⭐'; b.style.opacity = done ? 0.6 : 1; };
+        starLabel();
+        $('star-btn').onclick = () => Visits.star().then(how => {
+            starLabel();
+            if (how === 'given') U.toast(Visits.stars === 1 ? 'Thank you! That is the game\'s first star.' : 'Thank you for the star! The game has ' + Visits.stars.toLocaleString() + ' stars now.', 4000);
+            else if (how === 'already') U.toast('You already gave the game a star. Thank you!');
+            else if (how === 'offsite') U.toast('Stars are only counted on the website, not on this copy of the game.', 4000);
+            else U.toast('The star could not be counted just now. Try again in a little while.', 4000);
+        });
         // STAR COUNT, for the creator alone: his page of the game's stars on GitHub and how many have played
         if (Save.isCreator()) { $('stars-btn').style.display = ''; $('stars-btn').onclick = () => window.open('stars.html', '_blank'); }
         $('reset-btn').onclick = () => { if (Game.started) Car.reset(); };

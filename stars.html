@@ -52,12 +52,16 @@
     <div id="open">
         <p class="sub">Star count</p>
         <div id="stars">…</div>
-        <div class="word" id="stars-word">STARS ON GITHUB</div>
+        <div class="word" id="stars-word">STARS</div>
+        <div class="row">
+            <div class="box"><b id="game-stars">…</b><span>given in the game</span></div>
+            <div class="box"><b id="hub-stars">…</b><span>on GitHub</span></div>
+        </div>
         <div class="row">
             <div class="box"><b id="players">…</b><span id="players-word">people have played</span></div>
             <div class="box"><b id="games">…</b><span id="games-word">times opened</span></div>
         </div>
-        <p class="note">A star is a like on GitHub. Anybody who is signed in to GitHub can give the game one with the Star button at the top of its page.</p>
+        <p class="note">A star is a like. Players give one with the GIVE A STAR button in the game, one a device. Anybody signed in to GitHub can also give one with the Star button at the top of the game's page there.</p>
         <a class="btn" id="repo" target="_blank" rel="noopener">SEE THE GAME ON GITHUB</a>
         <a class="btn ghost" href="./">BACK TO THE GAME</a>
         <div id="when"></div>
@@ -77,16 +81,25 @@
     }
     function put(id, n) { $(id).textContent = n === null ? '?' : n.toLocaleString(); }
 
+    // the big number is the two kinds of star together: the game's own and GitHub's
+    let hub = null, own = null;
+    function total() {
+        const n = (hub || 0) + (own || 0);
+        $('stars').innerHTML = '<small>⭐</small> ' + (hub === null && own === null ? '?' : n.toLocaleString());
+        $('stars-word').textContent = n === 1 ? 'STAR' : 'STARS';
+        put('hub-stars', hub); put('game-stars', own);
+    }
+
     function refresh() {
         getJson('https://api.github.com/repos/' + REPO).then(d => {
-            const n = d && typeof d.stargazers_count === 'number' ? d.stargazers_count : null;
-            $('stars').innerHTML = '<small>⭐</small> ' + (n === null ? '?' : n.toLocaleString());
-            $('stars-word').textContent = n === 1 ? 'STAR ON GITHUB' : 'STARS ON GITHUB';
+            hub = d && typeof d.stargazers_count === 'number' ? d.stargazers_count : null;
+            total();
         });
         // a number nobody has added to yet is "not found" there, which means none
         const count = (key) => fetch(COUNTER + key, { cache: 'no-store' })
             .then(r => r.status === 404 ? { value: 0 } : r.ok ? r.json() : null)
             .then(d => d && typeof d.value === 'number' ? d.value : null).catch(() => null);
+        count('stars').then(n => { own = n; total(); });
         count('players').then(n => { put('players', n); $('players-word').textContent = n === 1 ? 'person has played' : 'people have played'; });
         count('games').then(n => { put('games', n); $('games-word').textContent = n === 1 ? 'time opened' : 'times opened'; });
         $('when').textContent = 'Checked at ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '. It checks again every two minutes.';

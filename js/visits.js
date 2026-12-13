@@ -8,9 +8,13 @@
 //             screen). A device is counted once and remembers it in td_counted.
 //   games     one for every time the game is opened.
 //
-// Nothing about the player is sent, only those two names. The numbers are added to on the real
+//   stars     the game's own likes (the owner asked, Dec 2026: a real star on GitHub needs a
+//             GitHub account, and some players have none). The GIVE A STAR side button adds
+//             one; a device gives one star and remembers it in td_starred.
+//
+// Nothing about the player is sent, only those names. The numbers are added to on the real
 // site alone (CFG.SITE): on localhost and on the home Wi-Fi address they are read and shown,
-// never added to. If the counter cannot be reached the game carries on without it and the line
+// never added to, and GIVE A STAR says so. If the counter cannot be reached the game carries on without it and the line
 // on the start menu stays hidden.
 //
 // Abacus forgets a number that nobody has added to for 168 days.
@@ -20,9 +24,10 @@ window.Visits = (function () {
     const V = {};
     const COUNTER = 'https://abacus.jasoncameron.dev';
     const KEPT = 'td_counted';                       // on this device: the name it was counted under
+    const STARRED = 'td_starred';                    // on this device: the name its star was given under
     const TEST = read('td_counter');
     const NAME = TEST || 'bay-area-driver-1';        // what our two numbers are filed under at Abacus
-    V.players = null; V.games = null;
+    V.players = null; V.games = null; V.stars = null;
 
     function read(key) { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } }
 
@@ -49,6 +54,21 @@ window.Visits = (function () {
         line.textContent = text;
         line.style.display = 'block';
     }
+
+    // GIVE A STAR (ui.js). Answers with how it went: 'given' (V.stars is the new count),
+    // 'already' (this device gave its star before), 'offsite' (not the real site: nothing is
+    // counted here) or 'failed' (the counter did not answer: the player can try again).
+    V.starred = () => read(STARRED) === NAME;
+    V.star = function () {
+        if (V.starred()) return Promise.resolve('already');
+        if (!TEST && !onSite()) return Promise.resolve('offsite');
+        return ask('hit', 'stars').then(n => {
+            if (n === null) return 'failed';
+            V.stars = n;
+            try { localStorage.setItem(STARRED, NAME); } catch (e) {}
+            return 'given';
+        });
+    };
 
     // Called once the player is in (main.js, after the sign-in and the money screen).
     V.start = function () {
