@@ -360,8 +360,12 @@ window.Places = (function () {
         if (!view) {
             // the door through to the garage, in the back wall beside the kitchen: your cars, to pick the one parked outside
             room.box(0.9, 2.1, 0.06, 0x8a8f94, -2.4, 1.05, -3.04); room.glow(0.5, 0.16, 0.04, 0xffd24a, -2.4, 2.3, -3.02);
+            // the hatch in the floor by the front door: down to the lab (tech.js). A visitor can go down too.
+            room.box(1.0, 0.03, 0.7, 0x2a3038, 2.2, 0.115, 2.7); room.box(0.84, 0.02, 0.54, 0x55595e, 2.2, 0.135, 2.7);
+            room.glow(0.2, 0.03, 0.06, 0xff2a48, 2.2, 0.15, 2.48);
+            room.actions.push({ x: 2.2, z: 2.35, reach: 0.9, hatch: true, label: mine ? 'GO DOWN TO YOUR LAB' : 'GO DOWN TO THE LAB', run: () => { const down = lab(place); moveTo(down, down.actions.find(a => a.ladder).at); UI.toast(down.hint, 6000); } });
             if (!mine) {                                                    // a visitor: it is somebody else's house
-                room.hint = 'This is ' + place.guestOf + "'s house. " + (upper ? 'The stairs by the door go up to the bedrooms. ' : '') + 'E at the door to leave.';
+                room.hint = 'This is ' + place.guestOf + "'s house. " + (upper ? 'The stairs by the door go up to the bedrooms. ' : '') + 'The hatch in the floor by the front door goes down to the lab. E at the door to leave.';
                 return finishRoom(room, () => {});
             }
             if (!upper) room.actions.push({ x: 2.3, z: 1.3, reach: 1.3, label: 'REST', run: rest });
@@ -369,7 +373,7 @@ window.Places = (function () {
             const inHere = () => { const g = Shop.garaged(); return !!(g && place.key && g.key === place.key); };
             room.actions.push({ x: -2.4, z: -2.1, reach: 1.1, get label() { return inHere() ? 'DRIVE OUT OF THE GARAGE' : 'OPEN YOUR GARAGE'; },
                 run: () => { if (inHere()) Shop.driveOut(); else { UI.renderGarage(); document.getElementById('garage-modal').classList.add('open'); } } });
-            room.hint = 'Your own house. ' + (upper ? 'The stairs by the door go up to the bedrooms. ' : 'E at the bed rests. ') + 'E at the fridge opens your food, E at the grey door in the back wall opens your garage. E at the door to leave.';
+            room.hint = 'Your own house. ' + (upper ? 'The stairs by the door go up to the bedrooms. ' : 'E at the bed rests. ') + 'E at the fridge opens your food, E at the grey door in the back wall opens your garage, E at the hatch in the floor by the front door goes down to your lab. E at the door to leave.';
             return finishRoom(room, () => {});
         }
         // a viewing: the papers are on the table (E there to bid), and E anywhere else asks the realtor
@@ -429,7 +433,7 @@ window.Places = (function () {
     // into another player's house (multiplayer): they are told you have come in
     function enterFriend(friend) {
         const plan = friend.plan;
-        const place = { kind: 'visit', name: friend.name + "'S HOUSE", guestOf: friend.name, p: plan.p.clone(), centre: plan.centre.clone(), yaw: friend.city.heading + plan.facing * Math.PI / 2, floors: plan.floors, key: plan.key };
+        const place = { kind: 'visit', name: friend.name + "'S HOUSE", guestOf: friend.name, guestId: friend.id, p: plan.p.clone(), centre: plan.centre.clone(), yaw: friend.city.heading + plan.facing * Math.PI / 2, floors: plan.floors, key: plan.key };
         const room = ownHouse(place);
         P.inside = { place, room };
         Walk.enterRoom(room);
@@ -609,6 +613,77 @@ window.Places = (function () {
         c.fillStyle = '#222'; c.font = 'bold 13px Helvetica, Arial'; c.fillText('YOU ARE HERE', 262, 104); c.fillText('236', 262, 165); c.fillText('101', 100, 140); c.fillText('880', 246, 200); c.fillText('San Ramon', 306, 70); c.fillText('San Francisco', 24, 62); c.fillText('San Jose', 60, 244);
     };
     const boards = {};
+    // a name board: white letters on a dark plate with a coloured line under them
+    function nameBoard(title, line, wide) {
+        return boards[title] || (boards[title] = new THREE.MeshBasicMaterial({ map: Tex.textCanvas(wide, 96, (c, w, h) => { c.fillStyle = '#131d29'; c.fillRect(0, 0, w, h); c.fillStyle = line; c.fillRect(0, h - 8, w, 8); c.fillStyle = '#fff'; c.font = 'bold 54px Helvetica, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(title, w / 2, h / 2 - 2); }) }));
+    }
+    // The museum shop (tech.js): a counter in the front corner of floor 1, to the right as you
+    // come in. Vials of intense blood glow in the glass case; E at the counter opens the shop.
+    function museumShop(room) {
+        const x = 16, z = 12.6;
+        room.solid(4.4, 1.05, 1, 0x20262e, x, 0.53, z); room.box(4.6, 0.06, 1.2, 0xb81d3a, x, 1.08, z);
+        room.box(1.6, 0.34, 0.7, 0xdfe9ee, x - 1.1, 1.28, z);                                   // the glass case
+        for (let k = 0; k < 5; k++) { room.box(0.09, 0.2, 0.09, 0xf4f1ea, x - 1.6 + k * 0.25, 1.24, z); room.glow(0.07, 0.12, 0.07, 0xff2a48, x - 1.6 + k * 0.25, 1.22, z + 0.2); }
+        room.box(0.4, 0.3, 0.35, 0x33373d, x + 1.5, 1.26, z);                                   // the till
+        // shelves on the wall behind, with boxes of things for a lab
+        room.solid(4.4, 2.6, 0.4, 0x4a3524, x, 1.3, 14.7);
+        for (let r = 0; r < 3; r++) for (let k = 0; k < 7; k++) room.box(0.42, 0.4, 0.3, pick([0x2f6fe2, 0xf5a21e, 0x3fb24f, 0xd24fd0, 0xdfe3e8, 0xe2362f]), x - 1.8 + k * 0.6, 0.55 + r * 0.8, 14.45);
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.62), nameBoard('MUSEUM SHOP', '#ff2a48', 680)); sign.position.set(x, 3.1, 14.4); sign.rotation.y = Math.PI; room.group.add(sign);
+        room.actions.push({ x, z: 11.2, reach: 1.9, label: 'MUSEUM SHOP', run: () => Tech.open() });
+    }
+
+    // ---------- your lab ----------
+    // Under a house you own, in both game modes (tech.js): down the hatch by the front door.
+    // The bullet maker stands in the middle of the back bench from the start and turns a vial
+    // of intense blood into intense bullets. Round it, each on its own place on a bench, stand
+    // the lab things bought at the museum shop; a place whose thing is not bought yet is marked
+    // out with tape. You arrive at the foot of the ladder and go back up from there.
+    // In another player's house (place.guestOf) it is their lab: their things stand in it
+    // (their report says which, Shop.labOf), and the bullet maker is theirs to work, not yours.
+    const LAB_SPOTS = {                                                    // where each thing stands: x, z, and which way it faces
+        microscope: [-3.6, -2.95, 0], chem: [-2.0, -2.95, 0], computer: [2.0, -2.95, 0], plasma: [3.6, -2.95, 0],
+        arm: [-4.45, -0.5, Math.PI / 2], rocket: [-4.45, 1.4, Math.PI / 2], tesla: [4.45, -0.5, -Math.PI / 2]
+    };
+    function lab(place) {
+        const W = 10, D = 7, H = 3.3;
+        const room = startRoom(place, W, D, H, 0xdde4e8, 0x5f6b75, { noDoor: true, below: HOUSE_ROOM.below });
+        // benches along the back wall and both side walls (the right one stops short of the ladder)
+        room.solid(W - 0.2, 0.9, 0.9, 0x3a4048, 0, 0.45, -3.0); room.box(W - 0.2, 0.05, 0.95, 0xcfd6dc, 0, 0.93, -3.0);
+        room.solid(0.9, 0.9, 3.4, 0x3a4048, -4.5, 0.45, 0.45); room.box(0.95, 0.05, 3.4, 0xcfd6dc, -4.5, 0.93, 0.45);
+        room.solid(0.9, 0.9, 1.6, 0x3a4048, 4.5, 0.45, -0.5); room.box(0.95, 0.05, 1.6, 0xcfd6dc, 4.5, 0.93, -0.5);
+        // the bullet maker: a hopper for the vial, a red window, a chute, and a tray of bullets
+        const m = standOf(room, { x: 0, z: -3.0, turn: 0 }, 0.95);
+        m.box(1.3, 0.8, 0.7, 0x2a3038, 0, 0.4, -0.05); m.box(1.34, 0.06, 0.74, 0xb81d3a, 0, 0.83, -0.05);
+        m.cyl(0.16, 0.08, 0.22, 0x8a9098, -0.35, 0.97, -0.05); m.glow(0.09, 0.14, 0.09, 0xff2a48, -0.35, 1.0, -0.05);
+        m.glow(0.5, 0.3, 0.02, 0xff2a48, -0.25, 0.45, 0.31); m.box(0.3, 0.1, 0.3, 0x55595e, 0.4, 0.12, 0.42, [0.5, 0, 0]);
+        m.box(0.5, 0.04, 0.34, 0x8a9098, 0.4, 0.02, 0.62); for (let k = 0; k < 4; k++) m.glow(0.05, 0.05, 0.16, 0xff2a48, 0.25 + k * 0.1, 0.07, 0.62);
+        const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.36), nameBoard('BULLET MAKER', '#ff2a48', 680)); plate.position.set(0, 2.45, -D / 2 + 0.07); room.group.add(plate);
+        const guest = place.guestOf, theirs = guest ? Shop.labOf(place.guestId) : null;
+        const here = (id) => guest ? theirs.indexOf(id) >= 0 : Tech.has(id);
+        room.actions.push({ x: 0, z: -1.7, reach: 1.3, label: guest ? 'LOOK AT THE BULLET MAKER' : 'MAKE INTENSE BULLETS',
+            run: () => UI.toast(guest ? 'This is ' + guest + "'s bullet maker. It turns intense blood from the Tech Museum into intense bullets. Yours is under your own house." : Tech.make(), 6000) });
+        // the lab things, or the tape where one will stand
+        let have = 0;
+        Tech.LAB.forEach(x => {
+            const [sx, sz, turn] = LAB_SPOTS[x.id], k = standOf(room, { x: sx, z: sz, turn }, 0.95);
+            if (!here(x.id)) { [-0.34, 0.34].forEach(e => { k.box(0.03, 0.01, 0.56, 0xf2d21e, e, 0.01, 0); k.box(0.7, 0.01, 0.03, 0xf2d21e, 0, 0.01, e * 0.8); }); return; }
+            have++;
+            x.build(k);
+            const out = 1.25;                                              // you stand this far out from the bench
+            if (guest && x.id === 'computer') return;                      // (it counts its owner's things, not a visitor's)
+            room.actions.push({ x: sx + Math.sin(turn) * out, z: sz + Math.cos(turn) * out, reach: 1.0, label: x.label, run: () => UI.toast(x.use(), 6000) });
+        });
+        // a stool, a shelf of jars, and the ladder back up in the front right corner under a lit hatch
+        room.solid(0.4, 0.5, 0.4, 0x8a9098, 1.4, 0.25, -1.9);
+        room.box(2.4, 0.06, 0.3, 0x8a9098, -1.6, 1.9, -3.3); [0x3fd06a, 0x4aa8ff, 0xd24fd0, 0xf5a21e, 0xff2a48].forEach((c, i) => room.glow(0.14, 0.22, 0.14, c, -2.5 + i * 0.45, 2.05, -3.3));
+        [-0.25, 0.25].forEach(e => room.box(0.06, H, 0.06, 0x8a9098, 4.2 + e, H / 2, 3.38));
+        for (let k = 0; k < 9; k++) room.box(0.56, 0.04, 0.05, 0x8a9098, 4.2, 0.35 + k * 0.34, 3.38);
+        room.glow(0.9, 0.04, 0.9, 0xfff4d6, 4.2, H - 0.07, 2.95);
+        room.actions.push({ x: 4.0, z: 2.5, reach: 1.1, ladder: true, label: 'CLIMB BACK UP', run: () => { const up = ownHouse(place); moveTo(up, up.actions.find(a => a.hatch).at); } });
+        room.hint = (guest ? guest + "'s lab" : 'Your lab') + '. The bullet maker on the back bench turns intense blood into intense bullets' + (have < Tech.LAB.length ? '; the yellow tape marks where the lab things from the Tech Museum shop will stand' : '') + '. The ladder in the corner goes back up.';
+        return finishRoom(room, () => {});
+    }
+
     function museum(place, floor) {
         const M = MUSEUM, W = M.W, D = M.D, H = M.H[floor];
         const room = startRoom(place, W, D, H, [0xe8ecf0, 0xf6f3ec, 0xe6eef2][floor], [0x8d949c, 0x9a7a55, 0x70808c][floor], { noDoor: floor > 0, lamps: [[-11, 0], [11, 0]], lampReach: 30 });
@@ -616,7 +691,7 @@ window.Places = (function () {
         // more lights for so big a ceiling, and the floor's name high on the front wall
         for (let x = -16; x <= 16; x += 8) [-11, 0, 11].forEach(z => room.glow(1.6, 0.05, 0.5, 0xfff4d6, x, H - 0.08, z));
         const title = 'FLOOR ' + (floor + 1) + '   ' + FLOORS[floor];
-        const board = boards[title] || (boards[title] = new THREE.MeshBasicMaterial({ map: Tex.textCanvas(1024, 96, (c, w, h) => { c.fillStyle = '#131d29'; c.fillRect(0, 0, w, h); c.fillStyle = '#ff7a1a'; c.fillRect(0, h - 8, w, 8); c.fillStyle = '#fff'; c.font = 'bold 54px Helvetica, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(title, w / 2, h / 2 - 2); }) }));
+        const board = nameBoard(title, '#ff7a1a', 1024);
         const head = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 1.2), board); head.position.set(0, H - 0.9, D / 2 - 0.08); head.rotation.y = Math.PI; room.group.add(head);
         // the stairs: up in one back corner, down in the other (you come up where the floor below goes up)
         const upX = floor === 0 ? 19.8 : floor === 1 ? -19.8 : null, downX = floor === 1 ? 19.8 : floor === 2 ? -19.8 : null;
@@ -637,8 +712,9 @@ window.Places = (function () {
         if (floor === 0) {
             // the desk by the door, where the guide stands, and a bench on the other side
             room.solid(4, 1.05, 1, 0x20262e, -8, 0.53, 12.6); room.box(4.2, 0.06, 1.2, 0xff7a1a, -8, 1.08, 12.6);
-            room.actions.push({ x: -8, z: 11.2, reach: 1.9, label: 'ASK THE GUIDE', run: () => UI.toast('"Welcome to the Tech Museum! It is free. This floor is how machines work, floor 2 is the art gallery, floor 3 is how the Bay Area was built. The stairs are at the back on the right."', 9000) });
+            room.actions.push({ x: -8, z: 11.2, reach: 1.9, label: 'ASK THE GUIDE', run: () => UI.toast('"Welcome to the Tech Museum! It is free. This floor is how machines work, floor 2 is the art gallery, floor 3 is how the Bay Area was built. The stairs are at the back on the right, and the museum shop is in the corner on my left."', 9000) });
             room.solid(3.2, 0.45, 0.8, 0x6b4a32, 9, 0.23, 13.6);
+            museumShop(room);
             exhibit(room, S.back(-12), 'The robot', 'A robot only does what its program says, one step at a time. Sensors tell it where things are, and little motors in its joints do the moving.', k => {
                 k.box(0.9, 1.1, 0.5, 0xc9ced6, 0, 1.55, 0); k.box(0.6, 0.5, 0.5, 0xdfe3e8, 0, 2.4, 0); [-0.15, 0.15].forEach(x => k.glow(0.12, 0.12, 0.02, 0x4ad8ff, x, 2.45, 0.26));
                 k.cyl(0.02, 0.02, 0.3, 0x55595e, 0, 2.8, 0); k.ball(0.06, 0xe2362f, 0, 2.97, 0); k.glow(0.4, 0.25, 0.02, 0xffd24a, 0, 1.7, 0.26);
@@ -742,7 +818,7 @@ window.Places = (function () {
             };
         };
         finishRoom(room, () => {
-            if (floor === 0) { stander(room, -8, 13.4, Math.PI, { shirt: 0xff7a1a, pants: 0x20262e }); stander(room, 9.6, 13.5, Math.PI, null, true); }
+            if (floor === 0) { stander(room, -8, 13.4, Math.PI, { shirt: 0xff7a1a, pants: 0x20262e }); stander(room, 9.6, 13.5, Math.PI, null, true); stander(room, 16, 13.5, Math.PI, { shirt: 0xb81d3a, pants: 0x20262e }); }
             else stander(room, floor === 1 ? -0.6 : 0.7, 12.5, Math.PI, null, true);
             stander(room, (upX !== null ? upX : downX) - Math.sign(upX !== null ? upX : downX) * 2.6, -13.6, 0, { shirt: 0x1b2a44, pants: 0x1b2a44, style: 'cap' });   // the guard by the stairs
             for (let n = 0; n < 7; n++) walker(room, visitor(), 0, { loop: true });

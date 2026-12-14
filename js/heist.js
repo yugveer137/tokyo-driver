@@ -11,6 +11,10 @@
 //   1 cash jar   2 laptop   3 jewelry   4 safe      (the things to rob)
 // That is far bigger than the house it belongs to, so it is built 30 m under it (as the rooms of
 // a house you own are). robbery.js opens it with Heist.house(plan, opts) and runs Heist.update.
+//
+// Intense bullets (tech.js: made in your lab from intense blood bought at the Tech Museum) go
+// into the gun with L, or a tap on their box on the HUD. They are fat and red, one hit puts an
+// officer down, and each shot uses one up; with none left the gun is back on plain bullets.
 window.Heist = (function () {
     const H = { room: null };
     const COLS = 30, ROWS = 20, WALL_H = 2.6, STOREY = 6, BELOW = 30;
@@ -280,12 +284,13 @@ window.Heist = (function () {
         const d = Math.hypot(x1 - x0, z1 - z0) || 1, ox = -(z1 - z0) / d * 0.19, oz = (x1 - x0) / d * 0.19;
         return sight(g, x0, z0, x1, z1) && sight(g, x0 + ox, z0 + oz, x1 + ox, z1 + oz) && sight(g, x0 - ox, z0 - oz, x1 - ox, z1 - oz);
     }
-    function fire(fi, x, z, ux, uz, cop) {
-        const speed = cop ? COP_BULLET : BULLET;
-        const m = new THREE.Mesh(new THREE.BoxGeometry(cop ? 0.1 : 0.05, cop ? 0.1 : 0.05, cop ? 0.3 : 0.4), plain(cop ? '#ff6a3c' : '#ffe27a'));
+    // `strong`: an intense bullet (tech.js), fat and red, that puts an officer down with one hit
+    function fire(fi, x, z, ux, uz, cop, strong) {
+        const speed = cop ? COP_BULLET : BULLET, fat = cop ? 0.1 : strong ? 0.09 : 0.05;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(fat, fat, cop ? 0.3 : strong ? 0.6 : 0.4), plain(cop ? '#ff6a3c' : strong ? '#ff2a48' : '#ffe27a'));
         m.rotation.y = Math.atan2(ux, uz);
         floors[fi].group.add(m);
-        bullets.push({ fi, x, z, vx: ux * speed, vz: uz * speed, life: cop ? 3 : 1.2, cop, m });
+        bullets.push({ fi, x, z, vx: ux * speed, vz: uz * speed, life: cop ? 3 : 1.2, cop, strong, m });
     }
     function spark(fi, x, y, z, hex, size) {
         const s = glowSprite(hex, size); s.position.set(x - COLS / 2, y, z - ROWS / 2);
@@ -439,8 +444,8 @@ window.Heist = (function () {
                 }
                 for (const z of floors[b.fi].cops) {
                     if (z.down || Math.hypot(z.x - b.x, z.z - b.z) > 0.44) continue;
-                    b.dead = true; spark(b.fi, b.x, 1.25, b.z, 0xdfe6ff, 0.7);
-                    z.hp--; moveBody(g, z, b.vx / speed * 0.22, b.vz / speed * 0.22, ZH);
+                    b.dead = true; spark(b.fi, b.x, 1.25, b.z, b.strong ? 0xff3048 : 0xdfe6ff, b.strong ? 1.8 : 0.7);
+                    z.hp -= b.strong ? COP_HP : 1; moveBody(g, z, b.vx / speed * 0.22, b.vz / speed * 0.22, ZH);
                     alertCop(z);
                     if (z.hp <= 0) knockDown(floors[b.fi], z);
                     break;
@@ -473,8 +478,11 @@ window.Heist = (function () {
         m.onBeforeRender = (renderer) => renderer.clearDepth();
         kick.add(m);
         const flash = glowSprite(0xffc860, 0.22); flash.position.set(0.172, -0.16, -0.86); flash.renderOrder = 5001; flash.material.depthTest = false; flash.visible = false; kick.add(flash);
+        // a red line along the top of the slide while intense bullets are loaded
+        const line = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.008, 0.26), new THREE.MeshBasicMaterial({ color: 0xff2a48, depthTest: false, transparent: true, toneMapped: false, fog: false }));
+        line.position.set(0.172, -0.131, -0.62); line.renderOrder = 5001; line.visible = false; kick.add(line);
         kick.scale.setScalar(0.85);
-        g.userData = { kick, flash };
+        g.userData = { kick, flash, line };
         return g;
     }
 
@@ -495,6 +503,7 @@ window.Heist = (function () {
             #heist-hud .hh-hearts i { font-style: normal; color: #e5484d; } #heist-hud .hh-hearts i.gone { color: #3a3340; }
             #heist-hud .hh-floor { font-size: 0.85rem; letter-spacing: 0.06em; }
             #heist-hud .hh-loot { font-size: 0.85rem; color: #ffe27a; } #heist-hud .hh-loot span { font-size: 1.1rem; margin-left: 5px; opacity: 0.25; } #heist-hud .hh-loot span.got { opacity: 1; }
+            #heist-hud .hh-ammo { position: absolute; left: 16px; bottom: 100px; white-space: nowrap; font-size: 0.85rem; color: #ff8a98; pointer-events: auto; cursor: pointer; display: none; } #heist-hud .hh-ammo.in { background: rgba(150,10,30,0.85); color: #fff; }
             #heist-hud .hh-notice { position: absolute; left: 50%; bottom: 138px; transform: translateX(-50%); text-align: center; font-size: 0.8rem; color: #ffe27a; display: none; }
             #heist-hud .hh-notice .bar { height: 6px; width: 220px; margin: 5px auto 1px; background: #fff3; } #heist-hud .hh-notice .bar i { display: block; height: 100%; background: #ffe27a; }
             #heist-hud .hh-ring { position: absolute; left: 50%; top: 50%; width: 80px; height: 80px; margin: -40px 0 0 -40px; display: none; transform: rotate(-90deg); }
@@ -505,21 +514,34 @@ window.Heist = (function () {
             #heist-hud .hh-keys { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 0.75rem; font-weight: 600; opacity: 0.7; white-space: nowrap; text-shadow: 0 1px 2px #000; }
             #heist-hud .hh-black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.35s; }
             body.heist #minimap, body.heist #rob-map, body.heist #hud-walk, body.heist #hint { display: none !important; }
-            @media (max-width: 768px) { #heist-hud .hh-map { width: 132px; height: 88px; bottom: 170px; } #heist-hud .hh-top { gap: 5px; } #heist-hud .hh-keys { display: none; } #heist-hud .hh-box { padding: 4px 7px; } #heist-hud .hh-goal { font-size: 0.75rem; bottom: 40px; } }
+            @media (max-width: 768px) { #heist-hud .hh-map { width: 132px; height: 88px; bottom: 170px; } #heist-hud .hh-top { gap: 5px; } #heist-hud .hh-keys { display: none; } #heist-hud .hh-box { padding: 4px 7px; } #heist-hud .hh-goal { font-size: 0.75rem; bottom: 40px; } #heist-hud .hh-ammo { left: 8px; bottom: 178px; } }
         `;
         document.head.appendChild(css);
         const d = document.createElement('div'); d.id = 'heist-hud';
         d.innerHTML = '<div class="hh-hurt"></div><div class="hh-cross"></div>' +
-            '<div class="hh-top"><div class="hh-box hh-hearts"></div><div class="hh-box hh-floor"></div><div class="hh-box hh-loot"></div></div>' +
+            '<div class="hh-top"><div class="hh-box hh-hearts"></div><div class="hh-box hh-floor"></div><div class="hh-box hh-loot"></div></div><div class="hh-box hh-ammo"></div>' +
             '<div class="hh-box hh-notice">AN OFFICER IS NOTICING YOU — HIDE!<div class="bar"><i></i></div></div>' +
             '<svg class="hh-ring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="none" stroke="rgba(0,0,0,0.6)" stroke-width="7"/><circle class="arc" cx="40" cy="40" r="34" fill="none" stroke="#ffe27a" stroke-width="7" stroke-dasharray="213.6" stroke-dashoffset="213.6"/></svg>' +
             '<div class="hh-robbing"></div><div class="hh-float"></div><canvas class="hh-map" width="360" height="240"></canvas>' +
-            '<div class="hh-box hh-goal"></div><div class="hh-keys">W / S walk &nbsp; A / D turn &nbsp; SPACE shoot &nbsp; E at the front door leaves</div><div class="hh-black"></div>';
+            '<div class="hh-box hh-goal"></div><div class="hh-keys">W / S walk &nbsp; A / D turn &nbsp; SPACE shoot &nbsp; L intense bullets &nbsp; E at the front door leaves</div><div class="hh-black"></div>';
         document.body.appendChild(d);
         const q = s => d.querySelector(s);
         hud = { el: d, hurt: q('.hh-hurt'), hearts: q('.hh-hearts'), floor: q('.hh-floor'), loot: q('.hh-loot'), notice: q('.hh-notice'), bar: q('.hh-notice .bar i'),
-            ring: q('.hh-ring'), arc: q('.hh-ring .arc'), robbing: q('.hh-robbing'), float: q('.hh-float'), map: q('.hh-map'), goal: q('.hh-goal'), black: q('.hh-black') };
+            ring: q('.hh-ring'), arc: q('.hh-ring .arc'), robbing: q('.hh-robbing'), float: q('.hh-float'), map: q('.hh-map'), goal: q('.hh-goal'), black: q('.hh-black'), ammo: q('.hh-ammo') };
+        // intense bullets (tech.js) go into the gun and out again with L, or a tap on their box
+        hud.ammo.onclick = toggleLoad;
+        window.addEventListener('keydown', e => {
+            if (e.code !== 'KeyL' || e.repeat || !H.room || !window.Walk || Walk.room !== H.room) return;
+            if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+            toggleLoad();
+        });
     }
+    function toggleLoad() {
+        if (!window.Tech || over) return;
+        say(Tech.toggleLoad());
+    }
+    // a line in the middle of the screen for a couple of seconds
+    function say(text) { hud.float.textContent = text; H.floatT = 2.6; }
     // set a piece of the HUD only when what it says has changed
     function put(name, text, how) { if (hudKey[name] === text) return; hudKey[name] = text; how(text); }
     // the plan of a floor, drawn once: walls, furniture, the stairs and the front door
@@ -572,6 +594,11 @@ window.Heist = (function () {
         if (L) { hud.arc.setAttribute('stroke-dashoffset', (213.6 * (1 - Math.min(1, L.progress))).toFixed(1)); put('robbing', L.id, id => { hud.robbing.textContent = 'ROBBING THE ' + LOOT[id].name + '…'; }); }
         hud.hurt.style.opacity = Math.min(0.9, me.hurt * 1.6).toFixed(2);
         if (H.floatT > 0) { H.floatT -= dt; hud.float.style.opacity = Math.max(0, Math.min(1, H.floatT)).toFixed(2); }
+        const shots = window.Tech ? Tech.ammo() : 0, inGun = !!shots && Tech.loaded();
+        put('ammo', shots + (inGun ? 'in' : ''), () => {
+            hud.ammo.style.display = shots ? 'block' : 'none'; hud.ammo.classList.toggle('in', inGun);
+            hud.ammo.textContent = inGun ? 'INTENSE BULLETS LOADED  ' + shots : 'INTENSE BULLETS  ' + shots + '  (L loads)';
+        });
         put('goal', goal(), t => { hud.goal.textContent = t; hud.goal.style.color = left() ? '#f3f0ff' : '#8dffa0'; });
         drawMap();
     }
@@ -676,7 +703,9 @@ window.Heist = (function () {
             // shoot (Space): the noise brings every officer on the floor within earshot
             if (k.drift && me.cool <= 0) {
                 me.cool = COOLDOWN; me.flash = 0.07; me.recoil = 1;
-                fire(cur, me.x + fx * 0.47, me.z + fz * 0.47, fx, fz, false);
+                const strong = !!(window.Tech && Tech.shot());              // (an intense bullet, if they are loaded)
+                fire(cur, me.x + fx * 0.47, me.z + fz * 0.47, fx, fz, false, strong);
+                if (strong && !Tech.ammo()) say('That was your last intense bullet.');
                 floors[cur].cops.forEach(z => { if (!z.down && Math.hypot(z.x - me.x, z.z - me.z) < SHOT_NOISE) alertCop(z); });
             }
             // the front door and the stairs
@@ -707,6 +736,7 @@ window.Heist = (function () {
         gun.position.copy(camera.position); gun.quaternion.copy(camera.quaternion);
         u.kick.position.set(0.05 + sway * 0.006, -0.02 + Math.abs(sway) * 0.01 + me.recoil * 0.02, me.recoil * 0.06);
         u.flash.visible = me.flash > 0; gun.visible = !over;
+        u.line.visible = !!(window.Tech && Tech.loaded());
         showHud(dt);
     };
     // for tests from the console: where things are on the map

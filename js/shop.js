@@ -387,6 +387,8 @@ window.Shop = (function () {
         doorsUp = {}; others.forEach(p => (Array.isArray(p.open) ? p.open : []).slice(0, 6).forEach(key => { doorsUp[String(key)] = true; }));
         changed.filter((c, i) => changed.indexOf(c) === i).forEach(rebuildCity);
     };
+    // the lab things another player has (tech.js), for when you go down into their lab
+    S.labOf = (id) => { const p = others.find(o => o.id === id); return p && Array.isArray(p.lab) ? p.lab.slice(0, 12).map(String) : []; };
     // my garage doors that are up, for the others
     S.myOpen = () => Object.keys(garages).filter(key => !garages[key].friend && (garages[key].up || busy));
     // A house key is "city:i:j:side:k". One that comes from another player is checked before it
