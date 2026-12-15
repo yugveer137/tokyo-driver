@@ -10,8 +10,9 @@
 //                     the front door (places.js builds the room). The bullet maker is there from
 //                     the start. A vial makes 3 intense bullets, and one more for every lab
 //                     thing you have bought, so the lab is worth filling.
-//   ordered online    the ORDER BLOOD side button: you pick one of your houses and how many
-//                     vials, and a truck brings the box to that house's front door.
+//   ordered online    the ORDER ONLINE side button: you pick one of your houses and what you
+//                     want (vials of blood, or any of the lab things), and a truck brings the
+//                     box to that house's front door.
 //   the gun           heist.js asks Tech.loaded() and Tech.shot() for every shot; L in a house
 //                     loads and unloads (the box on its HUD does the same for a finger).
 //
@@ -50,12 +51,15 @@ window.Tech = (function () {
           build: k => { k.cyl(0.24, 0.26, 0.1, 0x22262c, 0, 0.05, 0); k.cyl(0.07, 0.07, 0.6, 0xc9793a, 0, 0.4, 0); k.cyl(0.2, 0.2, 0.08, 0xdfe3e8, 0, 0.74, 0); k.ball(0.11, 0xdfe3e8, 0, 0.8, 0); k.glow(0.03, 0.2, 0.03, 0xbfd8ff, 0.16, 0.92, 0, [0, 0, -0.7]); k.glow(0.03, 0.16, 0.03, 0xbfd8ff, -0.14, 0.9, 0.05, [0, 0, 0.8]); } }
     ];
 
+    const thingOf = (id) => T.LAB.find(x => x.id === id);
     function load() {
         if (state) return;
         const s = Save.get('tech', null) || {};
         state = { blood: Math.max(0, s.blood | 0), ammo: Math.max(0, s.ammo | 0), lab: Array.isArray(s.lab) ? s.lab.filter(id => T.LAB.some(x => x.id === id)) : [], loaded: !!s.loaded,
-            orders: Array.isArray(s.orders) ? s.orders.filter(o => o && o.key && o.n > 0) : [],       // on the truck: { key, address, city, n, left }
-            parcels: Array.isArray(s.parcels) ? s.parcels.filter(p => p && p.key && p.n > 0) : [] };  // at a front door: { key, address, n }
+            // on the truck: { key, address, city, n vials or thing: a lab thing's id, left }
+            orders: Array.isArray(s.orders) ? s.orders.filter(o => o && o.key && (o.n > 0 || thingOf(o.thing))) : [],
+            // in the box at a front door: { key, address, n vials, things: [ids] }
+            parcels: (Array.isArray(s.parcels) ? s.parcels : []).filter(p => p && p.key).map(p => ({ key: p.key, address: p.address, n: Math.max(0, p.n | 0), things: (Array.isArray(p.things) ? p.things : []).filter(thingOf) })).filter(p => p.n || p.things.length) };
     }
     function store() { Save.set('tech', state); }
 
@@ -108,7 +112,7 @@ window.Tech = (function () {
     T.buyThing = function (id) {
         load();
         const x = T.LAB.find(y => y.id === id);
-        if (!x || T.has(id) || !pay(x.price)) return;
+        if (!x || T.has(id) || T.coming(id) || !pay(x.price)) return;
         state.lab.push(id); store();
         UI.toast('The ' + x.name.toLowerCase() + ' is on its way to your lab. A vial now makes ' + T.perVial() + ' bullets.', 4000);
         T.render();
@@ -132,23 +136,33 @@ window.Tech = (function () {
         note.innerHTML = '<b>Intense blood</b> is what intense bullets are made of. Take it to your lab and the bullet maker there turns each vial into ' + T.perVial() + ' bullets (3, and one more for every lab thing you own). In a ROBBERY house press L to load them: one hit puts an officer down.<br>' +
             (home ? 'Your lab is under your house: the hatch in the floor by the front door.' : 'Your lab is under your house, and you have no house yet: BUY A HOUSE first. What you buy here waits for you.') +
             '<br>You have <b>' + state.blood + '</b> ' + (state.blood === 1 ? 'vial' : 'vials') + ' and <b>' + state.ammo + '</b> intense bullets.' +
-            '<br>You can also have it brought to your house by truck: the ORDER BLOOD button.';
+            '<br>You can also have all of this brought to your house by truck: the ORDER ONLINE button.';
         body.appendChild(note);
         row('Intense blood, 1 vial', VIAL + ' coins', 'BUY 1', VIAL, null, () => T.buyBlood(1));
         row('Intense blood, 5 vials', VIAL * 5 + ' coins', 'BUY 5', VIAL * 5, null, () => T.buyBlood(5));
         const head = document.createElement('div'); head.className = 'rent-note'; head.style.marginTop = '12px'; head.textContent = 'For your lab. Each thing makes the bullet maker give one more bullet from every vial.';
         body.appendChild(head);
-        T.LAB.forEach(x => row(x.name, x.what + '  ' + x.price + ' coins', 'BUY', x.price, T.has(x.id) ? 'IN YOUR LAB ✓' : null, () => T.buyThing(x.id)));
+        T.LAB.forEach(x => row(x.name, x.what + '  ' + x.price + ' coins', 'BUY', x.price, T.has(x.id) ? 'IN YOUR LAB ✓' : T.coming(x.id) ? 'ON ITS WAY ✓' : null, () => T.buyThing(x.id)));
     };
     T.open = function () { T.render(); document.getElementById('tech-modal').classList.add('open'); };
 
     // ---------- ordered online, brought to your door (the owner asked, Dec 2026) ----------
-    // You pick one of your houses and how many vials. A vial costs what it does at the museum and
-    // the truck is 5 coins an order. About a minute later the truck turns into the street, the
+    // You pick one of your houses and how many vials, or one of the lab things (he asked for those
+    // the same day: "all the other stuff, like computers"). Everything costs what it does at the
+    // museum and the truck is 5 coins an order. About a minute later the truck turns into the street, the
     // driver carries the box to the front door and drives off; walk up to the box to take it.
     // When you are not near the house to see it, the box is simply there when you get home.
     const TRUCK_FEE = 5, WAIT = 45;      // coins for the truck; seconds until it turns into the street
     const vials = (n) => n + (n === 1 ? ' vial' : ' vials');
+    // what is in an order or a box, in words: "5 vials of intense blood and the lab computer"
+    function whatIn(n, things) {
+        const parts = [n > 0 ? vials(n) + ' of intense blood' : null].concat((things || []).map(id => 'the ' + thingOf(id).name.toLowerCase())).filter(Boolean);
+        return parts.length > 2 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts.join(' and ');
+    }
+    const inOrder = (o) => whatIn(o.n, o.thing ? [o.thing] : []);
+    // a lab thing that is on the truck or in a box at a door: it cannot be bought twice
+    T.coming = (id) => { load(); return state.orders.some(o => o.thing === id) || state.parcels.some(p => p.things.indexOf(id) >= 0); };
+    const toLab = (id) => { if (state.lab.indexOf(id) < 0) state.lab.push(id); };
     const homes = () => (window.Shop && Shop.homes ? Shop.homes() : []);
     const homeOf = (key) => homes().find(h => h.key === key);
     const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -169,20 +183,33 @@ window.Tech = (function () {
         UI.toast('Ordered: ' + vials(n) + ' of intense blood. The truck will be at ' + h.address + ', ' + h.cityName + ' in about a minute.', 5000);
         T.renderOrder();
     };
+    T.orderThing = function (key, id) {
+        load();
+        const h = homeOf(key), x = thingOf(id);
+        if (!h) { UI.toast('Pick one of your houses for the truck to come to.'); return; }
+        if (!x || T.has(id) || T.coming(id) || !pay(x.price + TRUCK_FEE)) return;
+        state.orders.push({ key, address: h.address, city: h.cityName, n: 0, thing: id, left: WAIT });
+        store();
+        UI.toast('Ordered: the ' + x.name.toLowerCase() + '. The truck will be at ' + h.address + ', ' + h.cityName + ' in about a minute.', 5000);
+        T.renderOrder();
+    };
 
-    // the box is put down at the door (or, for a house you have sold meanwhile, sent on to you)
-    function deliver(o, seen) {
-        state.orders = state.orders.filter(x => x !== o);
+    // The box is put down at the door (or, for a house you have sold meanwhile, sent on to you).
+    // `list` is what one truck carries: the orders for one house.
+    function deliver(list, seen) {
+        const o = list[0], n = list.reduce((sum, x) => sum + x.n, 0), things = list.filter(x => x.thing).map(x => x.thing), what = whatIn(n, things);
+        state.orders = state.orders.filter(x => list.indexOf(x) < 0);
         if (!homeOf(o.key)) {
-            state.blood += o.n; store();
-            UI.toast('You no longer own ' + o.address + ', so the driver handed you the ' + vials(o.n) + ' of intense blood.', 5000);
+            state.blood += n; things.forEach(toLab); store();
+            UI.toast('You no longer own ' + o.address + ', so the driver handed you ' + what + '.', 5000);
             return;
         }
-        const there = state.parcels.find(p => p.key === o.key);
-        if (there) there.n += o.n; else state.parcels.push({ key: o.key, address: o.address, n: o.n });
-        store();
-        UI.toast(seen ? 'The driver left your box at the door: ' + vials(o.n) + ' of intense blood. Walk up to it to take it.'
-            : 'Your intense blood has arrived: the box is at the front door of ' + o.address + ', ' + o.city + '.', 5000);
+        let there = state.parcels.find(p => p.key === o.key);
+        if (!there) { there = { key: o.key, address: o.address, n: 0, things: [] }; state.parcels.push(there); }
+        there.n += n; things.forEach(id => there.things.push(id));
+        store(); dropBox(o.key);                                               // (the box is built again with what it holds now)
+        UI.toast(seen ? 'The driver left your box at the door: ' + what + '. Walk up to it to take it.'
+            : 'Your order has arrived: the box with ' + what + ' is at the front door of ' + o.address + ', ' + o.city + '.', 5000);
     }
 
     // where things go at a house: the truck's way along the street, where it stops, and the door
@@ -203,14 +230,14 @@ window.Tech = (function () {
     }
 
     // ---- the box at the door ----
-    function boxMesh(where, yaw) {
+    function boxMesh(where, yaw, text) {
         const g = new THREE.Group();
         const crate = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.46, 0.46), new THREE.MeshStandardMaterial({ color: 0xa01525, roughness: 0.6 }));
         crate.position.y = 0.23; crate.castShadow = true; g.add(crate);
         const tape = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.48, 0.1), new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.7 }));
         tape.position.y = 0.23; g.add(tape);
         if (window.Signs && Signs.nameFace) {
-            const label = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.34), Signs.nameFace('INTENSE BLOOD', '#7a0f1c'));
+            const label = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.34), Signs.nameFace(text, '#7a0f1c'));
             label.position.y = 0.95; label.userData.label = true; g.add(label);
         }
         g.position.copy(where); g.rotation.y = yaw;
@@ -228,11 +255,11 @@ window.Tech = (function () {
         state.parcels.slice().forEach(p => {
             const h = homeOf(p.key);
             if (!h) {                                                           // (the house was sold with the box still outside)
-                state.parcels = state.parcels.filter(x => x !== p); state.blood += p.n; store();
-                UI.toast('The ' + vials(p.n) + ' of intense blood left at ' + p.address + ' were sent on to you.', 5000);
+                state.parcels = state.parcels.filter(x => x !== p); state.blood += p.n; p.things.forEach(toLab); store();
+                UI.toast('The box left at ' + p.address + ' was sent on to you: ' + whatIn(p.n, p.things) + '.', 5000);
                 return;
             }
-            if (h.city.loaded && !boxes[p.key]) { const L = layout(h); boxes[p.key] = boxMesh(L.box, L.yaw); }
+            if (h.city.loaded && !boxes[p.key]) { const L = layout(h); boxes[p.key] = boxMesh(L.box, L.yaw, p.n ? 'INTENSE BLOOD' : 'FOR YOUR LAB'); }
             else if (!h.city.loaded) dropBox(p.key);
         });
         Object.keys(boxes).forEach(key => { if (!state.parcels.some(p => p.key === key)) dropBox(key); });
@@ -242,8 +269,9 @@ window.Tech = (function () {
         const key = Object.keys(boxes).find(k => flat(boxes[k].position, Walk.pos) < 2.3 && Math.abs(boxes[k].position.y - Walk.pos.y) < 2.5);
         if (!key) return;
         const p = state.parcels.find(x => x.key === key); if (!p) return;
-        state.parcels = state.parcels.filter(x => x !== p); state.blood += p.n; store(); dropBox(key);
-        UI.toast('You took ' + vials(p.n) + ' of intense blood out of the box. You have ' + state.blood + ' now. The lab is down the hatch by the front door.', 5000);
+        state.parcels = state.parcels.filter(x => x !== p); state.blood += p.n; p.things.forEach(toLab); store(); dropBox(key);
+        UI.toast('You took ' + whatIn(p.n, p.things) + ' out of the box.' + (p.n ? ' You have ' + vials(state.blood) + ' now.' : '') +
+            (p.things.length ? ' Your lab has ' + (p.things.length === 1 ? 'it' : 'them') + ' set up: a vial makes ' + T.perVial() + ' bullets now.' : '') + ' The lab is down the hatch by the front door.', 6000);
     }
 
     // ---- the truck ----
@@ -260,7 +288,10 @@ window.Tech = (function () {
         body.addShape(new CANNON.Box(new CANNON.Vec3(1.15, 1.2, TRUCK_LONG / 2)), new CANNON.Vec3(0, 1.35, 0));
         game.world.addBody(body);
         UI.toast('The intense blood truck is turning into ' + o.address.replace(/^\d+\s+/, '') + '.', 4000);
-        return { o, h, L, car, body, phase: 'drive', aim: L.stop, held: 0, shift: 0, man: null, pause: 0 };
+        // (everything else for this house that is due within a few seconds rides along)
+        const os = state.orders.filter(x => x.key === o.key && x.left <= 15);
+        os.forEach(x => { x.left = 0; });
+        return { os, h, L, car, body, phase: 'drive', aim: L.stop, held: 0, shift: 0, man: null, pause: 0 };
     }
     function endTruck() {
         if (!run) return;
@@ -314,15 +345,15 @@ window.Tech = (function () {
     }
     function truck(dt) {
         if (!run.h.city.loaded) {                                                // (the city was taken down round it)
-            const o = run.o, owed = run.phase === 'drive' || run.phase === 'carry';
-            endTruck(); if (owed) deliver(o, false);
+            const os = run.os, owed = run.phase === 'drive' || run.phase === 'carry';
+            endTruck(); if (owed) deliver(os, false);
             return;
         }
         const c = run.car;
         if (run.phase === 'drive') {
             // there, or held up close enough to walk it from here; held up far off, the box just arrives
             const near = flat(c.position, run.L.stop) < 40;
-            if (run.held > 6 && !near) { const o = run.o; endTruck(); deliver(o, false); return; }
+            if (run.held > 6 && !near) { const os = run.os; endTruck(); deliver(os, false); return; }
             if (roll(dt) || (run.held > 3 && near)) {
                 run.phase = 'carry'; run.held = 0;
                 const man = Peds.person(Object.assign(Peds.lookFor('the intense blood driver'), { shirt: 0x7a0f1c, pants: 0x1c1c22 }));
@@ -335,7 +366,7 @@ window.Tech = (function () {
         } else if (run.phase === 'carry') {
             if (step(run.man, run.L.door, dt)) {
                 const crate = run.man.userData.crate; run.man.remove(crate); crate.geometry.dispose(); crate.material.dispose();
-                deliver(run.o, true); doors();
+                deliver(run.os, true); doors();
                 run.phase = 'back'; run.pause = 1.2;
             }
         } else if (run.phase === 'back') {
@@ -360,7 +391,7 @@ window.Tech = (function () {
                 const h = homeOf(due.key);
                 // seen from near the house: the truck comes; from far away the box is just there
                 if (h && h.city.loaded && flat(h.spot, me()) < 350 && window.Peds) run = startTruck(due, h);
-                else { deliver(due, false); doors(); }
+                else { deliver(state.orders.filter(x => x.key === due.key && x.left <= 15), false); doors(); }
             }
         }
         if (frame++ % 30 === 0) doors();
@@ -374,9 +405,9 @@ window.Tech = (function () {
         shownAt = Date.now();
         const el = document.getElementById('order-status'); if (!el) return;
         const lines = [];
-        state.orders.forEach(o => lines.push('🚚 ' + vials(o.n) + ' on the way to <b>' + o.address + ', ' + o.city + '</b>: ' +
-            (run && run.o === o ? 'the truck is in your street now' : o.left > 0 ? 'the truck comes in ' + Math.ceil(o.left) + ' s' : 'the truck is next')));
-        state.parcels.forEach(p => lines.push('📦 ' + vials(p.n) + ' waiting in the box at the front door of <b>' + p.address + '</b>: walk up to it'));
+        state.orders.forEach(o => lines.push('🚚 ' + inOrder(o) + ' on the way to <b>' + o.address + ', ' + o.city + '</b>: ' +
+            (run && run.os.indexOf(o) >= 0 ? 'the truck is in your street now' : o.left > 0 ? 'the truck comes in ' + Math.ceil(o.left) + ' s' : 'the truck is next')));
+        state.parcels.forEach(p => lines.push('📦 ' + whatIn(p.n, p.things) + ' waiting in the box at the front door of <b>' + p.address + '</b>: walk up to it'));
         el.style.display = lines.length ? '' : 'none';
         el.innerHTML = lines.join('<br>');
     }
@@ -386,7 +417,7 @@ window.Tech = (function () {
         const coins = document.getElementById('order-coins'); if (coins) coins.textContent = Game.state.coins + ' coins';
         body.innerHTML = '';
         const add = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; body.appendChild(d); return d; };
-        add('rent-note', '<b>Intense blood, brought to your house.</b> A vial is <b>' + VIAL + ' coins</b>, the same as at the Tech Museum, and the truck is <b>' + TRUCK_FEE + ' coins</b> an order. ' +
+        add('rent-note', '<b>Intense blood and things for your lab, brought to your house.</b> A vial is <b>' + VIAL + ' coins</b> and the lab things cost what they do at the Tech Museum; the truck is <b>' + TRUCK_FEE + ' coins</b> an order. ' +
             'It comes in about a minute and the driver leaves the box at your front door. You have <b>' + state.blood + '</b> ' + (state.blood === 1 ? 'vial' : 'vials') + ' now.');
         const stat = add('rent-note', ''); stat.id = 'order-status'; status();
         const list = homes();
@@ -419,6 +450,17 @@ window.Tech = (function () {
             const b = document.createElement('button'); b.className = 'toggle-btn'; b.textContent = 'ORDER ' + n;
             b.disabled = cost > Game.state.coins; if (b.disabled) b.style.opacity = 0.5;
             b.onclick = () => T.order(chosen, n);
+            r.appendChild(say); r.appendChild(b); body.appendChild(r);
+        });
+        // the things for the lab, the same seven the museum shop sells
+        add('own-head', 'FOR YOUR LAB: EACH ONE MAKES A VIAL GIVE ONE MORE BULLET').style.marginTop = '14px';
+        T.LAB.forEach(x => {
+            const cost = x.price + TRUCK_FEE, done = T.has(x.id) ? 'IN YOUR LAB ✓' : T.coming(x.id) ? 'ON ITS WAY ✓' : null;
+            const r = document.createElement('div'); r.className = 'own-row';
+            const say = document.createElement('span'); say.innerHTML = '<b>' + x.name + '</b>\n' + x.what + '  ' + cost + ' coins  (' + x.price + ' + ' + TRUCK_FEE + ' for the truck)';
+            const b = document.createElement('button'); b.className = 'toggle-btn'; b.textContent = done || 'ORDER';
+            b.disabled = !!done || cost > Game.state.coins; if (b.disabled) b.style.opacity = 0.5;
+            b.onclick = () => T.orderThing(chosen, x.id);
             r.appendChild(say); r.appendChild(b); body.appendChild(r);
         });
     };
