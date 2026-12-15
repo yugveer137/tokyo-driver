@@ -72,7 +72,7 @@ window.Robbery = (function () {
         const copOutside = R.inside && !R.inside.room.awake && Police.car && Police.state === 'watch' && Police.car.mesh.position.distanceTo(R.inside.room.doorOut) < COP_SEES;   // (the car that would see you step out)
         const inside = R.jail ? (R.jail.sneaking ? ' — SNEAKING OUT: walk, don\'t run' : ' — IN JAIL (press SNEAK)') : R.inside ? (R.inside.room.heist ? ' — INSIDE: stay out of the flashlights' : R.inside.room.awake ? ' — THEY ARE AWAKE: get out!' : ' — INSIDE: sneak (walk, don\'t run)' + (copOutside ? ' — a patrol car is right outside: wait for it to pass' : '')) : '';
         const crew = R.friends.length ? ' — ' + R.friends.map(f => { const tn = f.target ? f.target.name : 'a house'; return f.name + ': ' + (f.state === 'drive' ? 'driving to ' + tn : f.state === 'walk' ? 'walking to ' + tn : f.state === 'inside' ? 'inside ' + tn : f.state === 'back' ? 'back to the car' : f.state === 'wait' ? 'waiting' : f.state === 'come' ? 'coming' : f.state === 'riding' ? 'riding with you' : f.state === 'police' ? 'after the cops' : 'behind you'); }).join(', ') : '';   // (a target can be cleared mid-trip: never read through null)
-        hud.textContent = 'ROBBERY — Level ' + R.level + ': ' + R.city.name + ' — ' + (R.targets.length - left) + '/' + R.targets.length + ' robbed' + inside + crew + (R.active ? ' — ROBBING ' + Math.ceil(ROB_TIME - R.active.t) + 's' : '') + (Police.state === 'chase' && Police.wanted ? ' — WANTED: lose the police!' : '');
+        hud.textContent = 'ROBBERY — Level ' + R.level + ': ' + R.city.name + together() + ' — ' + (R.targets.length - left) + '/' + R.targets.length + ' robbed' + inside + crew + (R.active ? ' — ROBBING ' + Math.ceil(ROB_TIME - R.active.t) + 's' : '') + (Police.state === 'chase' && Police.wanted ? ' — WANTED: lose the police!' : '');
     }
     R.setEnabled = function (on) {
         // the world may not be built yet (a saved robbery mode kicks in at boot): try again shortly
@@ -245,18 +245,25 @@ window.Robbery = (function () {
     const opener = () => pick(['All right, let\'s see. ', 'Okay. ', 'Copy that. ', '', '', 'Got it. ', 'Right. ']);
     const carPos = () => new THREE.Vector3().copy(Car.body.position);      // (the physics body's vector is Cannon's, not three's)
     R.crew = null;                                                          // { trail, lastP } shared by both cars
+    // a friend's black car (Albert's is the sporty one) and the man himself, all in black
+    function crewCar(k) {
+        if (window.Models && Models.ready) return Models.car(k ? 'sedan' : 'sedan-sports', 0x141414, 4.4, { wheels: true });
+        const car = new THREE.Group();
+        const m = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.2, 4.3), new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.4, metalness: 0.5 })); m.position.y = 0.9; car.add(m);
+        return car;
+    }
+    const crewMan = () => Peds.person({ shirt: 0x1a1a1a, pants: 0x202020, hair: 0x111111 });
     R.callFriends = function () {
         if (!R.on) { UI.toast('Turn on ROBBERY first: SETTINGS > Game mode', 3000); return; }
         if (R.friends.length) { UI.toast('Albert and Benny are already behind you', 2000); return; }
         const yaw = Car.yaw(), cp = carPos();
         R.crew = { trail: [], lastP: cp.clone() };
         R.friends = CREW_NAMES.map((name, k) => {
-            const car = (window.Models && Models.ready) ? Models.car(k ? 'sedan' : 'sedan-sports', 0x141414, 4.4, { wheels: true }) : new THREE.Group();
-            if (!(window.Models && Models.ready)) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.2, 4.3), new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.4, metalness: 0.5 })); m.position.y = 0.9; car.add(m); }
+            const car = crewCar(k);
             const p = cp.clone().add(new THREE.Vector3(-Math.sin(yaw) * (14 + 10 * k), 0, -Math.cos(yaw) * (14 + 10 * k)));
             p.y = Walk.groundY(p.x, p.z, cp.y);
             car.position.copy(p); car.rotation.y = yaw; scene.add(car);
-            const ped = Peds.person({ shirt: 0x1a1a1a, pants: 0x202020, hair: 0x111111 }); ped.visible = false; scene.add(ped);
+            const ped = crewMan(); ped.visible = false; scene.add(ped);
             return { name, k, mesh: ped, car: { mesh: car, pos: p.clone(), yaw }, state: 'follow', target: null, route: null, t: 0, order: null, thread: [] };
         });
         UI.toast('Albert and Benny pull up behind you, each in his own car. Near the houses they drive off and rob on their own. MESSAGES to give them orders.', 5000);
@@ -339,7 +346,7 @@ window.Robbery = (function () {
         const me = (window.Walk && Walk.active) ? Walk.pos : carPos();
         const nearest = R.targets.filter(t => !t.robbed && !t.spooked && !t.big && !t.station).sort((a, b) => a.p.distanceTo(me) - b.p.distanceTo(me))[0];
         const mine = nearest && nearest.p.distanceTo(me) < 80 ? nearest : null;
-        const free = R.targets.filter(t => !t.robbed && !t.spooked && !t.big && !t.station && t !== mine && !t.crewOf && t.p.distanceTo(f.car.pos) < 700);
+        const free = R.targets.filter(t => !t.robbed && !t.spooked && !t.big && !t.station && t !== mine && !t.crewOf && !takenByOthers[t.id] && t.p.distanceTo(f.car.pos) < 700);
         free.sort((a, b) => a.p.distanceTo(f.car.pos) - b.p.distanceTo(f.car.pos));
         return free[0] || null;
     }
@@ -521,6 +528,7 @@ window.Robbery = (function () {
     };
 
     R.update = function (dt) {
+        moveCrews(dt);
         if (!R.on) return;
         pulse += dt;
         updateMap(); updateFriends(dt); updateNextCity(); updateJail(dt); updateGetMoney();
@@ -560,6 +568,126 @@ window.Robbery = (function () {
         }
         updateHud();
     };
+    // ---------- the same robbery for everyone in a room ----------
+    // The owner asked (Dec 2026): in a room, the level of whoever has done the most comes up on
+    // the other screens too, so you are all doing the same robbery, and each of you can call his
+    // own robber friends, so two players are six people.
+    // Every player in ROBBERY mode adds `rob` to the report of his car (multiplayer.js):
+    //   l   his level           d   the houses of that level that are done
+    //   b   the houses he or his friends are busy in or on the way to
+    //   f   his friends, each [which, car x, y, z, heading, on foot 0/1, x, y, z, heading, walking 0/1]
+    // and Multiplayer hands everybody's to `R.hear` every frame. A higher level than mine is
+    // taken over with its done houses (the save as it was is backed up first), though never in
+    // the middle of a house or the cells; at the same level the done houses are pooled, so a
+    // house one of you or his friends robbed is robbed for all. Another player's friends are
+    // drawn as he reports them, and they take orders from nobody but him.
+    const others = {};                                                     // by player id: { name, level, crew: [...] }
+    let takenByOthers = {};                                                // houses another player's lot are at: my friends leave them alone
+    const round2 = (v) => Math.round(v * 100) / 100;
+    const ids = (list) => Array.isArray(list) ? list.slice(0, 12).filter(x => typeof x === 'string' && x.length < 60) : [];
+    R.mine = function () {
+        if (!R.on) return null;
+        const busy = R.targets.filter(t => !t.robbed && (t.crewOf || (R.inside && R.inside.t === t))).map(t => t.id);
+        const crew = R.friends.filter(f => f.state !== 'riding').map(f => {   // (a friend whose car I am driving is the car the others already see)
+            const c = f.car.pos, m = f.mesh;
+            return [f.k, round2(c.x), round2(c.y), round2(c.z), round2(f.car.yaw), m.visible ? 1 : 0, round2(m.position.x), round2(m.position.y), round2(m.position.z), round2(m.rotation.y), f.state === 'walk' || f.state === 'back' ? 1 : 0];
+        });
+        return { l: R.level, d: R.done.slice(0, 12), b: busy, f: crew };
+    };
+    // list: [{ id, name, rob }], one per other player in the room (rob is missing for one who is just driving)
+    R.hear = function (list) {
+        const here = {};
+        takenByOthers = {};
+        (list || []).forEach(p => {
+            const r = p.rob; if (!r || typeof r !== 'object') return;
+            here[p.id] = true;
+            const o = others[p.id] || (others[p.id] = { crew: [], level: 0 });
+            o.name = p.name || 'A player';
+            showCrew(o, Array.isArray(r.f) ? r.f : []);
+            const level = Math.floor(Number(r.l));
+            if (!R.on || !(level >= 1 && level < 1e6)) { o.level = 0; return; }
+            ids(r.b).forEach(id => { takenByOthers[id] = true; });
+            if (level > R.level) {
+                // (one level on from the level we shared: they finished it, and the bonus is mine too)
+                if (!joinLevel(level, ids(r.d), o.name, o.level === R.level && level === R.level + 1)) return;
+            } else if (level === R.level) ids(r.d).forEach(id => doneByOther(id, o.name));
+            o.level = level;
+        });
+        Object.keys(others).forEach(id => { if (!here[id]) { others[id].crew.forEach(dropCrewman); delete others[id]; } });
+    };
+    // the higher level comes up on my screen too. False if it has to wait (I am in the middle of something).
+    function joinLevel(level, done, name, finished) {
+        if (R.inside || R.jail || R.active || (window.Walk && (Walk.cuffed || Walk.ride))) return false;
+        const bonus = finished ? 200 + R.level * 100 : 0;
+        if (bonus) Game.addCoins(bonus); else Save.backup();                // (skipping levels: the save as it was can be had back from SAVES)
+        R.level = level; R.done = done.filter(id => id.indexOf(level + ':') === 0); R.levelDone = false; save();
+        setup();
+        UI.toast(finished ? 'Level complete, together with ' + name + '! +' + bonus + ' bonus. Level ' + R.level + ': ' + R.city.name + ' is open — press NEXT CITY.'
+                          : name + ' is on level ' + level + ', so now you are too: ' + R.city.name + '. You are doing the same robbery.', 6500);
+        return true;
+    }
+    // another player (or one of his friends) has done a house of my level: it is done for me too
+    function doneByOther(id, name) {
+        if (R.done.indexOf(id) !== -1) return;
+        const t = R.targets.find(x => x.id === id); if (!t || t.robbed) return;
+        t.robbed = true; R.done.push(id); if (t.mesh) { scene.remove(t.mesh); t.mesh = null; }
+        save();
+        UI.toast(name + ' robbed ' + t.name + '.', 3000);
+        checkLevel(true);
+    }
+    // who is on my level with me, for the line at the top
+    function together() {
+        const names = Object.keys(others).filter(id => others[id].level === R.level).map(id => others[id].name);
+        return names.length ? ' — together with ' + names.join(' and ') : '';
+    }
+    // another player's friends: a black car each, the man when he is out of it, and a name over both
+    function showCrew(o, rows) {
+        rows = rows.slice(0, CREW_NAMES.length).filter(r => Array.isArray(r) && r.length >= 11 && r.every(v => typeof v === 'number' && isFinite(v)));
+        while (o.crew.length > rows.length) dropCrewman(o.crew.pop());
+        rows.forEach((r, n) => {
+            const c = o.crew[n] || (o.crew[n] = makeCrewman(r[0] ? 1 : 0, o.name));
+            c.carTo.set(r[1], r[2], r[3]); c.carYaw = r[4]; c.onFoot = !!r[5]; c.pedTo.set(r[6], r[7], r[8]); c.pedYaw = r[9]; c.walking = !!r[10];
+        });
+    }
+    function makeCrewman(k, boss) {
+        const label = CREW_NAMES[k] + ' · ' + boss;
+        const face = Tex.textCanvas(256, 64, (ctx, W, H) => {
+            ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.beginPath(); ctx.roundRect(4, 4, W - 8, H - 8, 8); ctx.fill();
+            ctx.fillStyle = '#ff9a3c'; ctx.font = 'bold ' + Math.min(28, Math.floor(380 / label.length)) + 'px monospace'; ctx.textAlign = 'center'; ctx.fillText(label, W / 2, 42);
+        });
+        const mat = new THREE.MeshBasicMaterial({ map: face, transparent: true, depthTest: false });
+        const car = crewCar(k), ped = crewMan();
+        const carTag = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 0.9), mat); carTag.position.y = 2.4; car.add(carTag);
+        const pedTag = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.48), mat); pedTag.position.y = 2.1; ped.add(pedTag);
+        ped.visible = false; scene.add(car); scene.add(ped);
+        return { car, ped, carTag, pedTag, mat, fresh: true, carTo: new THREE.Vector3(), carYaw: 0, pedTo: new THREE.Vector3(), pedYaw: 0, onFoot: false, walking: false };
+    }
+    function dropCrewman(c) {
+        scene.remove(c.car); scene.remove(c.ped);
+        c.carTag.geometry.dispose(); c.pedTag.geometry.dispose(); if (c.mat.map) c.mat.map.dispose(); c.mat.dispose();
+    }
+    // every frame: each one eases toward where his boss last said he was
+    const halfTurn = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+    function moveCrews(dt) {
+        const cam = window.game && game.camera;
+        Object.keys(others).forEach(id => others[id].crew.forEach(c => {
+            const jump = c.fresh || c.car.position.distanceTo(c.carTo) > 40;  // (fast travel: no sliding across the map)
+            if (jump) { c.car.position.copy(c.carTo); c.car.rotation.y = c.carYaw; }
+            else { c.car.position.lerp(c.carTo, 0.3); c.car.rotation.y += halfTurn(c.carYaw - c.car.rotation.y) * 0.3; }
+            if (c.onFoot) {
+                if (jump || !c.ped.visible || c.ped.position.distanceTo(c.pedTo) > 12) { c.ped.position.copy(c.pedTo); c.ped.rotation.y = c.pedYaw; }
+                else { c.ped.position.lerp(c.pedTo, 0.3); c.ped.rotation.y += halfTurn(c.pedYaw - c.ped.rotation.y) * 0.3; }
+                Peds.animate(c.ped, dt, c.walking, false);
+            }
+            c.ped.visible = c.onFoot; c.fresh = false;
+            if (cam) {                                                         // (the names face the camera)
+                c.carTag.quaternion.copy(c.car.quaternion).invert().multiply(cam.quaternion);
+                c.pedTag.quaternion.copy(c.ped.quaternion).invert().multiply(cam.quaternion);
+            }
+        }));
+    }
+    R.debugOthers = () => Object.keys(others).map(id => ({ id, name: others[id].name, level: others[id].level, crew: others[id].crew.length }));
+
     // the police caught you while wanted: the loot from this run is gone
     R.onCaught = function () { leaveHouse(true); if (!R.on || !R.loot) return; const lost = Math.min(R.loot, Game.state.coins); Game.addCoins(-lost); UI.toast('Busted! The police took back ' + lost + ' coins of loot.', 4000); R.loot = 0; };
 

@@ -323,6 +323,7 @@ window.Multiplayer = (function () {
             me.w = [Math.round(W.pos.x * 100) / 100, Math.round(W.pos.y * 100) / 100, Math.round(W.pos.z * 100) / 100, Math.round(W.yaw * 100) / 100, W.moving ? (W.running ? 2 : 1) : 0];
             if (W.room) me.rm = W.room.id || 'private';                      // indoors: which room (see `sameRoom`)
         }
+        if (window.Robbery && Robbery.mine) { const rob = Robbery.mine(); if (rob) me.rob = rob; }   // in ROBBERY mode: my level, the houses done, my robber friends
         if (window.Tech) me.lab = Tech.mine();                              // the things in my lab, for a visitor who goes down there
         if (window.Shop && Shop.myHouses) { me.own = Shop.myHouses(); me.gd = Shop.myOpen(); }   // the houses that are mine (name boards, visiting, garages), and which garage doors are up
         return me;
@@ -600,6 +601,8 @@ window.Multiplayer = (function () {
             c.mesh.userData.tag.quaternion.copy(c.mesh.quaternion).invert().multiply(game.camera.quaternion);
             showWalker(c, dt);
         });
+        // everybody's robbery, for robbery.js: the same level and houses on every screen, and their robber friends
+        if (window.Robbery && Robbery.hear) Robbery.hear(Object.keys(cars).map(id => ({ id, name: cars[id].label, rob: cars[id].d.rob })));
         // which houses belong to whom, for shop.js (now and then: it changes seldom)
         if (ownTimer++ % 10 === 0 && window.Shop && Shop.setOthers) Shop.setOthers(Object.keys(cars).map(id => ({ id, name: cars[id].label, keys: cars[id].d.own, open: cars[id].d.gd, lab: cars[id].d.lab })));
     };
