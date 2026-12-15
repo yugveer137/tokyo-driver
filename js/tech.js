@@ -205,7 +205,7 @@ window.Tech = (function () {
         if (!pay(T.orderCost(n))) return;
         state.orders.push({ key, address: h.address, city: h.cityName, n, left: WAIT });
         store();
-        UI.toast('Ordered: ' + vials(n) + ' of intense blood. The truck will be at ' + h.address + ', ' + h.cityName + ' in about a minute.', 5000);
+        UI.toast('ORDERED ✓  ' + vials(n) + ' of intense blood. The truck will be at ' + h.address + ', ' + h.cityName + ' in about a minute.', 5000);
         T.renderOrder();
     };
     T.orderThing = function (key, id) {
@@ -215,7 +215,7 @@ window.Tech = (function () {
         if (!x || T.has(id) || T.coming(id) || !pay(x.price + TRUCK_FEE)) return;
         state.orders.push({ key, address: h.address, city: h.cityName, n: 0, thing: id, left: WAIT });
         store();
-        UI.toast('Ordered: the ' + x.name.toLowerCase() + '. The truck will be at ' + h.address + ', ' + h.cityName + ' in about a minute.', 5000);
+        UI.toast('ORDERED ✓  the ' + x.name.toLowerCase() + '. The truck will be at ' + h.address + ', ' + h.cityName + ' in about a minute.', 5000);
         T.renderOrder();
     };
 
@@ -440,7 +440,14 @@ window.Tech = (function () {
         load();
         const body = document.getElementById('order-body'); if (!body) return;
         const coins = document.getElementById('order-coins'); if (coins) coins.textContent = Game.state.coins + ' coins';
+        // (an order draws the panel again: stay where the player was, also when the list of
+        // what is on the way has grown by a line, or the next click lands on the row above)
+        const scrolled = body.scrollTop, old = document.getElementById('order-status'), was = old ? old.offsetHeight : 0;
         body.innerHTML = '';
+        // an ORDER button: if anything goes wrong it is said in the panel, not lost
+        const tryTo = (what) => () => {
+            try { what(); } catch (e) { const el = document.getElementById('order-status'); if (el) { el.style.display = ''; el.textContent = 'That order did not go through: ' + (e && e.message ? e.message : e); } }
+        };
         const add = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; body.appendChild(d); return d; };
         add('rent-note', '<b>Intense blood and things for your lab, brought to your house.</b> A vial is <b>' + VIAL + ' coins</b> and the lab things cost what they do at the Tech Museum; the truck is <b>' + TRUCK_FEE + ' coins</b> an order. ' +
             'It comes in about a minute and the driver leaves the box at your front door. You have <b>' + state.blood + '</b> ' + (state.blood === 1 ? 'vial' : 'vials') + ' now.');
@@ -472,9 +479,9 @@ window.Tech = (function () {
             const cost = T.orderCost(n);
             const r = document.createElement('div'); r.className = 'own-row';
             const say = document.createElement('span'); say.innerHTML = '<b>Intense blood, ' + vials(n) + '</b>\n' + cost + ' coins  (' + VIAL * n + ' for the blood + ' + TRUCK_FEE + ' for the truck)';
-            const b = document.createElement('button'); b.className = 'toggle-btn'; b.textContent = 'ORDER ' + n;
+            const b = document.createElement('button'); b.className = 'toggle-btn'; b.textContent = cost > Game.state.coins ? 'NOT ENOUGH COINS' : 'ORDER ' + n;
             b.disabled = cost > Game.state.coins; if (b.disabled) b.style.opacity = 0.5;
-            b.onclick = () => T.order(chosen, n);
+            b.onclick = tryTo(() => T.order(chosen, n));
             r.appendChild(say); r.appendChild(b); body.appendChild(r);
         });
         // the things for the lab, the same seven the museum shop sells
@@ -483,11 +490,12 @@ window.Tech = (function () {
             const cost = x.price + TRUCK_FEE, done = T.has(x.id) ? 'IN YOUR LAB ✓' : T.coming(x.id) ? 'ON ITS WAY ✓' : null;
             const r = document.createElement('div'); r.className = 'own-row';
             const say = document.createElement('span'); say.innerHTML = '<b>' + x.name + '</b>\n' + x.what + '  ' + cost + ' coins  (' + x.price + ' + ' + TRUCK_FEE + ' for the truck)';
-            const b = document.createElement('button'); b.className = 'toggle-btn'; b.textContent = done || 'ORDER';
+            const b = document.createElement('button'); b.className = 'toggle-btn'; b.textContent = done || (cost > Game.state.coins ? 'NOT ENOUGH COINS' : 'ORDER');
             b.disabled = !!done || cost > Game.state.coins; if (b.disabled) b.style.opacity = 0.5;
-            b.onclick = () => T.orderThing(chosen, x.id);
+            b.onclick = tryTo(() => T.orderThing(chosen, x.id));
             r.appendChild(say); r.appendChild(b); body.appendChild(r);
         });
+        body.scrollTop = scrolled ? scrolled + stat.offsetHeight - was : 0;
     };
     T.openOrder = function () { T.renderOrder(); document.getElementById('order-modal').classList.add('open'); };
 

@@ -107,13 +107,14 @@
         @media (max-width: 500px) { #music-box { width: 204px; bottom: auto; top: 130px; left: 8px; } #music-box iframe { width: 204px; height: 115px; } .music-list { max-height: 58px; } }
         #hired-btn { display: none; order: 9; align-self: flex-start; pointer-events: auto; border: 1px solid #b78cff; border-radius: 10px; padding: 6px 10px; background: linear-gradient(135deg, #b78cff, #6a3fd6); color: #fff; font-weight: 800; font-size: 0.74rem; letter-spacing: 0.03em; cursor: pointer; }
         #hired-btn.low { background: linear-gradient(135deg, #ff5d5d, #c81e1e); border-color: #ff5d5d; }
+        #order-status { position: sticky; top: 0; z-index: 2; border: 1px solid #3fc46b; box-shadow: 0 6px 14px #0008; max-height: 96px; overflow-y: auto; }   /* (what is on the way stays in view while the list scrolls) */
         #order-type { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid #ffffff44; background: #0d1220; color: #fff; font-size: 0.9rem; }
         #hire-say { flex: 1; min-width: 180px; padding: 8px 10px; border-radius: 8px; border: 1px solid #ffffff44; background: #0d1220; color: #fff; font-size: 0.9rem; }
         #rental-btn.low { background: linear-gradient(135deg, #ff5d5d, #c81e1e); color: #fff; border-color: #ff5d5d; }
         #trial-btn { display: none; order: 9; align-self: flex-start; pointer-events: auto; border: 1px solid #ffd21e88; border-radius: 10px; padding: 6px 10px; background: rgba(18,24,38,0.9); color: #ffd21e; font-weight: 800; font-size: 0.72rem; letter-spacing: 0.03em; cursor: pointer; max-width: 300px; text-align: left; }
         #trial-over { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(8,12,22,0.94); color: #fff; text-align: center; z-index: 200; padding: 24px; }
         #trial-over b { font-size: 1.8rem; color: #ffd21e; } #trial-over span { font-size: 1rem; color: #c9d2e0; max-width: 30em; }
-        #toast { position: fixed; left: 50%; top: 26%; transform: translateX(-50%); background: #000a; border: 1px solid #fff3; border-radius: 10px; padding: 10px 18px; font-weight: 700; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+        #toast { position: fixed; left: 50%; top: 26%; transform: translateX(-50%); background: #000a; border: 1px solid #fff3; border-radius: 10px; padding: 10px 18px; font-weight: 700; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 70; }   /* (over an open panel, z 60: what a button in a panel answers was hidden behind it) */
         #toast.show { opacity: 1; }
         /* the Uber: the ride options over the map, the line that says where your ride is, and the fade as you get in and out */
         #map-homes { display: none; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 2px 8px; font-weight: 700; }
