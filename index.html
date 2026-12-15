@@ -107,6 +107,7 @@
         @media (max-width: 500px) { #music-box { width: 204px; bottom: auto; top: 130px; left: 8px; } #music-box iframe { width: 204px; height: 115px; } .music-list { max-height: 58px; } }
         #hired-btn { display: none; order: 9; align-self: flex-start; pointer-events: auto; border: 1px solid #b78cff; border-radius: 10px; padding: 6px 10px; background: linear-gradient(135deg, #b78cff, #6a3fd6); color: #fff; font-weight: 800; font-size: 0.74rem; letter-spacing: 0.03em; cursor: pointer; }
         #hired-btn.low { background: linear-gradient(135deg, #ff5d5d, #c81e1e); border-color: #ff5d5d; }
+        #order-type { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid #ffffff44; background: #0d1220; color: #fff; font-size: 0.9rem; }
         #hire-say { flex: 1; min-width: 180px; padding: 8px 10px; border-radius: 8px; border: 1px solid #ffffff44; background: #0d1220; color: #fff; font-size: 0.9rem; }
         #rental-btn.low { background: linear-gradient(135deg, #ff5d5d, #c81e1e); color: #fff; border-color: #ff5d5d; }
         #trial-btn { display: none; order: 9; align-self: flex-start; pointer-events: auto; border: 1px solid #ffd21e88; border-radius: 10px; padding: 6px 10px; background: rgba(18,24,38,0.9); color: #ffd21e; font-weight: 800; font-size: 0.72rem; letter-spacing: 0.03em; cursor: pointer; max-width: 300px; text-align: left; }
@@ -275,6 +276,7 @@
         <button class="side-btn" id="fix-btn" style="background: linear-gradient(135deg, #38d66b, #1f9a4a)">FIX CAR</button>
         <button class="side-btn" id="damage-btn" style="background: linear-gradient(135deg, #8a9bb0, #56677c)">DAMAGE</button>
         <button class="side-btn" id="shop-btn" style="background: linear-gradient(135deg, #ff9a3c, #e0661a)">SHOP</button>
+        <button class="side-btn" id="order-btn" style="background: linear-gradient(135deg, #d0283c, #7a0f1c); color: #fff">ORDER BLOOD</button>
         <button class="side-btn" id="house-btn" style="background: linear-gradient(135deg, #3fc46b, #1f8a4a)">BUY A HOUSE</button>
         <button class="side-btn" id="sell-btn" style="background: linear-gradient(135deg, #e0567a, #a82a50)">SELL HOUSE</button>
         <button class="side-btn" id="saves-btn" style="background: linear-gradient(135deg, #7a8ca8, #4a5a74)">SAVES</button>
@@ -423,6 +425,11 @@
     <div class="modal" id="tech-modal"><div class="modal-box" style="width:min(560px,94vw)">
         <div class="modal-head"><h2>MUSEUM SHOP</h2><span id="tech-coins" style="color:#ffd21e;font-weight:800"></span><button class="toggle-btn" data-close="tech-modal">CLOSE</button></div>
         <div class="modal-body" id="tech-body"></div>
+    </div></div>
+    <!-- intense blood ordered online and brought to one of your houses by truck (tech.js) -->
+    <div class="modal" id="order-modal"><div class="modal-box" style="width:min(560px,94vw)">
+        <div class="modal-head"><h2>ORDER INTENSE BLOOD</h2><span id="order-coins" style="color:#ffd21e;font-weight:800"></span><button class="toggle-btn" data-close="order-modal">CLOSE</button></div>
+        <div class="modal-body" id="order-body"></div>
     </div></div>
     <div class="modal" id="rent-modal"><div class="modal-box">
         <div class="modal-head"><h2>RENT A CAR</h2><span id="rent-coins" style="color:#ffd21e;font-weight:800"></span><button class="toggle-btn" data-close="rent-modal">CLOSE</button></div>

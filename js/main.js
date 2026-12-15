@@ -219,6 +219,7 @@
             Nav.update(dt);
             Rental.update(dt);
             Driver.update(dt);
+            Tech.update(dt);                                                   // (the truck that brings ordered intense blood, and the box at the door)
             Multiplayer.update(dt);
         }
         UI.update(fps);

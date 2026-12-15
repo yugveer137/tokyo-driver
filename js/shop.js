@@ -347,7 +347,8 @@ window.Shop = (function () {
     // (selfdrive.js): the address, the city, and the spot in the street outside.
     S.homes = () => houses.map(o => {
         const city = cityOf(o.city); if (!city) return null;
-        return { key: o.key, address: o.address, cityName: city.name, spot: kerb(city, planOf(o)) };
+        const plan = planOf(o);
+        return { key: o.key, address: o.address, cityName: city.name, spot: kerb(city, plan), city, plan };   // (city and plan for tech.js: the truck that brings intense blood)
     }).filter(Boolean);
     function driveTo(city, plan) {
         UI.closeModals();
