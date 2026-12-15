@@ -853,7 +853,11 @@ window.Places = (function () {
         if (P.inside) {
             const r = P.inside.room, me = Walk.pos;
             if (!r.noDoor && flat(me, r.doorIn) < 1.7) return r.door || { label: 'LEAVE', run: leave };
-            const a = r.actions.find(a => flat(me, a.at) < a.reach);
+            // the nearest thing in reach, not the first on the list: in the lab the machines stand
+            // 1.6 m apart, and between two of them E worked the wrong one (the owner got ghost
+            // drops when he was at the chemistry set, Dec 2026)
+            let a = null, best = Infinity;
+            r.actions.forEach(x => { const d = flat(me, x.at); if (d < x.reach && d < best) { best = d; a = x; } });
             return a ? { label: a.label, run: a.run } : r.anywhere || { label: '', run: () => UI.toast(r.hint, 2500) };
         }
         if (Walk.passenger) return { label: 'GET OUT', run: () => Walk.toggle(), key: 'G' };
