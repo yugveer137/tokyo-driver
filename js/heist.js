@@ -274,6 +274,7 @@ window.Heist = (function () {
     }
     // can he see you? Up close always; in his beam otherwise; once he is after you, from further off
     function copSees(g, z, dx, dz, dist) {
+        if (me.ghost > 0) return false;                                       // (ghost drops, from the lab's microscope)
         if (dist < 1.56) return sight(g, z.x, z.z, me.x, me.z);
         if (z.state === 'chase') return dist < 10 && sight(g, z.x, z.z, me.x, me.z);
         if (dist > VIEW || Math.abs(angDiff(Math.atan2(dz, dx), z.ang)) > CONE / 2) return false;
@@ -298,6 +299,7 @@ window.Heist = (function () {
     }
     function updateCop(fi, z, dt) {
         if (z.down) return;
+        if (z.stun > 0) { z.stun -= dt; z.moving = false; return; }           // (frozen by a stun zap)
         const g = floors[fi].grid;
         z.phase += dt; z.moving = false;
         z.alertT = Math.max(0, z.alertT - dt); z.confusedT = Math.max(0, z.confusedT - dt); z.flash = Math.max(0, z.flash - dt);
@@ -397,6 +399,7 @@ window.Heist = (function () {
         const g = z.g, u = g.userData;
         g.position.set(z.x - COLS / 2, 0, z.z - ROWS / 2);
         if (z.down) return;
+        z.cone.visible = !(z.stun > 0);                                       // (a frozen officer's flashlight is off)
         g.rotation.y = Math.PI / 2 - z.ang;
         const chase = z.state === 'chase';
         Peds.animate(g, dt, z.moving, false);
@@ -434,7 +437,10 @@ window.Heist = (function () {
                 if (b.cop) {
                     if (b.fi === cur && !over && Math.hypot(me.x - b.x, me.z - b.z) < 0.34) {
                         b.dead = true;
-                        if (me.inv <= 0) {
+                        if (me.inv <= 0 && me.shield > 0) {
+                            me.shield--; me.inv = 0.4; spark(cur, me.x, 1.2, me.z, 0x9a6bff, 1.8);
+                            say(me.shield ? 'The plasma shield stopped it: ' + me.shield + ' left' : 'The plasma shield stopped it, and is used up');
+                        } else if (me.inv <= 0) {
                             me.hp--; me.inv = 1.0; me.hurt = 0.6;
                             me.kx = b.vx / speed * 5; me.kz = b.vz / speed * 5;
                             if (me.hp <= 0) { over = true; if (opts.onDown) opts.onDown(); }
@@ -504,6 +510,9 @@ window.Heist = (function () {
             #heist-hud .hh-floor { font-size: 0.85rem; letter-spacing: 0.06em; }
             #heist-hud .hh-loot { font-size: 0.85rem; color: #ffe27a; } #heist-hud .hh-loot span { font-size: 1.1rem; margin-left: 5px; opacity: 0.25; } #heist-hud .hh-loot span.got { opacity: 1; }
             #heist-hud .hh-ammo { position: absolute; left: 16px; bottom: 100px; white-space: nowrap; font-size: 0.85rem; color: #ff8a98; pointer-events: auto; cursor: pointer; display: none; } #heist-hud .hh-ammo.in { background: rgba(150,10,30,0.85); color: #fff; }
+            #heist-hud .hh-gear { position: absolute; left: 16px; bottom: 140px; display: flex; flex-direction: column-reverse; gap: 4px; pointer-events: auto; }
+            #heist-hud .hh-gear div { font-size: 0.8rem; cursor: pointer; color: #cdb8ff; } #heist-hud .hh-gear b { color: #fff; margin-right: 5px; }
+            #heist-hud .hh-fx { position: absolute; left: 50%; bottom: 190px; transform: translateX(-50%); font-size: 0.85rem; color: #d9c8ff; display: none; }
             #heist-hud .hh-notice { position: absolute; left: 50%; bottom: 138px; transform: translateX(-50%); text-align: center; font-size: 0.8rem; color: #ffe27a; display: none; }
             #heist-hud .hh-notice .bar { height: 6px; width: 220px; margin: 5px auto 1px; background: #fff3; } #heist-hud .hh-notice .bar i { display: block; height: 100%; background: #ffe27a; }
             #heist-hud .hh-ring { position: absolute; left: 50%; top: 50%; width: 80px; height: 80px; margin: -40px 0 0 -40px; display: none; transform: rotate(-90deg); }
@@ -514,27 +523,69 @@ window.Heist = (function () {
             #heist-hud .hh-keys { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 0.75rem; font-weight: 600; opacity: 0.7; white-space: nowrap; text-shadow: 0 1px 2px #000; }
             #heist-hud .hh-black { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.35s; }
             body.heist #minimap, body.heist #rob-map, body.heist #hud-walk, body.heist #hint { display: none !important; }
-            @media (max-width: 768px) { #heist-hud .hh-map { width: 132px; height: 88px; bottom: 170px; } #heist-hud .hh-top { gap: 5px; } #heist-hud .hh-keys { display: none; } #heist-hud .hh-box { padding: 4px 7px; } #heist-hud .hh-goal { font-size: 0.75rem; bottom: 40px; } #heist-hud .hh-ammo { left: 8px; bottom: 178px; } }
+            @media (max-width: 768px) { #heist-hud .hh-map { width: 132px; height: 88px; bottom: 170px; } #heist-hud .hh-top { gap: 5px; } #heist-hud .hh-keys { display: none; } #heist-hud .hh-box { padding: 4px 7px; } #heist-hud .hh-goal { font-size: 0.75rem; bottom: 40px; } #heist-hud .hh-ammo { left: 8px; bottom: 178px; } #heist-hud .hh-gear { left: 8px; bottom: 214px; } }
         `;
         document.head.appendChild(css);
         const d = document.createElement('div'); d.id = 'heist-hud';
         d.innerHTML = '<div class="hh-hurt"></div><div class="hh-cross"></div>' +
-            '<div class="hh-top"><div class="hh-box hh-hearts"></div><div class="hh-box hh-floor"></div><div class="hh-box hh-loot"></div></div><div class="hh-box hh-ammo"></div>' +
+            '<div class="hh-top"><div class="hh-box hh-hearts"></div><div class="hh-box hh-floor"></div><div class="hh-box hh-loot"></div></div><div class="hh-box hh-ammo"></div><div class="hh-gear"></div><div class="hh-box hh-fx"></div>' +
             '<div class="hh-box hh-notice">AN OFFICER IS NOTICING YOU — HIDE!<div class="bar"><i></i></div></div>' +
             '<svg class="hh-ring" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" fill="none" stroke="rgba(0,0,0,0.6)" stroke-width="7"/><circle class="arc" cx="40" cy="40" r="34" fill="none" stroke="#ffe27a" stroke-width="7" stroke-dasharray="213.6" stroke-dashoffset="213.6"/></svg>' +
             '<div class="hh-robbing"></div><div class="hh-float"></div><canvas class="hh-map" width="360" height="240"></canvas>' +
-            '<div class="hh-box hh-goal"></div><div class="hh-keys">W / S walk &nbsp; A / D turn &nbsp; SPACE shoot &nbsp; L intense bullets &nbsp; E at the front door leaves</div><div class="hh-black"></div>';
+            '<div class="hh-box hh-goal"></div><div class="hh-keys">W / S walk &nbsp; A / D turn &nbsp; SPACE shoot &nbsp; L intense bullets &nbsp; 1-7 lab gadgets &nbsp; E at the front door leaves</div><div class="hh-black"></div>';
         document.body.appendChild(d);
         const q = s => d.querySelector(s);
         hud = { el: d, hurt: q('.hh-hurt'), hearts: q('.hh-hearts'), floor: q('.hh-floor'), loot: q('.hh-loot'), notice: q('.hh-notice'), bar: q('.hh-notice .bar i'),
-            ring: q('.hh-ring'), arc: q('.hh-ring .arc'), robbing: q('.hh-robbing'), float: q('.hh-float'), map: q('.hh-map'), goal: q('.hh-goal'), black: q('.hh-black'), ammo: q('.hh-ammo') };
+            ring: q('.hh-ring'), arc: q('.hh-ring .arc'), robbing: q('.hh-robbing'), float: q('.hh-float'), map: q('.hh-map'), goal: q('.hh-goal'), black: q('.hh-black'), ammo: q('.hh-ammo'), gear: q('.hh-gear'), fx: q('.hh-fx') };
         // intense bullets (tech.js) go into the gun and out again with L, or a tap on their box
         hud.ammo.onclick = toggleLoad;
+        // the lab's gadgets (tech.js): the number keys 1 to 7, or a tap on a gadget's box
+        hud.gear.onclick = (e) => { const b = e.target.closest('[data-key]'); if (b) useGear(b.dataset.key); };
         window.addEventListener('keydown', e => {
-            if (e.code !== 'KeyL' || e.repeat || !H.room || !window.Walk || Walk.room !== H.room) return;
+            if (e.repeat || !H.room || !window.Walk || Walk.room !== H.room) return;
             if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
-            toggleLoad();
+            if (e.code === 'KeyL') { toggleLoad(); return; }
+            const digit = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
+            if (digit && window.Tech) { const x = Tech.gear()[digit[1] - 1]; if (x.count) useGear(x.key); else say('No ' + x.name + ': the lab makes ' + (x.name.slice(-1) === 's' ? 'them' : 'it') + ' from a vial'); }
         });
+    }
+    // One of the lab's gadgets is used. Each machine down there makes a different one out of a
+    // vial of intense blood; a gadget that would do nothing just now is not used up.
+    function useGear(key) {
+        if (!window.Tech || over || !H.room || !Tech.gearCount(key)) return;
+        const F = floors[cur];
+        if (key === 'potion') {
+            if (me.hp >= MAX_HP) return say('You are not hurt.');
+            me.hp = Math.min(MAX_HP, me.hp + 3); say('Healing potion: 3 hearts back');
+        } else if (key === 'shield') {
+            me.shield += 3; say('Plasma shield up: it stops ' + me.shield + ' shots');
+        } else if (key === 'zap') {
+            const up = F.cops.filter(z => !z.down);
+            if (!up.length) return say('No officer on this floor to zap.');
+            up.forEach(z => { z.stun = 8; z.flash = 0; spark(cur, z.x, 1.3, z.z, 0xbfd8ff, 2.4); });
+            say('ZAP! The officers here are frozen for 8 seconds');
+        } else if (key === 'ghost') {
+            me.ghost = 12; say('Ghost drops: nobody can see you for 12 seconds');
+        } else if (key === 'grab') {
+            const near = loots.filter(L => !L.stolen && L.fi === cur && Math.hypot(L.x - me.x, L.z - me.z) < 8).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+            if (!near) return say('Nothing to grab within 8 m on this floor.');
+            steal(near);
+        } else if (key === 'shoes') {
+            me.fast = 15; say('Rocket shoes: twice as fast for 15 seconds');
+        } else if (key === 'hack') {
+            const after = []; floors.forEach(G => G.cops.forEach(z => { if (!z.down && z.state === 'chase') after.push(z); }));
+            if (!after.length) return say('No officer is after you.');
+            after.forEach(z => { z.state = 'patrol'; z.sus = 0; z.wait = 2; z.lost = 0; z.lookBase = z.ang; z.confusedT = 2; z.alertT = 0; });
+            say('Radio hack: the officers have forgotten you');
+        } else return;
+        Tech.spend(key);
+    }
+    // a glowing thing is yours
+    function steal(L) {
+        L.stolen = true; L.g.visible = false; spark(L.fi, L.x, 1.1, L.z, 0xffd84a, 2.2);
+        if (opts.stolen) opts.stolen.push(L.id);
+        hud.float.textContent = LOOT[L.id].name + ' STOLEN!  +' + L.coins + ' coins'; H.floatT = 2.2;
+        if (opts.onSteal) opts.onSteal(LOOT[L.id].name, L.coins, left());
     }
     function toggleLoad() {
         if (!window.Tech || over) return;
@@ -599,6 +650,13 @@ window.Heist = (function () {
             hud.ammo.style.display = shots ? 'block' : 'none'; hud.ammo.classList.toggle('in', inGun);
             hud.ammo.textContent = inGun ? 'INTENSE BULLETS LOADED  ' + shots : 'INTENSE BULLETS  ' + shots + '  (L loads)';
         });
+        // the lab's gadgets you carry, and the ones that are working now
+        const gear = window.Tech ? Tech.gear().filter(x => x.count) : [];
+        put('gear', gear.map(x => x.n + ':' + x.count).join(','), () => {
+            hud.gear.innerHTML = gear.map(x => '<div class="hh-box" data-key="' + x.key + '" title="' + x.does + '"><b>' + x.n + '</b>' + x.short + ' ×' + x.count + '</div>').join('');
+        });
+        const fx = [me.shield ? 'SHIELD ' + me.shield : '', me.ghost > 0 ? 'GHOST ' + Math.ceil(me.ghost) + 's' : '', me.fast > 0 ? 'ROCKET ' + Math.ceil(me.fast) + 's' : ''].filter(Boolean).join('  ·  ');
+        put('fx', fx, () => { hud.fx.style.display = fx ? 'block' : 'none'; hud.fx.textContent = fx; });
         put('goal', goal(), t => { hud.goal.textContent = t; hud.goal.style.color = left() ? '#f3f0ff' : '#8dffa0'; });
         drawMap();
     }
@@ -659,7 +717,7 @@ window.Heist = (function () {
         scene.add(root); root.updateMatrixWorld(true);
         if (!gun) gun = buildGun();
         scene.add(gun);
-        me = { x: 15, z: 18.4, ang: -Math.PI / 2, hp: MAX_HP, inv: 0, hurt: 0, cool: 0.4, flash: 0, recoil: 0, walk: 0, kx: 0, kz: 0 };
+        me = { x: 15, z: 18.4, ang: -Math.PI / 2, hp: MAX_HP, inv: 0, hurt: 0, cool: 0.4, flash: 0, recoil: 0, walk: 0, kx: 0, kz: 0, shield: 0, ghost: 0, fast: 0 };
         const at = (x, z, y) => root.localToWorld(new THREE.Vector3(x - COLS / 2, y || 0, z - ROWS / 2));
         const room = H.room = {
             heist: true, noRun: true, group: root, baseId: 'heist:' + plan.key, id: 'heist:' + plan.key + ':0',
@@ -697,6 +755,9 @@ window.Heist = (function () {
         if (moving) me.walk += dt * 9;
         me.inv = Math.max(0, me.inv - dt); me.hurt = Math.max(0, me.hurt - dt); me.cool = Math.max(0, me.cool - dt);
         me.flash = Math.max(0, me.flash - dt); me.recoil = Math.max(0, me.recoil - dt * 7);
+        me.ghost = Math.max(0, me.ghost - dt); me.fast = Math.max(0, me.fast - dt);
+        // rocket shoes: as far again as walk.js has already taken you this frame
+        if (me.fast > 0 && moving) { const way = k.fwd ? 1 : -1; moveBody(g, me, fx * way * 4 * dt, fz * way * 4 * dt, PH); place(); }
         // knocked back by a shot
         if (Math.abs(me.kx) + Math.abs(me.kz) > 0.05) { moveBody(g, me, me.kx * dt, me.kz * dt, PH); const damp = Math.pow(0.0015, dt); me.kx *= damp; me.kz *= damp; place(); }
         if (!over) {
@@ -717,12 +778,7 @@ window.Heist = (function () {
                 if (L.stolen) return;
                 if (L.fi === cur && Math.hypot(L.x - me.x, L.z - me.z) < ROB_RANGE) {
                     L.progress += dt / ROB_TIME;
-                    if (L.progress >= 1) {
-                        L.stolen = true; L.g.visible = false; spark(L.fi, L.x, 1.1, L.z, 0xffd84a, 2.2);
-                        if (opts.stolen) opts.stolen.push(L.id);
-                        hud.float.textContent = LOOT[L.id].name + ' STOLEN!  +' + L.coins + ' coins'; H.floatT = 2.2;
-                        if (opts.onSteal) opts.onSteal(LOOT[L.id].name, L.coins, left());
-                    }
+                    if (L.progress >= 1) steal(L);
                 } else L.progress = Math.max(0, L.progress - dt * 2);
             });
         }

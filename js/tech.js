@@ -13,53 +13,61 @@
 //   ordered online    the ORDER ONLINE side button: you pick one of your houses and what you
 //                     want (vials of blood, or any of the lab things), and a truck brings the
 //                     box to that house's front door.
+//   the lab machines  each lab thing also makes a gadget of its own out of a vial, for use in a
+//                     ROBBERY house with the number keys 1 to 7 (see MAKES below).
 //   the gun           heist.js asks Tech.loaded() and Tech.shot() for every shot; L in a house
 //                     loads and unloads (the box on its HUD does the same for a finger).
 //
-// Kept in the save key `tech`: { blood, ammo, lab: [ids], loaded, orders, parcels }.
+// Kept in the save key `tech`: { blood, ammo, lab: [ids], loaded, orders, parcels, gear: { key: how many } }.
 window.Tech = (function () {
     const T = {};
     const VIAL = 15;                 // coins for one vial of intense blood
     const BASE = 3;                  // intense bullets from one vial in an empty lab
     let state = null;
 
-    // The things for the lab. `slot` is where it stands down there (places.js), `build` draws it
-    // with the museum's own kit of shapes (box, cyl, ball, cone, glow, beam), on a bench top at
-    // y 0, seen from the front. `use` is what E in front of it tells you.
-    const pick = (list) => list[Math.floor(Math.random() * list.length)];
+    // The things for the lab. `build` draws one with the museum's own kit of shapes (box, cyl,
+    // ball, cone, glow, beam), on a bench top at y 0, seen from the front.
     T.LAB = [
-        { id: 'microscope', name: 'Microscope', price: 30, what: 'See what a drop of intense blood is made of.', label: 'LOOK THROUGH THE MICROSCOPE',
-          use: () => pick(['Through the microscope the intense blood is full of tiny red sparks, all spinning.', 'You look at a hair. It looks like a tree trunk.', 'A grain of salt is a perfect little cube.']),
+        { id: 'microscope', name: 'Microscope', price: 30, what: 'See what a drop of intense blood is made of.',
           build: k => { k.box(0.36, 0.05, 0.3, 0x22262c, 0, 0.03, 0); k.box(0.07, 0.42, 0.07, 0x3a4048, 0, 0.26, -0.1); k.box(0.2, 0.03, 0.2, 0x8a9098, 0, 0.2, 0.02); k.cyl(0.045, 0.045, 0.3, 0xdfe3e8, 0, 0.42, 0, [0.35, 0, 0]); k.cyl(0.03, 0.03, 0.08, 0x111111, 0, 0.56, 0.06, [0.35, 0, 0]); k.glow(0.06, 0.01, 0.06, 0xff3048, 0, 0.22, 0.02); } },
-        { id: 'chem', name: 'Chemistry set', price: 40, what: 'Flasks and tubes for mixing.', label: 'MIX SOMETHING',
-          use: () => pick(['You mix two flasks. It turns bright green and fizzes over the bench.', 'You mix two flasks. Purple smoke rolls out and smells of eggs.', 'You mix two flasks. Nothing. Then it goes solid like jelly.', 'You mix two flasks. It glows blue for a moment.']),
+        { id: 'chem', name: 'Chemistry set', price: 40, what: 'Flasks and tubes for mixing.',
           build: k => { k.box(0.8, 0.04, 0.3, 0x6b4a32, 0, 0.02, 0); [[-0.28, 0x3fd06a], [0, 0x4aa8ff], [0.28, 0xd24fd0]].forEach(([x, c]) => { k.cyl(0.02, 0.09, 0.2, 0xdfe9ee, x, 0.14, 0); k.cyl(0.03, 0.03, 0.12, 0xdfe9ee, x, 0.3, 0); k.glow(0.1, 0.07, 0.1, c, x, 0.08, 0); }); k.beam(-0.28, 0.36, 0.28, 0.36, 0, 0x8a9098, 0.02); } },
-        { id: 'computer', name: 'Lab computer', price: 60, what: 'Counts what you have.', label: 'USE THE COMPUTER',
-          use: () => 'The computer says: ' + state.blood + (state.blood === 1 ? ' vial' : ' vials') + ' of intense blood, ' + state.ammo + ' intense bullets, ' + state.lab.length + ' of ' + T.LAB.length + ' lab things. One vial makes ' + T.perVial() + ' bullets here.',
+        { id: 'computer', name: 'Lab computer', price: 60, what: 'Counts what you have.',
           build: k => { k.box(0.7, 0.46, 0.05, 0x1a1d22, 0, 0.42, -0.1); k.glow(0.62, 0.38, 0.02, 0x7fffd0, 0, 0.42, -0.07); k.box(0.1, 0.2, 0.08, 0x3a4048, 0, 0.1, -0.1); k.box(0.3, 0.02, 0.2, 0x3a4048, 0, 0.01, -0.1); k.box(0.56, 0.03, 0.2, 0x2a2e34, 0, 0.02, 0.2); } },
-        { id: 'plasma', name: 'Plasma globe', price: 25, what: 'Purple lightning in a glass ball.', label: 'TOUCH THE PLASMA GLOBE',
-          use: () => pick(['You touch the globe and the purple lightning follows your finger.', 'All the little bolts jump to where your hand is.']),
+        { id: 'plasma', name: 'Plasma globe', price: 25, what: 'Purple lightning in a glass ball.',
           build: k => { k.cyl(0.14, 0.17, 0.12, 0x22262c, 0, 0.06, 0); k.ball(0.24, 0x5a3a8a, 0, 0.36, 0); k.glow(0.12, 0.12, 0.12, 0xd08aff, 0, 0.36, 0); } },
-        { id: 'arm', name: 'Robot arm', price: 80, what: 'Hands things to the bullet maker.', label: 'RUN THE ROBOT ARM',
-          use: () => pick(['The robot arm picks up a bolt, turns it over, and puts it down exactly where it was.', 'The robot arm waves at you. Somebody programmed that.', 'The robot arm stacks three vials without spilling a drop.']),
+        { id: 'arm', name: 'Robot arm', price: 80, what: 'Hands things to the bullet maker.',
           build: k => { k.cyl(0.2, 0.24, 0.1, 0x3a4048, 0, 0.05, 0); k.box(0.12, 0.5, 0.12, 0xf5a21e, 0, 0.35, 0); k.ball(0.09, 0x3a4048, 0, 0.62, 0); k.box(0.5, 0.1, 0.1, 0xf5a21e, 0.22, 0.7, 0, [0, 0, 0.35]); k.ball(0.07, 0x3a4048, 0.46, 0.78, 0); k.box(0.04, 0.16, 0.04, 0x8a9098, 0.5, 0.68, 0.05); k.box(0.04, 0.16, 0.04, 0x8a9098, 0.5, 0.68, -0.05); } },
-        { id: 'rocket', name: 'Rocket engine', price: 70, what: 'A little test engine on a stand.', label: 'FIRE THE TEST ENGINE',
-          use: () => pick(['A blue flame as long as your hand. The whole bench shakes.', 'The engine coughs, then burns clean and blue for three seconds.']),
+        { id: 'rocket', name: 'Rocket engine', price: 70, what: 'A little test engine on a stand.',
           build: k => { k.box(0.7, 0.05, 0.3, 0x3a4048, 0, 0.03, 0); [-0.22, 0.22].forEach(x => k.box(0.05, 0.3, 0.2, 0x55595e, x, 0.2, 0)); k.cyl(0.1, 0.1, 0.4, 0xdfe3e8, 0, 0.36, 0, [0, 0, Math.PI / 2]); k.cone(0.13, 0.18, 0x2a2a2a, 0.28, 0.36, 0, [0, 0, Math.PI / 2]); k.glow(0.16, 0.08, 0.08, 0x4ad8ff, 0.44, 0.36, 0); } },
-        { id: 'tesla', name: 'Tesla coil', price: 90, what: 'Makes sparks as long as your arm.', label: 'SWITCH ON THE TESLA COIL',
-          use: () => pick(['Zap! A spark as long as your arm jumps off the coil.', 'The coil hums and your hair stands up.']),
+        { id: 'tesla', name: 'Tesla coil', price: 90, what: 'Makes sparks as long as your arm.',
           build: k => { k.cyl(0.24, 0.26, 0.1, 0x22262c, 0, 0.05, 0); k.cyl(0.07, 0.07, 0.6, 0xc9793a, 0, 0.4, 0); k.cyl(0.2, 0.2, 0.08, 0xdfe3e8, 0, 0.74, 0); k.ball(0.11, 0xdfe3e8, 0, 0.8, 0); k.glow(0.03, 0.2, 0.03, 0xbfd8ff, 0.16, 0.92, 0, [0, 0, -0.7]); k.glow(0.03, 0.16, 0.03, 0xbfd8ff, -0.14, 0.9, 0.05, [0, 0, 0.8]); } }
     ];
 
+    // What each machine makes out of one vial (the owner asked, Dec 2026: each machine in the lab
+    // does a different thing, and you have to buy vials for it). A gadget is used inside a ROBBERY
+    // house with its machine's number, 1 to 7 in the order of T.LAB, or a tap on its box on the
+    // HUD; heist.js does what `does` says.
+    const MAKES = {
+        microscope: { key: 'ghost', a: '', name: 'ghost drops', short: 'GHOST', does: 'officers cannot see you for 12 seconds' },
+        chem: { key: 'potion', a: 'a ', name: 'healing potion', short: 'HEAL', does: 'you get 3 hearts back' },
+        computer: { key: 'hack', a: 'a ', name: 'radio hack', short: 'HACK', does: 'every officer who is after you forgets you' },
+        plasma: { key: 'shield', a: 'a ', name: 'plasma shield', short: 'SHIELD', does: 'the next 3 shots that hit you do nothing' },
+        arm: { key: 'grab', a: 'a ', name: 'grabber hand', short: 'GRAB', does: 'it robs the nearest glowing thing within 8 m at once' },
+        rocket: { key: 'shoes', a: '', name: 'rocket shoes', short: 'ROCKET', does: 'you move twice as fast for 15 seconds' },
+        tesla: { key: 'zap', a: 'a ', name: 'stun zap', short: 'ZAP', does: 'every officer on your floor is frozen for 8 seconds' }
+    };
+    T.LAB.forEach((x, i) => { x.makes = MAKES[x.id]; x.n = i + 1; x.what = 'Turns a vial into ' + x.makes.a + x.makes.name + ': ' + x.makes.does + '.'; });
     const thingOf = (id) => T.LAB.find(x => x.id === id);
     function load() {
         if (state) return;
         const s = Save.get('tech', null) || {};
-        state = { blood: Math.max(0, s.blood | 0), ammo: Math.max(0, s.ammo | 0), lab: Array.isArray(s.lab) ? s.lab.filter(id => T.LAB.some(x => x.id === id)) : [], loaded: !!s.loaded,
+        state = { blood: Math.max(0, s.blood | 0), ammo: Math.max(0, s.ammo | 0), lab: Array.isArray(s.lab) ? s.lab.filter(id => T.LAB.some(x => x.id === id)) : [], loaded: !!s.loaded, gear: {},
             // on the truck: { key, address, city, n vials or thing: a lab thing's id, left }
             orders: Array.isArray(s.orders) ? s.orders.filter(o => o && o.key && (o.n > 0 || thingOf(o.thing))) : [],
             // in the box at a front door: { key, address, n vials, things: [ids] }
             parcels: (Array.isArray(s.parcels) ? s.parcels : []).filter(p => p && p.key).map(p => ({ key: p.key, address: p.address, n: Math.max(0, p.n | 0), things: (Array.isArray(p.things) ? p.things : []).filter(thingOf) })).filter(p => p.n || p.things.length) };
+        T.LAB.forEach(x => { state.gear[x.makes.key] = Math.max(0, (s.gear && s.gear[x.makes.key]) | 0); });
     }
     function store() { Save.set('tech', state); }
 
@@ -94,6 +102,23 @@ window.Tech = (function () {
         state.blood--; state.ammo += n; store();
         return 'The bullet maker takes a vial of intense blood and drops out ' + n + ' intense bullets. You have ' + state.ammo + ' now' + (state.blood ? ', and ' + state.blood + (state.blood === 1 ? ' vial' : ' vials') + ' left.' : '.') + ' In a ROBBERY house, L loads them.';
     };
+
+    // ---------- the other machines: a gadget each (places.js, heist.js) ----------
+    T.labLabel = (id) => { const m = MAKES[id]; return 'MAKE ' + (m.a + m.name).toUpperCase() + ' (1 VIAL)'; };
+    // E at a machine in your lab: one vial in, one gadget out. Says what happened.
+    T.makeGear = function (id) {
+        load();
+        const x = thingOf(id); if (!x || !T.has(id)) return '';
+        const m = x.makes;
+        if (!state.blood) return 'The ' + x.name.toLowerCase() + ' needs a vial of intense blood to make ' + m.a + m.name + '. Buy vials at the Tech Museum shop or with ORDER ONLINE.';
+        state.blood--; state.gear[m.key]++; store();
+        return 'The ' + x.name.toLowerCase() + ' takes a vial of intense blood and makes ' + m.a + m.name + '. You have ' + state.gear[m.key] + ' now, and ' +
+            (state.blood === 1 ? '1 vial' : state.blood + ' vials') + ' left. In a ROBBERY house press ' + x.n + ': ' + m.does + '.';
+    };
+    // the gadgets, for the HUD in a house: the number key, the short name and how many you have
+    T.gear = () => { load(); return T.LAB.map(x => ({ n: x.n, key: x.makes.key, short: x.makes.short, name: x.makes.name, does: x.makes.does, count: state.gear[x.makes.key] })); };
+    T.gearCount = (key) => { load(); return state.gear[key] || 0; };
+    T.spend = function (key) { load(); if (!state.gear[key]) return false; state.gear[key]--; store(); return true; };
 
     // ---------- the museum shop ----------
     function pay(cost) {
@@ -133,14 +158,14 @@ window.Tech = (function () {
         };
         const note = document.createElement('div'); note.className = 'rent-note';
         const home = window.Shop && Shop.homes && Shop.homes().length;
-        note.innerHTML = '<b>Intense blood</b> is what intense bullets are made of. Take it to your lab and the bullet maker there turns each vial into ' + T.perVial() + ' bullets (3, and one more for every lab thing you own). In a ROBBERY house press L to load them: one hit puts an officer down.<br>' +
+        note.innerHTML = '<b>Intense blood</b> is what intense bullets are made of. Take it to your lab and the bullet maker there turns each vial into ' + T.perVial() + ' bullets (3, and one more for every lab thing you own). In a ROBBERY house press L to load them: one hit puts an officer down. Every lab thing is a machine too: it turns a vial into a gadget of its own.<br>' +
             (home ? 'Your lab is under your house: the hatch in the floor by the front door.' : 'Your lab is under your house, and you have no house yet: BUY A HOUSE first. What you buy here waits for you.') +
             '<br>You have <b>' + state.blood + '</b> ' + (state.blood === 1 ? 'vial' : 'vials') + ' and <b>' + state.ammo + '</b> intense bullets.' +
             '<br>You can also have all of this brought to your house by truck: the ORDER ONLINE button.';
         body.appendChild(note);
         row('Intense blood, 1 vial', VIAL + ' coins', 'BUY 1', VIAL, null, () => T.buyBlood(1));
         row('Intense blood, 5 vials', VIAL * 5 + ' coins', 'BUY 5', VIAL * 5, null, () => T.buyBlood(5));
-        const head = document.createElement('div'); head.className = 'rent-note'; head.style.marginTop = '12px'; head.textContent = 'For your lab. Each thing makes the bullet maker give one more bullet from every vial.';
+        const head = document.createElement('div'); head.className = 'rent-note'; head.style.marginTop = '12px'; head.textContent = 'For your lab. Each machine turns a vial into its own gadget for a ROBBERY house, and makes the bullet maker give one more bullet from every vial.';
         body.appendChild(head);
         T.LAB.forEach(x => row(x.name, x.what + '  ' + x.price + ' coins', 'BUY', x.price, T.has(x.id) ? 'IN YOUR LAB ✓' : T.coming(x.id) ? 'ON ITS WAY ✓' : null, () => T.buyThing(x.id)));
     };
@@ -453,7 +478,7 @@ window.Tech = (function () {
             r.appendChild(say); r.appendChild(b); body.appendChild(r);
         });
         // the things for the lab, the same seven the museum shop sells
-        add('own-head', 'FOR YOUR LAB: EACH ONE MAKES A VIAL GIVE ONE MORE BULLET').style.marginTop = '14px';
+        add('own-head', 'MACHINES FOR YOUR LAB: EACH TURNS A VIAL INTO ITS OWN GADGET').style.marginTop = '14px';
         T.LAB.forEach(x => {
             const cost = x.price + TRUCK_FEE, done = T.has(x.id) ? 'IN YOUR LAB ✓' : T.coming(x.id) ? 'ON ITS WAY ✓' : null;
             const r = document.createElement('div'); r.className = 'own-row';
