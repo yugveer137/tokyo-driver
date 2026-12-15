@@ -44,29 +44,38 @@ window.Tech = (function () {
           build: k => { k.cyl(0.24, 0.26, 0.1, 0x22262c, 0, 0.05, 0); k.cyl(0.07, 0.07, 0.6, 0xc9793a, 0, 0.4, 0); k.cyl(0.2, 0.2, 0.08, 0xdfe3e8, 0, 0.74, 0); k.ball(0.11, 0xdfe3e8, 0, 0.8, 0); k.glow(0.03, 0.2, 0.03, 0xbfd8ff, 0.16, 0.92, 0, [0, 0, -0.7]); k.glow(0.03, 0.16, 0.03, 0xbfd8ff, -0.14, 0.9, 0.05, [0, 0, 0.8]); } }
     ];
 
-    // What each machine makes out of one vial (the owner asked, Dec 2026: each machine in the lab
-    // does a different thing, and you have to buy vials for it). A gadget is used inside a ROBBERY
-    // house with its machine's number, 1 to 7 in the order of T.LAB, or a tap on its box on the
-    // HUD; heist.js does what `does` says.
+    // What each machine makes (the owner asked, Dec 2026: each machine in the lab does a different
+    // thing, and you have to buy vials for it). Every machine takes a vial of its own kind, `vial`,
+    // sold at the museum shop and by ORDER ONLINE beside the intense blood (he looked for "all the
+    // other vials for the other machines" in the order list, so blood is for the bullet maker
+    // alone). A gadget is used inside a ROBBERY house with its machine's number, 1 to 7 in the
+    // order of T.LAB, or a tap on its box on the HUD; heist.js does what `does` says.
+    const an = (word) => 'a ' + word;
     const MAKES = {
-        microscope: { key: 'ghost', a: '', name: 'ghost drops', short: 'GHOST', does: 'officers cannot see you for 12 seconds' },
-        chem: { key: 'potion', a: 'a ', name: 'healing potion', short: 'HEAL', does: 'you get 3 hearts back' },
-        computer: { key: 'hack', a: 'a ', name: 'radio hack', short: 'HACK', does: 'every officer who is after you forgets you' },
-        plasma: { key: 'shield', a: 'a ', name: 'plasma shield', short: 'SHIELD', does: 'the next 3 shots that hit you do nothing' },
-        arm: { key: 'grab', a: 'a ', name: 'grabber hand', short: 'GRAB', does: 'it robs the nearest glowing thing within 8 m at once' },
-        rocket: { key: 'shoes', a: '', name: 'rocket shoes', short: 'ROCKET', does: 'you move twice as fast for 15 seconds' },
-        tesla: { key: 'zap', a: 'a ', name: 'stun zap', short: 'ZAP', does: 'every officer on your floor is frozen for 8 seconds' }
+        microscope: { key: 'ghost', vial: 'ghost vial', a: '', name: 'ghost drops', short: 'GHOST', does: 'officers cannot see you for 12 seconds' },
+        chem: { key: 'potion', vial: 'healing vial', a: 'a ', name: 'healing potion', short: 'HEAL', does: 'you get 3 hearts back' },
+        computer: { key: 'hack', vial: 'hack vial', a: 'a ', name: 'radio hack', short: 'HACK', does: 'every officer who is after you forgets you' },
+        plasma: { key: 'shield', vial: 'plasma vial', a: 'a ', name: 'plasma shield', short: 'SHIELD', does: 'the next 3 shots that hit you do nothing' },
+        arm: { key: 'grab', vial: 'grabber vial', a: 'a ', name: 'grabber hand', short: 'GRAB', does: 'it robs the nearest glowing thing within 8 m at once' },
+        rocket: { key: 'shoes', vial: 'rocket vial', a: '', name: 'rocket shoes', short: 'ROCKET', does: 'you move twice as fast for 15 seconds' },
+        tesla: { key: 'zap', vial: 'zap vial', a: 'a ', name: 'stun zap', short: 'ZAP', does: 'every officer on your floor is frozen for 8 seconds' }
     };
-    T.LAB.forEach((x, i) => { x.makes = MAKES[x.id]; x.n = i + 1; x.what = 'Turns a vial into ' + x.makes.a + x.makes.name + ': ' + x.makes.does + '.'; });
+    T.LAB.forEach((x, i) => { x.makes = MAKES[x.id]; x.n = i + 1; x.what = 'Turns ' + an(x.makes.vial) + ' into ' + x.makes.a + x.makes.name + ': ' + x.makes.does + '.'; });
     const thingOf = (id) => T.LAB.find(x => x.id === id);
+    const byKey = (key) => T.LAB.find(x => x.makes.key === key);           // (the machine a gadget, or its vial, belongs to)
+    const vialsOf = (key, n) => n + ' ' + byKey(key).makes.vial + (n === 1 ? '' : 's');
+    // a list of machine vials read back from the save: only real kinds, only whole numbers
+    function cleanVials(v) { const out = {}; T.LAB.forEach(x => { const n = v && (v[x.makes.key] | 0); if (n > 0) out[x.makes.key] = n; }); return out; }
     function load() {
         if (state) return;
         const s = Save.get('tech', null) || {};
         state = { blood: Math.max(0, s.blood | 0), ammo: Math.max(0, s.ammo | 0), lab: Array.isArray(s.lab) ? s.lab.filter(id => T.LAB.some(x => x.id === id)) : [], loaded: !!s.loaded, gear: {},
-            // on the truck: { key, address, city, n vials or thing: a lab thing's id, left }
-            orders: Array.isArray(s.orders) ? s.orders.filter(o => o && o.key && (o.n > 0 || thingOf(o.thing))) : [],
-            // in the box at a front door: { key, address, n vials, things: [ids] }
-            parcels: (Array.isArray(s.parcels) ? s.parcels : []).filter(p => p && p.key).map(p => ({ key: p.key, address: p.address, n: Math.max(0, p.n | 0), things: (Array.isArray(p.things) ? p.things : []).filter(thingOf) })).filter(p => p.n || p.things.length) };
+            // on the truck: { key, address, city, left, and one of: n vials of blood, thing: a lab
+            // thing's id, vial + vn: a machine's vials by its gadget's key and how many }
+            orders: Array.isArray(s.orders) ? s.orders.filter(o => o && o.key && (o.n > 0 || thingOf(o.thing) || (byKey(o.vial) && o.vn > 0))) : [],
+            // in the box at a front door: { key, address, n vials of blood, things: [ids], vials: { key: how many } }
+            parcels: (Array.isArray(s.parcels) ? s.parcels : []).filter(p => p && p.key).map(p => ({ key: p.key, address: p.address, n: Math.max(0, p.n | 0), things: (Array.isArray(p.things) ? p.things : []).filter(thingOf), vials: cleanVials(p.vials) })).filter(p => p.n || p.things.length || Object.keys(p.vials).length) };
+        state.vials = {}; T.LAB.forEach(x => { state.vials[x.makes.key] = Math.max(0, (s.vials && s.vials[x.makes.key]) | 0); });
         T.LAB.forEach(x => { state.gear[x.makes.key] = Math.max(0, (s.gear && s.gear[x.makes.key]) | 0); });
     }
     function store() { Save.set('tech', state); }
@@ -104,16 +113,17 @@ window.Tech = (function () {
     };
 
     // ---------- the other machines: a gadget each (places.js, heist.js) ----------
-    T.labLabel = (id) => { const m = MAKES[id]; return 'MAKE ' + (m.a + m.name).toUpperCase() + ' (1 VIAL)'; };
-    // E at a machine in your lab: one vial in, one gadget out. Says what happened.
+    T.labLabel = (id) => { const m = MAKES[id]; return 'MAKE ' + (m.a + m.name).toUpperCase() + ' (1 ' + m.vial.toUpperCase() + ')'; };
+    T.vials = (key) => { load(); return state.vials[key] || 0; };
+    // E at a machine in your lab: one of its own vials in, one gadget out. Says what happened.
     T.makeGear = function (id) {
         load();
         const x = thingOf(id); if (!x || !T.has(id)) return '';
         const m = x.makes;
-        if (!state.blood) return 'The ' + x.name.toLowerCase() + ' needs a vial of intense blood to make ' + m.a + m.name + '. Buy vials at the Tech Museum shop or with ORDER ONLINE.';
-        state.blood--; state.gear[m.key]++; store();
-        return 'The ' + x.name.toLowerCase() + ' takes a vial of intense blood and makes ' + m.a + m.name + '. You have ' + state.gear[m.key] + ' now, and ' +
-            (state.blood === 1 ? '1 vial' : state.blood + ' vials') + ' left. In a ROBBERY house press ' + x.n + ': ' + m.does + '.';
+        if (!state.vials[m.key]) return 'The ' + x.name.toLowerCase() + ' needs ' + an(m.vial) + ' to make ' + m.a + m.name + ', and you have none. Get ' + m.vial + 's with ORDER ONLINE or at the Tech Museum shop.';
+        state.vials[m.key]--; state.gear[m.key]++; store();
+        return 'The ' + x.name.toLowerCase() + ' takes ' + an(m.vial) + ' and makes ' + m.a + m.name + '. You have ' + state.gear[m.key] + ' now, and ' +
+            vialsOf(m.key, state.vials[m.key]) + ' left. In a ROBBERY house press ' + x.n + ': ' + m.does + '.';
     };
     // the gadgets, for the HUD in a house: the number key, the short name and how many you have
     T.gear = () => { load(); return T.LAB.map(x => ({ n: x.n, key: x.makes.key, short: x.makes.short, name: x.makes.name, does: x.makes.does, count: state.gear[x.makes.key] })); };
@@ -134,6 +144,30 @@ window.Tech = (function () {
         UI.toast('You bought ' + n + (n === 1 ? ' vial' : ' vials') + ' of intense blood. Take it to your lab to make bullets.', 4000);
         T.render();
     };
+    T.buyVial = function (key, n) {
+        load();
+        if (!byKey(key) || !pay(VIAL * n)) return;
+        state.vials[key] += n; store();
+        const x = byKey(key);
+        UI.toast('You bought ' + vialsOf(key, n) + '. ' + (T.has(x.id) ? 'The ' + x.name.toLowerCase() + ' in your lab turns each into ' + x.makes.a + x.makes.name + '.' : 'They are for the ' + x.name.toLowerCase() + ', which you do not have yet.'), 5000);
+        T.render();
+    };
+    // A row for one machine's vial, in the museum shop and in the order panel: what it is for,
+    // how many you have, and a button for one and for five.
+    function vialRow(body, x, verb, extra, run) {
+        const m = x.makes, r = document.createElement('div'); r.className = 'own-row';
+        const say = document.createElement('span');
+        say.innerHTML = '<b>' + m.vial.charAt(0).toUpperCase() + m.vial.slice(1) + '</b>\nFor the ' + x.name.toLowerCase() + ': makes ' + m.a + m.name + ' (' + m.does + ').  ' + VIAL + ' coins each.  You have ' + state.vials[m.key] + '.' +
+            (T.has(x.id) ? '' : T.coming(x.id) ? '  The ' + x.name.toLowerCase() + ' is on its way.' : '  You do not have the ' + x.name.toLowerCase() + ' yet.');
+        const pair = document.createElement('span'); pair.style.cssText = 'display:flex;gap:6px;flex-shrink:0';
+        [1, 5].forEach(n => {
+            const cost = VIAL * n + extra, b = document.createElement('button'); b.className = 'toggle-btn';
+            b.textContent = verb + ' ' + n; b.title = cost + ' coins'; b.disabled = cost > Game.state.coins; if (b.disabled) b.style.opacity = 0.5;
+            b.onclick = () => run(m.key, n);
+            pair.appendChild(b);
+        });
+        r.appendChild(say); r.appendChild(pair); body.appendChild(r);
+    }
     T.buyThing = function (id) {
         load();
         const x = T.LAB.find(y => y.id === id);
@@ -158,14 +192,17 @@ window.Tech = (function () {
         };
         const note = document.createElement('div'); note.className = 'rent-note';
         const home = window.Shop && Shop.homes && Shop.homes().length;
-        note.innerHTML = '<b>Intense blood</b> is what intense bullets are made of. Take it to your lab and the bullet maker there turns each vial into ' + T.perVial() + ' bullets (3, and one more for every lab thing you own). In a ROBBERY house press L to load them: one hit puts an officer down. Every lab thing is a machine too: it turns a vial into a gadget of its own.<br>' +
+        note.innerHTML = '<b>Intense blood</b> is what intense bullets are made of. Take it to your lab and the bullet maker there turns each vial into ' + T.perVial() + ' bullets (3, and one more for every lab thing you own). In a ROBBERY house press L to load them: one hit puts an officer down. Every lab thing is a machine too: it turns its own kind of vial into a gadget.<br>' +
             (home ? 'Your lab is under your house: the hatch in the floor by the front door.' : 'Your lab is under your house, and you have no house yet: BUY A HOUSE first. What you buy here waits for you.') +
             '<br>You have <b>' + state.blood + '</b> ' + (state.blood === 1 ? 'vial' : 'vials') + ' and <b>' + state.ammo + '</b> intense bullets.' +
             '<br>You can also have all of this brought to your house by truck: the ORDER ONLINE button.';
         body.appendChild(note);
         row('Intense blood, 1 vial', VIAL + ' coins', 'BUY 1', VIAL, null, () => T.buyBlood(1));
         row('Intense blood, 5 vials', VIAL * 5 + ' coins', 'BUY 5', VIAL * 5, null, () => T.buyBlood(5));
-        const head = document.createElement('div'); head.className = 'rent-note'; head.style.marginTop = '12px'; head.textContent = 'For your lab. Each machine turns a vial into its own gadget for a ROBBERY house, and makes the bullet maker give one more bullet from every vial.';
+        const mid = document.createElement('div'); mid.className = 'rent-note'; mid.style.marginTop = '12px'; mid.textContent = 'A vial for each machine. The machine in your lab turns it into a gadget for a ROBBERY house: these do not shoot, each does its own thing.';
+        body.appendChild(mid);
+        T.LAB.forEach(x => vialRow(body, x, 'BUY', 0, T.buyVial));
+        const head = document.createElement('div'); head.className = 'rent-note'; head.style.marginTop = '12px'; head.textContent = 'The machines for your lab. Each turns its own vial into a gadget, and makes the bullet maker give one more bullet from every vial of intense blood.';
         body.appendChild(head);
         T.LAB.forEach(x => row(x.name, x.what + '  ' + x.price + ' coins', 'BUY', x.price, T.has(x.id) ? 'IN YOUR LAB ✓' : T.coming(x.id) ? 'ON ITS WAY ✓' : null, () => T.buyThing(x.id)));
     };
@@ -180,11 +217,12 @@ window.Tech = (function () {
     const TRUCK_FEE = 5, WAIT = 45;      // coins for the truck; seconds until it turns into the street
     const vials = (n) => n + (n === 1 ? ' vial' : ' vials');
     // what is in an order or a box, in words: "5 vials of intense blood and the lab computer"
-    function whatIn(n, things) {
-        const parts = [n > 0 ? vials(n) + ' of intense blood' : null].concat((things || []).map(id => 'the ' + thingOf(id).name.toLowerCase())).filter(Boolean);
+    function whatIn(n, things, mv) {
+        const parts = [n > 0 ? vials(n) + ' of intense blood' : null].concat(Object.keys(mv || {}).map(key => mv[key] > 0 ? vialsOf(key, mv[key]) : null), (things || []).map(id => 'the ' + thingOf(id).name.toLowerCase())).filter(Boolean);
         return parts.length > 2 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts.join(' and ');
     }
-    const inOrder = (o) => whatIn(o.n, o.thing ? [o.thing] : []);
+    const inOrder = (o) => whatIn(o.n, o.thing ? [o.thing] : [], o.vial ? { [o.vial]: o.vn } : null);
+    const addVials = (to, from) => { Object.keys(from || {}).forEach(key => { to[key] = (to[key] || 0) + from[key]; }); };
     // a lab thing that is on the truck or in a box at a door: it cannot be bought twice
     T.coming = (id) => { load(); return state.orders.some(o => o.thing === id) || state.parcels.some(p => p.things.indexOf(id) >= 0); };
     const toLab = (id) => { if (state.lab.indexOf(id) < 0) state.lab.push(id); };
@@ -208,6 +246,17 @@ window.Tech = (function () {
         UI.toast('ORDERED ✓  ' + vials(n) + ' of intense blood. The truck will be at ' + h.address + ', ' + h.cityName + ' in about a minute.', 5000);
         T.renderOrder();
     };
+    // a machine's own vials, by the gadget's key
+    T.orderVial = function (key, kind, n) {
+        load();
+        const h = homeOf(key);
+        if (!h) { UI.toast('Pick one of your houses for the truck to come to.'); return; }
+        if (!byKey(kind) || !pay(VIAL * n + TRUCK_FEE)) return;
+        state.orders.push({ key, address: h.address, city: h.cityName, n: 0, vial: kind, vn: n, left: WAIT });
+        store();
+        UI.toast('ORDERED ✓  ' + vialsOf(kind, n) + '. The truck will be at ' + h.address + ', ' + h.cityName + ' in about a minute.', 5000);
+        T.renderOrder();
+    };
     T.orderThing = function (key, id) {
         load();
         const h = homeOf(key), x = thingOf(id);
@@ -222,16 +271,18 @@ window.Tech = (function () {
     // The box is put down at the door (or, for a house you have sold meanwhile, sent on to you).
     // `list` is what one truck carries: the orders for one house.
     function deliver(list, seen) {
-        const o = list[0], n = list.reduce((sum, x) => sum + x.n, 0), things = list.filter(x => x.thing).map(x => x.thing), what = whatIn(n, things);
+        const o = list[0], n = list.reduce((sum, x) => sum + x.n, 0), things = list.filter(x => x.thing).map(x => x.thing), mv = {};
+        list.forEach(x => { if (x.vial) mv[x.vial] = (mv[x.vial] || 0) + x.vn; });
+        const what = whatIn(n, things, mv);
         state.orders = state.orders.filter(x => list.indexOf(x) < 0);
         if (!homeOf(o.key)) {
-            state.blood += n; things.forEach(toLab); store();
+            state.blood += n; things.forEach(toLab); addVials(state.vials, mv); store();
             UI.toast('You no longer own ' + o.address + ', so the driver handed you ' + what + '.', 5000);
             return;
         }
         let there = state.parcels.find(p => p.key === o.key);
-        if (!there) { there = { key: o.key, address: o.address, n: 0, things: [] }; state.parcels.push(there); }
-        there.n += n; things.forEach(id => there.things.push(id));
+        if (!there) { there = { key: o.key, address: o.address, n: 0, things: [], vials: {} }; state.parcels.push(there); }
+        there.n += n; things.forEach(id => there.things.push(id)); addVials(there.vials, mv);
         store(); dropBox(o.key);                                               // (the box is built again with what it holds now)
         UI.toast(seen ? 'The driver left your box at the door: ' + what + '. Walk up to it to take it.'
             : 'Your order has arrived: the box with ' + what + ' is at the front door of ' + o.address + ', ' + o.city + '.', 5000);
@@ -280,8 +331,8 @@ window.Tech = (function () {
         state.parcels.slice().forEach(p => {
             const h = homeOf(p.key);
             if (!h) {                                                           // (the house was sold with the box still outside)
-                state.parcels = state.parcels.filter(x => x !== p); state.blood += p.n; p.things.forEach(toLab); store();
-                UI.toast('The box left at ' + p.address + ' was sent on to you: ' + whatIn(p.n, p.things) + '.', 5000);
+                state.parcels = state.parcels.filter(x => x !== p); state.blood += p.n; p.things.forEach(toLab); addVials(state.vials, p.vials); store();
+                UI.toast('The box left at ' + p.address + ' was sent on to you: ' + whatIn(p.n, p.things, p.vials) + '.', 5000);
                 return;
             }
             if (h.city.loaded && !boxes[p.key]) { const L = layout(h); boxes[p.key] = boxMesh(L.box, L.yaw, p.n ? 'INTENSE BLOOD' : 'FOR YOUR LAB'); }
@@ -294,8 +345,8 @@ window.Tech = (function () {
         const key = Object.keys(boxes).find(k => flat(boxes[k].position, Walk.pos) < 2.3 && Math.abs(boxes[k].position.y - Walk.pos.y) < 2.5);
         if (!key) return;
         const p = state.parcels.find(x => x.key === key); if (!p) return;
-        state.parcels = state.parcels.filter(x => x !== p); state.blood += p.n; p.things.forEach(toLab); store(); dropBox(key);
-        UI.toast('You took ' + whatIn(p.n, p.things) + ' out of the box.' + (p.n ? ' You have ' + vials(state.blood) + ' now.' : '') +
+        state.parcels = state.parcels.filter(x => x !== p); state.blood += p.n; p.things.forEach(toLab); addVials(state.vials, p.vials); store(); dropBox(key);
+        UI.toast('You took ' + whatIn(p.n, p.things, p.vials) + ' out of the box.' + (p.n ? ' You have ' + vials(state.blood) + ' of blood now.' : '') +
             (p.things.length ? ' Your lab has ' + (p.things.length === 1 ? 'it' : 'them') + ' set up: a vial makes ' + T.perVial() + ' bullets now.' : '') + ' The lab is down the hatch by the front door.', 6000);
     }
 
@@ -432,7 +483,7 @@ window.Tech = (function () {
         const lines = [];
         state.orders.forEach(o => lines.push('🚚 ' + inOrder(o) + ' on the way to <b>' + o.address + ', ' + o.city + '</b>: ' +
             (run && run.os.indexOf(o) >= 0 ? 'the truck is in your street now' : o.left > 0 ? 'the truck comes in ' + Math.ceil(o.left) + ' s' : 'the truck is next')));
-        state.parcels.forEach(p => lines.push('📦 ' + whatIn(p.n, p.things) + ' waiting in the box at the front door of <b>' + p.address + '</b>: walk up to it'));
+        state.parcels.forEach(p => lines.push('📦 ' + whatIn(p.n, p.things, p.vials) + ' waiting in the box at the front door of <b>' + p.address + '</b>: walk up to it'));
         el.style.display = lines.length ? '' : 'none';
         el.innerHTML = lines.join('<br>');
     }
@@ -449,7 +500,7 @@ window.Tech = (function () {
             try { what(); } catch (e) { const el = document.getElementById('order-status'); if (el) { el.style.display = ''; el.textContent = 'That order did not go through: ' + (e && e.message ? e.message : e); } }
         };
         const add = (cls, html) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; body.appendChild(d); return d; };
-        add('rent-note', '<b>Intense blood and things for your lab, brought to your house.</b> A vial is <b>' + VIAL + ' coins</b> and the lab things cost what they do at the Tech Museum; the truck is <b>' + TRUCK_FEE + ' coins</b> an order. ' +
+        add('rent-note', '<b>Intense blood, a vial for each machine, and the machines, brought to your house.</b> Any vial is <b>' + VIAL + ' coins</b> and the machines cost what they do at the Tech Museum; the truck is <b>' + TRUCK_FEE + ' coins</b> an order. ' +
             'It comes in about a minute and the driver leaves the box at your front door. You have <b>' + state.blood + '</b> ' + (state.blood === 1 ? 'vial' : 'vials') + ' now.');
         const stat = add('rent-note', ''); stat.id = 'order-status'; status();
         const list = homes();
@@ -474,7 +525,7 @@ window.Tech = (function () {
             if (hit) { chosen = hit.key; mark(); }
         };
         body.appendChild(type); mark();
-        add('own-head', 'HOW MANY VIALS?').style.marginTop = '14px';
+        add('own-head', 'INTENSE BLOOD, FOR THE BULLET MAKER').style.marginTop = '14px';
         [1, 5, 10].forEach(n => {
             const cost = T.orderCost(n);
             const r = document.createElement('div'); r.className = 'own-row';
@@ -484,8 +535,11 @@ window.Tech = (function () {
             b.onclick = tryTo(() => T.order(chosen, n));
             r.appendChild(say); r.appendChild(b); body.appendChild(r);
         });
-        // the things for the lab, the same seven the museum shop sells
-        add('own-head', 'MACHINES FOR YOUR LAB: EACH TURNS A VIAL INTO ITS OWN GADGET').style.marginTop = '14px';
+        // a vial for each machine (the owner looked for these here)
+        add('own-head', 'A VIAL FOR EACH MACHINE: THE MACHINE TURNS IT INTO A GADGET').style.marginTop = '14px';
+        T.LAB.forEach(x => vialRow(body, x, 'ORDER', TRUCK_FEE, (kind, n) => tryTo(() => T.orderVial(chosen, kind, n))()));
+        // the machines for the lab, the same seven the museum shop sells
+        add('own-head', 'MACHINES FOR YOUR LAB: EACH TURNS ITS OWN VIAL INTO A GADGET').style.marginTop = '14px';
         T.LAB.forEach(x => {
             const cost = x.price + TRUCK_FEE, done = T.has(x.id) ? 'IN YOUR LAB ✓' : T.coming(x.id) ? 'ON ITS WAY ✓' : null;
             const r = document.createElement('div'); r.className = 'own-row';
