@@ -104,25 +104,30 @@ window.Tech = (function () {
     };
 
     // ---------- the lab's bullet maker (places.js) ----------
-    T.make = function () {
+    // In a friend's lab (the owner asked, Dec 2026: a visitor can cook in my lab) `friend` is
+    // { name, lab: the ids of their things }: their machine, your own vial, and the bullets are
+    // yours. Their lab things are what count for how many drop out.
+    T.make = function (friend) {
         load();
-        if (!state.blood) return 'The bullet maker is empty. It runs on intense blood: buy some at the Tech Museum shop.';
-        const n = T.perVial();
+        const whose = friend ? friend.name + "'s bullet maker" : 'The bullet maker';
+        if (!state.blood) return whose + (friend ? ' runs on intense blood, and you have none with you: buy some at the Tech Museum shop.' : ' is empty. It runs on intense blood: buy some at the Tech Museum shop.');
+        const n = friend ? BASE + friend.lab.length : T.perVial();
         state.blood--; state.ammo += n; store();
-        return 'The bullet maker takes a vial of intense blood and drops out ' + n + ' intense bullets. You have ' + state.ammo + ' now' + (state.blood ? ', and ' + state.blood + (state.blood === 1 ? ' vial' : ' vials') + ' left.' : '.') + ' In a ROBBERY house, L loads them.';
+        return whose + ' takes ' + (friend ? 'your' : 'a') + ' vial of intense blood and drops out ' + n + ' intense bullets. You have ' + state.ammo + ' now' + (state.blood ? ', and ' + state.blood + (state.blood === 1 ? ' vial' : ' vials') + ' left.' : '.') + ' In a ROBBERY house, L loads them.';
     };
 
     // ---------- the other machines: a gadget each (places.js, heist.js) ----------
     T.labLabel = (id) => { const m = MAKES[id]; return 'MAKE ' + (m.a + m.name).toUpperCase() + ' (1 ' + m.vial.toUpperCase() + ')'; };
     T.vials = (key) => { load(); return state.vials[key] || 0; };
     // E at a machine in your lab: one of its own vials in, one gadget out. Says what happened.
-    T.makeGear = function (id) {
+    // In a friend's lab (`friend`, as for T.make) it is their machine, your vial and your gadget.
+    T.makeGear = function (id, friend) {
         load();
-        const x = thingOf(id); if (!x || !T.has(id)) return '';
-        const m = x.makes;
-        if (!state.vials[m.key]) return 'The ' + x.name.toLowerCase() + ' needs ' + an(m.vial) + ' to make ' + m.a + m.name + ', and you have none. Get ' + m.vial + 's with ORDER ONLINE or at the Tech Museum shop.';
+        const x = thingOf(id); if (!x || !(friend ? friend.lab.indexOf(id) >= 0 : T.has(id))) return '';
+        const m = x.makes, whose = friend ? friend.name + "'s " + x.name.toLowerCase() : 'The ' + x.name.toLowerCase();
+        if (!state.vials[m.key]) return whose + ' needs ' + an(m.vial) + ' to make ' + m.a + m.name + ', and you have none' + (friend ? ' with you' : '') + '. Get ' + m.vial + 's with ORDER ONLINE or at the Tech Museum shop.';
         state.vials[m.key]--; state.gear[m.key]++; store();
-        return 'The ' + x.name.toLowerCase() + ' takes ' + an(m.vial) + ' and makes ' + m.a + m.name + '. You have ' + state.gear[m.key] + ' now, and ' +
+        return whose + ' takes ' + (friend ? 'your ' + m.vial : an(m.vial)) + ' and makes ' + m.a + m.name + '. You have ' + state.gear[m.key] + ' now, and ' +
             vialsOf(m.key, state.vials[m.key]) + ' left. In a ROBBERY house press ' + x.n + ': ' + m.does + '.';
     };
     // the gadgets, for the HUD in a house: the number key, the short name and how many you have

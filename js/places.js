@@ -639,7 +639,9 @@ window.Places = (function () {
     // the lab things bought at the museum shop; a place whose thing is not bought yet is marked
     // out with tape. You arrive at the foot of the ladder and go back up from there.
     // In another player's house (place.guestOf) it is their lab: their things stand in it
-    // (their report says which, Shop.labOf), and the bullet maker is theirs to work, not yours.
+    // (their report says which, Shop.labOf), and a visitor can work them and the bullet maker
+    // with vials of his own (the owner asked, Dec 2026: "make it so a visitor can cook in my
+    // lab"); what he makes is his.
     const LAB_SPOTS = {                                                    // where each thing stands: x, z, and which way it faces
         microscope: [-3.6, -2.95, 0], chem: [-2.0, -2.95, 0], computer: [2.0, -2.95, 0], plasma: [3.6, -2.95, 0],
         arm: [-4.45, -0.5, Math.PI / 2], rocket: [-4.45, 1.4, Math.PI / 2], tesla: [4.45, -0.5, -Math.PI / 2]
@@ -660,8 +662,8 @@ window.Places = (function () {
         const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.36), nameBoard('BULLET MAKER', '#ff2a48', 680)); plate.position.set(0, 2.45, -D / 2 + 0.07); room.group.add(plate);
         const guest = place.guestOf, theirs = guest ? Shop.labOf(place.guestId) : null;
         const here = (id) => guest ? theirs.indexOf(id) >= 0 : Tech.has(id);
-        room.actions.push({ x: 0, z: -1.7, reach: 1.3, label: guest ? 'LOOK AT THE BULLET MAKER' : 'MAKE INTENSE BULLETS',
-            run: () => UI.toast(guest ? 'This is ' + guest + "'s bullet maker. It turns intense blood from the Tech Museum into intense bullets. Yours is under your own house." : Tech.make(), 6000) });
+        const friend = guest ? { name: guest, lab: theirs } : null;
+        room.actions.push({ x: 0, z: -1.7, reach: 1.3, label: 'MAKE INTENSE BULLETS', run: () => UI.toast(Tech.make(friend), 6000) });
         // the lab things, or the tape where one will stand
         let have = 0;
         Tech.LAB.forEach(x => {
@@ -671,8 +673,7 @@ window.Places = (function () {
             x.build(k);
             const out = 1.25;                                              // you stand this far out from the bench
             // E at a machine turns one of its own vials into its gadget (tech.js); a visitor only looks
-            room.actions.push({ x: sx + Math.sin(turn) * out, z: sz + Math.cos(turn) * out, reach: 1.0, label: guest ? 'LOOK AT THE ' + x.name.toUpperCase() : Tech.labLabel(x.id),
-                run: () => UI.toast(guest ? 'This is ' + guest + "'s " + x.name.toLowerCase() + '. It turns a ' + x.makes.vial + ' into ' + x.makes.a + x.makes.name + '.' : Tech.makeGear(x.id), 7000) });
+            room.actions.push({ x: sx + Math.sin(turn) * out, z: sz + Math.cos(turn) * out, reach: 1.0, label: Tech.labLabel(x.id), run: () => UI.toast(Tech.makeGear(x.id, friend), 7000) });
         });
         // a stool, a shelf of jars, and the ladder back up in the front right corner under a lit hatch
         room.solid(0.4, 0.5, 0.4, 0x8a9098, 1.4, 0.25, -1.9);
@@ -681,7 +682,7 @@ window.Places = (function () {
         for (let k = 0; k < 9; k++) room.box(0.56, 0.04, 0.05, 0x8a9098, 4.2, 0.35 + k * 0.34, 3.38);
         room.glow(0.9, 0.04, 0.9, 0xfff4d6, 4.2, H - 0.07, 2.95);
         room.actions.push({ x: 4.0, z: 2.5, reach: 1.1, ladder: true, label: 'CLIMB BACK UP', run: () => { const up = ownHouse(place); moveTo(up, up.actions.find(a => a.hatch).at); } });
-        room.hint = (guest ? guest + "'s lab" : 'Your lab') + '. The bullet maker on the back bench turns intense blood into intense bullets' + (have ? ', and every other machine turns its own kind of vial into a gadget' : '') + (have < Tech.LAB.length ? '; the yellow tape marks where the lab things from the Tech Museum shop will stand' : '') + '. The ladder in the corner goes back up.';
+        room.hint = (guest ? guest + "'s lab: you can cook here with vials of your own" : 'Your lab') + '. The bullet maker on the back bench turns intense blood into intense bullets' + (have ? ', and every other machine turns its own kind of vial into a gadget' : '') + (have < Tech.LAB.length ? '; the yellow tape marks where the lab things from the Tech Museum shop will stand' : '') + '. The ladder in the corner goes back up.';
         return finishRoom(room, () => {});
     }
 
