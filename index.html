@@ -95,7 +95,7 @@
         /* the free trial: the time-left button under the speed (only for trial players), and the notice when it ends */
         /* how long is left on a rented car (rental.js): there while you rent, a click opens RENT A CAR */
         #rental-btn { display: none; order: 8; align-self: flex-start; pointer-events: auto; border: 1px solid #ff8a1e; border-radius: 10px; padding: 6px 10px; background: linear-gradient(135deg, #ffd21e, #ff8a1e); color: #1a1200; font-weight: 800; font-size: 0.74rem; letter-spacing: 0.03em; cursor: pointer; max-width: 320px; text-align: left; }
-        #music-box { display: none; position: fixed; left: 16px; bottom: 84px; width: 264px; z-index: 30; border-radius: 12px; overflow: hidden; background: #0b0f1a; border: 1px solid #ff5fa2; box-shadow: 0 6px 18px #000a; }
+        #music-box { display: none; position: fixed; left: 232px; bottom: 84px; width: 264px; z-index: 30; border-radius: 12px; overflow: hidden; background: #0b0f1a; border: 1px solid #ff5fa2; box-shadow: 0 6px 18px #000a; }
         #music-box iframe { display: block; width: 264px; height: 150px; border: 0; }
         .music-head { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; font-size: 0.72rem; font-weight: 700; color: #ffd3e6; }
         .music-head span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -139,8 +139,12 @@
         /* the sat-nav's line: what to do next on the way to the address set on the map (nav.js) */
         #nav-status { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 20; background: #1a0b14ee; border: 1px solid #ff4fa3; color: #ffd3e8; border-radius: 999px; padding: 7px 16px; font-weight: 700; font-size: 0.82rem; pointer-events: none; max-width: 92vw; text-align: center; }
         #uber-fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 19; }
-        #minimap { position: fixed; right: 16px; bottom: 80px; width: 200px; height: 200px; border-radius: 50%; box-shadow: 0 4px 16px #0008; pointer-events: none; }
-        @media (max-width: 768px) { #minimap { width: 120px; height: 120px; bottom: 170px; } }
+        /* the little map is at the bottom left, over the gear box: at the bottom right it lay over the
+           side buttons, which had grown down to it (the owner asked for it to be moved, Dec 2026).
+           The music box and the chat alert, which were in that corner, stand to the right of it. */
+        #minimap { position: fixed; left: 16px; bottom: 96px; width: 200px; height: 200px; border-radius: 50%; box-shadow: 0 4px 16px #0008; pointer-events: none; }
+        @media (max-width: 768px) { #minimap { left: auto; right: 16px; width: 120px; height: 120px; bottom: 170px; } #chat-alert { left: 16px !important; } }   /* (a touch screen has the steering pads at the bottom left) */
+        @media (min-width: 501px) and (max-width: 768px) { #music-box { left: 16px; } }
 
         /* Start menu */
         #start-screen { position: fixed; inset: 0; display: flex; align-items: center; z-index: 50; background: linear-gradient(90deg, #0b1020ee 0%, #0b102099 55%, #0b102000 100%); }
@@ -305,7 +309,7 @@
     <div id="rob-map"><canvas id="rob-map-canvas" width="220" height="170"></canvas><div id="rob-map-text"></div></div>
     <!-- a text from a robber friend pops up here; REPLY opens the chat -->
     <style>
-        #chat-alert { position: fixed; left: 16px; bottom: 80px; max-width: 300px; background: #1a2030ee; border: 1px solid #3b8bff88; border-radius: 12px; padding: 10px 12px; font-size: 0.85rem; display: none; z-index: 30; box-shadow: 0 6px 20px #0008; }
+        #chat-alert { position: fixed; left: 232px; bottom: 80px; max-width: 300px; background: #1a2030ee; border: 1px solid #3b8bff88; border-radius: 12px; padding: 10px 12px; font-size: 0.85rem; display: none; z-index: 30; box-shadow: 0 6px 20px #0008; }
         #chat-alert.on { display: block; }
         #chat-alert b { color: #8ab8ff; }
         #chat-alert button { margin-top: 6px; }
