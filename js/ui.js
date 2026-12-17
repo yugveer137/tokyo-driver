@@ -219,6 +219,14 @@ window.UI = (function () {
             };
             row.appendChild(text); row.appendChild(go); body.appendChild(row);
         });
+        // for the creator: the times the game froze or broke, newest first (freeze.js)
+        if (Save.isCreator() && window.Freeze) {
+            const lines = Freeze.lines();
+            const head = document.createElement('div'); head.className = 'own-head'; head.style.marginTop = '14px';
+            head.textContent = lines.length ? 'FREEZES AND ERRORS (TELL CLAUDE WHAT THESE SAY)' : 'FREEZES AND ERRORS: NONE WRITTEN DOWN YET';
+            body.appendChild(head);
+            lines.forEach(l => { const row = document.createElement('div'); row.className = 'own-row'; row.style.fontSize = '13px'; row.textContent = l; body.appendChild(row); });
+        }
     };
 
     // MY EMAIL & PASSWORD: what this player signs in with (Save.loginInfo)

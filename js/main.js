@@ -1,4 +1,4 @@
-// tokyo-driver1 v2 — bootstrap and the game loop.
+// Bay Area driver v2 — bootstrap and the game loop.
 (function () {
     let scene, camera, renderer, world, clock;
     let fpsSamples = [], fps = 60, pixelRatio = Math.min(window.devicePixelRatio, 2), frameNo = 0;
@@ -191,17 +191,23 @@
     function tick(dt) {
         // re-pick the sweep axis now and then: I-80 runs along z, the I-15 loop along x
         if (++axisFrames % 600 === 0 && world.broadphase.autoDetectAxis) { world.broadphase.autoDetectAxis(); world.broadphase.dirty = true; }
+        // (Freeze.part names the part of the game that runs next, for the list of freezes: freeze.js)
+        Freeze.part('the physics');
         if (Car.body) Road.updatePhysics(Car.body.position);              // (the road boxes near the car, before the step that needs them)
         if (Car.body) Solids.update(Car.body.position);                  // (and the trees, posts and cones near it)
         if (dt > 0) world.step(1 / 60, dt, 3);
+        Freeze.part('the car and the trains');
         if (Car.body) Train.update(dt, Car.body.position);
         Car.update(dt);
         const focus = Car.body ? Car.body.position : { x: 0, y: 0, z: 0 };
         Sky.update(dt, focus);
+        Freeze.part('building the land');
         Terrain.update(focus);
+        Freeze.part('building roads and cities');
         World.update(focus);
         City.update(dt);
         if (Car.body) {
+            Freeze.part('the traffic and road works');
             Traffic.update(dt, Car.body.position, Car.mph / CFG.MPH);
             Roadworks.update(dt, Walk.active ? Walk.pos : focus);
             Museum.update(dt, Walk.active ? Walk.pos : focus);                 // (the cars and people coming and going at the Tech Museum)
@@ -210,23 +216,29 @@
                 UI.area = World.areaAt(Car.body.position);
                 UI.limit = World.speedLimitAt(Car.body.position);
             }
+            Freeze.part('the little map');
             Minimap.update(Car.body.position, Car.yaw());
             Features.update(dt);
+            Freeze.part('people, houses, police and robbery');
             Walk.update(dt); Places.update(dt); Shop.update(dt); Peds.update(dt, Walk.active ? Walk.pos : focus); Police.update(dt); Robbery.update(dt);
             Races.update(dt);
+            Freeze.part('self-drive, Uber and the sat-nav');
             SelfDrive.update(dt);
             Uber.update(dt);
             Nav.update(dt);
+            Freeze.part('the driver, the truck and multiplayer');
             Rental.update(dt);
             Driver.update(dt);
             Tech.update(dt);                                                   // (the truck that brings ordered intense blood, and the box at the door)
             Multiplayer.update(dt);
         }
+        Freeze.part('the screen writing');
         UI.update(fps);
     }
 
     function loop() {
         requestAnimationFrame(loop);
+        Freeze.start();
         const dt = Math.min(clock.getDelta(), 0.05);
         // A hidden or not-yet-laid-out tab has a 0x0 canvas; rendering then floods WebGL warnings
         if (window.innerWidth === 0 || window.innerHeight === 0) return;
@@ -234,9 +246,11 @@
             camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
         }
-        tick(dt);
+        try { tick(dt); } catch (e) { Freeze.error(e); }     // (an error in the game's code is written down, and the picture is still drawn: freeze.js)
         adaptResolution(dt);
+        Freeze.part('drawing the picture');
         renderer.render(scene, camera);
+        Freeze.frame();
     }
 
     window.addEventListener('load', () => {

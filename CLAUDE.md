@@ -189,6 +189,17 @@ Only the real site (`CFG.SITE`) adds to the numbers: localhost and the home Wi-F
 Nothing about the player is sent. Abacus forgets a number nobody has added to for 168 days, and reading does
 not count as adding. For tests `localStorage.td_counter = '<another name>'` counts under that name on any address.
 
+`freeze.js` (loaded right after config.js) finds out why the game freezes (the owner, Dec 2026: "Sometimes it
+freezes when I'm playing. I'm just driving around."; a test drive on the Mac showed no errors, only short stops
+while a town was built, so the game has to say for itself what it was doing on his machine). main.js names the
+part of the game that runs next (`Freeze.part('building roads and cities')` and so on through `tick`, then
+`'drawing the picture'`), `Freeze.start()` and `Freeze.frame()` stand at the top and the foot of `loop`, and a
+frame of over 0.7 s is written down with its slowest part, how long, and where the car was; a long wait between
+two frames is written down as the browser's. `Freeze.error(e)` writes down an error thrown in a frame. Nothing
+counts in the first 6 s of a game or when the tab was hidden. The newest twenty are kept on the device
+(`td_freezes`); the creator alone gets a message on the screen and sees the list at the foot of the SAVES panel
+(`Freeze.lines()`). When he reports a freeze, ask him what that list says.
+
 `stars.html` is the owner's star count page (he asked, Dec 2026, and that it be private): the big number is
 the stars given in the game plus the game's stars on GitHub (a star is GitHub's like; read from
 `api.github.com/repos/yugveer137/tokyo-driver`, the public copy), with each of the two under it, and the two
