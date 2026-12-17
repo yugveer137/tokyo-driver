@@ -137,7 +137,8 @@
         camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1200);
         initRenderer();
         initPhysics();
-        window.game = { scene, camera, renderer, world, tick, render: () => renderer.render(scene, camera) };   // shared handles (also for console tests)
+        Shaders.init(renderer, scene, camera);            // (the glow and the richer colours: shaders.js draws every frame)
+        window.game = { scene, camera, renderer, world, tick, render: () => Shaders.render() };   // shared handles (also for console tests)
         Tex.build(renderer);
         Sky.init(scene, renderer);
         Terrain.init(scene, world);
@@ -189,6 +190,7 @@
     function setQuality(q) {
         if (q === quality) return; quality = q;
         renderer.shadowMap.enabled = q >= 2;
+        Shaders.low = q < 2;                              // (running slowly: the glow goes with the shadows)
         scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach(m => m.needsUpdate = true); } });
         // low quality: shadows off and a shorter view; the fog only thickens a little (1.6 used
         // to white the whole city out)
@@ -308,7 +310,7 @@
         try { tick(dt); } catch (e) { Freeze.error(e); }     // (an error in the game's code is written down, and the picture is still drawn: freeze.js)
         adaptResolution(dt);
         Freeze.part('drawing the picture');
-        renderer.render(scene, camera);
+        Shaders.render();
         Freeze.frame();
     }
 

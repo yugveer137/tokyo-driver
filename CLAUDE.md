@@ -217,6 +217,22 @@ counts in the first 6 s of a game or when the tab was hidden. The newest twenty 
 (`td_freezes`); the creator alone gets a message on the screen and sees the list at the foot of the SAVES panel
 (`Freeze.lines()`). When he reports a freeze, ask him what that list says.
 
+`shaders.js` (loaded right after save.js) is the shaders (the owner asked, Dec 2026: "runs some shaders for the
+cars and everything", and picked the fancy look that shaders give other games): a soft glow round everything
+bright, and richer colours. `Shaders.render()` draws every frame (main.js's loop and `game.render()` call it, never
+`renderer.render` themselves): the game is drawn as before, but into a picture of our own (`picture`, a
+`WebGLMultisampleRenderTarget` so edges stay smooth, kept tone-mapped and in sRGB as the screen keeps it, so the
+materials use the same shader programs as before and the night does not band), three.js's `UnrealBloomPass` lays
+the glow over it (at half size), and one small shader of our own (`FINISH`) puts it on the screen with more colour
+(`uRich` 1.14), a little contrast and darker corners. `Shaders.tune` holds the glow's numbers: faint by day and
+only from nearly white (0.24 from 0.9), stronger at night (0.6 from 0.84); at night from 0.6 the wet road under a
+lamp glowed into a white blotch. The four three.js files for the glow come from jsdelivr (index.html, the same
+version as three.js, r128: there the quad is `THREE.FullScreenQuad`). The plain old drawing is used when the
+player switched the shaders off (Settings > Shaders, `td_shaders` on the device), when there is no WebGL 2 or the
+files did not load (`Shaders.ready`, the switch then reads NOT ON THIS DEVICE), and when the game has turned the
+shadows off because it runs slowly (`Shaders.low`, set in `setQuality`). Looked at Dec 17 2026 in pictures of the
+canvas by day, at night on the freeway and in a street; the frame rate with them on was not measured.
+
 `stars.html` is the owner's star count page (he asked, Dec 2026, and that it be private): the big number is
 the stars given in the game plus the game's stars on GitHub (a star is GitHub's like; read from
 `api.github.com/repos/yugveer137/tokyo-driver`, the public copy), with each of the two under it, and the two

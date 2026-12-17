@@ -369,6 +369,8 @@
             <div id="settings-panel">
                 <div class="setting-row"><span>Game mode</span><button id="mode-toggle" class="toggle-btn">DRIVE</button></div>
                 <div style="opacity:0.7;font-size:0.78rem;margin:-4px 0 10px">ROBBERY: each level is a city with glowing houses to rob. Park, get out (G), walk to the door and press E. Inside, stay out of the police flashlights, stand next to the glowing things to rob them, and Space shoots.</div>
+                <div class="setting-row"><span>Shaders</span><button id="shaders-toggle" class="toggle-btn">ON</button></div>
+                <div style="opacity:0.7;font-size:0.78rem;margin:-4px 0 10px">A soft glow round headlights, street lamps and the sun, and richer colours. Turn them off if the game runs slowly.</div>
                 <div class="setting-row"><span>Player</span><span id="who-label">—</span></div>
                 <!-- what you sign in with, and (for a player) changing it: ui.js refreshSettings, Save.loginInfo / changeLogin -->
                 <div class="setting-row"><span>Your email</span><b id="set-email">—</b></div>
@@ -496,9 +498,14 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <!-- three.js's own glow (bloom) for the shaders: js/shaders.js. The game runs without them if they do not load. -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
     <script>
     // Load the game files with a cache-busting stamp so Safari never runs a stale mix of old and new files
-    (function () { const v = Date.now(); ['config','freeze','save','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','heist','tech','city','places','shop','cities','traffic','roadworks','world','carmodels','models','museum','car','game','features','races','selfdrive','nav','uber','rental','driver','music','visits','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
+    (function () { const v = Date.now(); ['config','freeze','save','shaders','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','heist','tech','city','places','shop','cities','traffic','roadworks','world','carmodels','models','museum','car','game','features','races','selfdrive','nav','uber','rental','driver','music','visits','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
     </script>
 </body>
 </html>

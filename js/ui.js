@@ -75,6 +75,7 @@ window.UI = (function () {
         $('settings-back').onclick = () => { $('menu-main').style.display = 'block'; $('settings-panel').style.display = 'none'; };
         $('multiplayer-btn').onclick = () => Multiplayer.showMenu();
         $('mode-toggle').onclick = () => { Robbery.setEnabled(!Robbery.isOn()); refreshSettings(); };
+        $('shaders-toggle').onclick = () => { Shaders.set(!Shaders.on); refreshSettings(); };      // (the glow and the richer colours: shaders.js)
         $('switch-player-btn').onclick = () => Save.signOut();
         $('login-save').onclick = () => {
             const wrong = Save.changeLogin($('new-email').value, $('new-code').value);
@@ -176,6 +177,7 @@ window.UI = (function () {
 
     function refreshSettings() {
         $('mode-toggle').textContent = (window.Robbery && Robbery.isOn()) ? 'ROBBERY' : 'DRIVE';
+        $('shaders-toggle').textContent = !Shaders.ready ? 'NOT ON THIS DEVICE' : Shaders.on ? 'ON' : 'OFF';
         $('who-label').textContent = Save.isCreator() ? 'creator' : Save.account();
         // your login: the email and the password (a player made his up; the creator's are the game's own)
         const info = Save.loginInfo() || { email: '', code: null };
