@@ -858,12 +858,13 @@ window.City = (function () {
         if (!city.loaded && !city.steps) return;
         if (city.steps) { city.steps = null; if (city.still) { city.still.traverse(o => { if (o.geometry) o.geometry.dispose(); }); city.still = null; } }   // (dropped while still being built)
         city.loaded = false;
+        city.roadSteps = null;                                            // (its ramps and signs were still being built: world.js)
         if (window.Peds) Peds.unloadCity(city);
         city.workshop = null;
         city.station = false;                                             // the stop is rebuilt with the city
         if (window.Train) Train.stations = Train.stations.filter(st => st.city !== city);
         city.meshes.forEach(m => { scene.remove(m); m.traverse && m.traverse(o => { if (o.geometry) o.geometry.dispose(); }); });
-        city.bodies.forEach(b => world.removeBody(b));
+        Road.takeOut(city.bodies);                                        // (all in one pass: one at a time cannon renumbers every body for each)
         city.roads.forEach(r => { if (window.Traffic) Traffic.unlinkRoad(r); Road.remove(r); });
         city.signs.forEach(s => scene.remove(s));
         Trees.remove(city.trees); city.trees = null;

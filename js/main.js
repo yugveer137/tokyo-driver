@@ -48,17 +48,31 @@
         // list until the next body starts past us, backward only as far as the longest static
         // body could reach. Terrain heightfields are left out: nothing collides with them (the
         // car's chassis ignores them, its wheels use raycasts).
-        world.broadphase.collisionPairs = function (w, p1, p2) {
-            const bodies = this.axisList, N = bodies.length, ax = this.axisIndex, STATIC = CANNON.Body.STATIC;
-            const lower = ax === 0 ? b => b.aabb.lowerBound.x : ax === 1 ? b => b.aabb.lowerBound.y : b => b.aabb.lowerBound.z;
-            const upper = ax === 0 ? b => b.aabb.upperBound.x : ax === 1 ? b => b.aabb.upperBound.y : b => b.aabb.upperBound.z;
-            if (this.dirty) {
-                for (let i = 0; i < N; i++) if (bodies[i].aabbNeedsUpdate) bodies[i].computeAABB();
-                this.sortList(); this.dirty = false;
-                let ext = 0;
-                for (let i = 0; i < N; i++) { const b = bodies[i]; if (b.type !== STATIC || b.isTerrain) continue; ext = Math.max(ext, upper(b) - lower(b)); }
-                this.maxExtent = ext + 1;
+        const LOWER = [b => b.aabb.lowerBound.x, b => b.aabb.lowerBound.y, b => b.aabb.lowerBound.z];
+        const UPPER = [b => b.aabb.upperBound.x, b => b.aabb.upperBound.y, b => b.aabb.upperBound.z];
+        // put the list back in order along the sweep axis, and measure the longest bodies in it
+        world.broadphase.tidy = function () {
+            const bodies = this.axisList, N = bodies.length, lower = LOWER[this.axisIndex], upper = UPPER[this.axisIndex];
+            for (let i = 0; i < N; i++) if (bodies[i].aabbNeedsUpdate) bodies[i].computeAABB();
+            // (after a new sweep axis the list is in no order at all, and cannon's own sort is
+            // only quick on a list that is nearly in order)
+            if (this.newAxis) { bodies.sort((a, b) => lower(a) - lower(b)); this.newAxis = false; }
+            this.sortList(); this.dirty = false;
+            let still = 0, any = 0;
+            this.lands = [];                     // the land's heightfields, which say they are endlessly big
+            for (let i = 0; i < N; i++) {
+                const b = bodies[i]; if (b.isTerrain) { this.lands.push(b); continue; }
+                const long = upper(b) - lower(b);
+                if (long > any) any = long;
+                if (b.type === CANNON.Body.STATIC && long > still) still = long;
             }
+            this.maxExtent = still + 1;          // the longest static body (collisionPairs looks back this far)
+            this.maxAny = any + 1;               // the longest body of any kind (aabbQuery does)
+        };
+        world.broadphase.collisionPairs = function (w, p1, p2) {
+            if (this.dirty) this.tidy();
+            const bodies = this.axisList, N = bodies.length, STATIC = CANNON.Body.STATIC;
+            const lower = LOWER[this.axisIndex], upper = UPPER[this.axisIndex];
             for (let i = 0; i < N; i++) {
                 const bi = bodies[i];
                 if (bi.type === STATIC) continue;
@@ -78,6 +92,28 @@
                     this.intersectionTest(bi, bj, p1, p2);
                 }
             }
+        };
+        // A ray asks which bodies overlap its box: the car's four wheels do, every step. Cannon
+        // looks at every body in the world for that, 2,700 near a city. The list is in order
+        // along the sweep axis, so only the stretch of it that can reach the box is looked at:
+        // from the first body that starts within the longest body's length before the box, to
+        // the first that starts past it. The pieces of land (thirty) are simply all asked.
+        world.broadphase.aabbQuery = function (w, aabb, result) {
+            result = result || [];
+            if (this.dirty) this.tidy();
+            const bodies = this.axisList, N = bodies.length, lower = LOWER[this.axisIndex];
+            const axis = 'xyz'[this.axisIndex], lo = aabb.lowerBound[axis], hi = aabb.upperBound[axis];
+            this.lands.forEach(land => { if (land.aabb.overlaps(aabb)) result.push(land); });
+            let a = 0, b = N;                    // (halving: the first body that starts at or past lo - maxAny)
+            const from = lo - this.maxAny;
+            while (a < b) { const mid = (a + b) >> 1; if (lower(bodies[mid]) < from) a = mid + 1; else b = mid; }
+            for (let i = a; i < N; i++) {
+                const body = bodies[i];
+                if (body.aabbNeedsUpdate) body.computeAABB();
+                if (lower(body) > hi) break;
+                if (!body.isTerrain && body.aabb.overlaps(aabb)) result.push(body);
+            }
+            return result;
         };
         // Cannon recomputes every body's solve-mass properties each step, static ones included;
         // with thousands of road boxes that is a third of the step. A static body's never change.
@@ -186,11 +222,34 @@
         if (Math.abs(renderer.getPixelRatio() - pixelRatio) > 0.01) renderer.setPixelRatio(pixelRatio);
     }
 
+    // The physics sorts its boxes along one axis and only checks the ones that overlap there, so
+    // the axis should be the one the boxes are most spread out along: x or z, whichever way the
+    // road runs. Never up and down: everything stands at about the same height, so every box
+    // overlaps every other. Cannon's own autoDetectAxis did pick up and down, because the spare
+    // boxes of solids.js wait 9000 m under the ground, and from ten seconds into every game a
+    // physics step cost three times what it should (found Dec 2026, hunting the owner's freezes).
+    function pickSweepAxis() {
+        let n = 0, sumX = 0, sumX2 = 0, sumZ = 0, sumZ2 = 0;
+        world.bodies.forEach(b => {
+            if (b.isTerrain || b.position.y < -1000) return;      // (spare boxes all wait at one spot)
+            n++;
+            sumX += b.position.x; sumX2 += b.position.x * b.position.x;
+            sumZ += b.position.z; sumZ2 += b.position.z * b.position.z;
+        });
+        if (!n) return;
+        const spreadX = sumX2 - sumX * sumX / n, spreadZ = sumZ2 - sumZ * sumZ / n;
+        const axis = spreadX > spreadZ * 1.5 ? 0 : spreadZ > spreadX * 1.5 ? 2 : world.broadphase.axisIndex;
+        if (axis === world.broadphase.axisIndex) return;
+        world.broadphase.axisIndex = axis;
+        world.broadphase.newAxis = true;
+        world.broadphase.dirty = true;
+    }
+
     // One simulation step without rendering (also callable from the console for testing)
     let axisFrames = 0;
     function tick(dt) {
-        // re-pick the sweep axis now and then: I-80 runs along z, the I-15 loop along x
-        if (++axisFrames % 600 === 0 && world.broadphase.autoDetectAxis) { world.broadphase.autoDetectAxis(); world.broadphase.dirty = true; }
+        // re-pick the sweep axis now and then: US-101 runs along z, a bridge along x
+        if (++axisFrames % 600 === 0) pickSweepAxis();
         // (Freeze.part names the part of the game that runs next, for the list of freezes: freeze.js)
         Freeze.part('the physics');
         if (Car.body) Road.updatePhysics(Car.body.position);              // (the road boxes near the car, before the step that needs them)
@@ -202,7 +261,7 @@
         const focus = Car.body ? Car.body.position : { x: 0, y: 0, z: 0 };
         Sky.update(dt, focus);
         Freeze.part('building the land');
-        Terrain.update(focus);
+        Terrain.update(focus, true);                                       // (true: far land is built one piece a frame)
         Freeze.part('building roads and cities');
         World.update(focus);
         City.update(dt);

@@ -300,7 +300,7 @@ window.World = (function () {
             // an exit that says 580... just a little bit of the freeway, no cities yet"). On the east
             // shore, 1100 m after Highway 256 comes off the bridge and has turned south, I-580
             // leaves it and runs 2.6 km east into the country, where it simply stops. The interchange
-            // is a bay bridge's I-880 end turned half round (see loadBridge): 580 starts 200 m east
+            // is a bay bridge's I-880 end turned half round (see bridgeSteps): 580 starts 200 m east
             // of 256 up at deck height, the southbound side of 256 (which is the east side) has its
             // exit and on-ramp on that level, and the northbound side's pair drop to the ground,
             // turn under the 256 deck and meet 580 320 m out. The land under it is levelled like
@@ -545,7 +545,7 @@ window.World = (function () {
 
     // An interchange where one freeway leaves another (W.forks, see W.build: I-580 off Highway
     // 256, I-680 off I-580): six ramps and their boards, built when the player is within 1800 m
-    // of it and dropped past 2600. It is loadBridge's I-880 end turned half round, so every
+    // of it and dropped past 2600. It is the I-880 end of a bay bridge (bridgeSteps) turned half round, so every
     // distance along the freeway is the same. The points are given by the freeway's own frame
     // at the junction: `out` metres toward the side the new freeway leaves by (its left), and
     // `along` metres on up the freeway.
@@ -636,7 +636,9 @@ window.World = (function () {
     // A bay bridge with its own interchanges at both ends (see BR above). Built with the
     // peninsula city. `style`: suspension (Bay Bridge towers and cables), trestle (San Mateo: a
     // long low deck with a high-rise hump), low (Dumbarton).
-    function loadBridge(city) {
+    // (a generator, like cityRoadSteps which runs it: a `yield` ends one frame's share of the work.
+    // The whole bridge with its twelve ramps in one frame was the longest stop of all)
+    function* bridgeSteps(city) {
         const spec = city.bridge; if (!spec) return;
         const other = W.cities.find(c => c.id === spec.to); if (!other) return;
         const fwA = city.fw, fwB = other.fw, s = city.s;
@@ -658,9 +660,15 @@ window.World = (function () {
         const bspec = { type: 'freeway', name: spec.name, points: pts, segLen: 8, openStart: 40, openEnd: 40 };
         const bridge = Road.define(bspec), bl = bridge.length;
         bspec.gapsRight = [[160, 370], [bl - 370, bl - 160]]; bspec.gapsLeft = [[160, 370], [bl - 370, bl - 160]];
-        Road.buildRange(bridge, 0, bl, 'all');
         addRoad(bridge);
         bridge.isBridge = true;
+        // the deck in stretches of about 400 m, one a frame, each ending on a whole segment
+        const per = Math.round(CHUNK / bridge.segLen), segs = Math.round(bl / bridge.segLen);
+        for (let a = 0, k = 0; a < segs; a += per, k++) {
+            const b = Math.min(segs, a + per);
+            Road.buildRange(bridge, (a + 0.01) * bridge.segLen, b === segs ? bl : (b - 0.01) * bridge.segLen, 'part' + k);
+            yield;
+        }
         const lr = LANE_R();
         const inW = Road.at(bridge, 0, lr), outW = Road.at(bridge, 0, -lr), inE = Road.at(bridge, bridge.length, lr), outE = Road.at(bridge, bridge.length, -lr);
         const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -671,6 +679,7 @@ window.World = (function () {
         // ---- US-101, on the viaduct level: south exit onto the bridge, on-ramp back onto south ----
         addRoad(link(Road.exit(fwA, s + BR.exit, 1, inW.p.clone(), inW.tan, spec.name, { keepY: true })));
         addRoad(link(Road.onramp(fwA, s + BR.merge, 1, outW.p.clone(), outW.tan.clone().negate(), fwA.name + ' South', { keepY: true })));
+        yield;
         // ---- US-101, at ground: north exit under the freeway, joining the bridge 320 m out; and the way back ----
         // (the ground ramps meet between the freeway and the bridge's end, x -150: the bridge
         // on-ramp's climb starts 280 m before its merge, at bridge s 40, so a start any further
@@ -678,24 +687,29 @@ window.World = (function () {
         const joinW = V(-150, gnd(-150, zc - 60), zc - 60);
         addRoad(link(under(Road.exit(fwA, s + BR.exitN, -1, joinW, V(-1, 0, 0), spec.name, { via: [...uTurn(fwA, s + BR.exitN - 280, -1, -1), V(-60, gnd(-60, zc - 110), zc - 110), V(-67, gnd(-67, zc - 85), zc - 85), V(-85, gnd(-85, zc - 67), zc - 67)] }))));
         addRoad(link(Road.onramp(bridge, 320, 1, joinW, V(-1, 0, 0), spec.name)));
+        yield;
         const leaveW = V(-150, gnd(-150, zc + 70), zc + 70);                            // (past the exit's peel end at bridge s 40, x -240)
         addRoad(link(Road.exit(bridge, 320, -1, leaveW, V(1, 0, 0), fwA.name + ' North')));
         addRoad(link(under(Road.onramp(fwA, s + BR.mergeN, -1, leaveW, V(1, 0, 0), fwA.name + ' North', { via: [V(-85, gnd(-85, zc + 77), zc + 77), V(-67, gnd(-67, zc + 95), zc + 95), V(-60, gnd(-60, zc + 120), zc + 120), ...uTurn(fwA, s + BR.mergeN + 280, -1, 1).reverse()] }))));
 
+        yield;
         // ---- I-880, on the viaduct level: the eastbound lane merges onto 880 north; 880 north exits onto the westbound lane ----
         const sE = Road.nearest(fwB, new THREE.Vector3(xE, 0, zc)).s;
         addRoad(link(Road.onramp(fwB, sE - 440, -1, inE.p.clone(), inE.tan, fwB.name + ' North', { keepY: true })));
         addRoad(link(Road.exit(fwB, sE + 440, -1, outE.p.clone(), outE.tan.clone().negate(), spec.name, { keepY: true })));
+        yield;
         // ---- I-880, at ground: south exit under the freeway joining the westbound lane 320 m out; eastbound exit merging onto 880 south ----
         const joinE = V(xE - 50, gnd(xE - 50, zc + 60), zc + 60);
         // (the south exit's last three via points lay a 50 m radius arc, centre (xE - 90, zc + 110), into joinE's run: a tighter bend put cars into the wall;
         // the other three ground ramps get the same 50 m arc where they meet joinW, leaveW and leaveE)                       // (mirrors joinW: short of the climb start at bridge s length-40)
         addRoad(link(under(Road.exit(fwB, sE + 100, 1, joinE, V(1, 0, 0), spec.name, { via: [...uTurn(fwB, sE + 100 + 280, 1, 1), V(xE - 140, gnd(xE - 140, zc + 110), zc + 110), V(xE - 133, gnd(xE - 133, zc + 85), zc + 85), V(xE - 115, gnd(xE - 115, zc + 67), zc + 67)] }))));
         addRoad(link(Road.onramp(bridge, bridge.length - 320, -1, joinE, V(1, 0, 0), spec.name)));
+        yield;
         const leaveE = V(xE - 50, gnd(xE - 50, zc - 70), zc - 70);
         addRoad(link(Road.exit(bridge, bridge.length - 320, 1, leaveE, V(-1, 0, 0), fwB.name + ' South')));
         addRoad(link(under(Road.onramp(fwB, sE - 160, 1, leaveE, V(-1, 0, 0), fwB.name + ' South', { via: [V(xE - 115, gnd(xE - 115, zc - 77), zc - 77), V(xE - 133, gnd(xE - 133, zc - 95), zc - 95), V(xE - 140, gnd(xE - 140, zc - 120), zc - 120), ...uTurn(fwB, sE - 160 - 280, 1, -1).reverse()] }))));
 
+        yield;
         // towers and cables for the suspension spans
         if (spec.style === 'suspension') {
             const grey = new THREE.MeshStandardMaterial({ color: 0xb9bcc2, roughness: 0.5, metalness: 0.4 });
@@ -730,7 +744,12 @@ window.World = (function () {
     // what a city's exit boards say: its name over "Downtown", or the name of the road the exit
     // leads to over the city's (San Ramon's exit is called Farm Hill Road)
     const boardLines = (city) => city.exitName ? [{ text: city.exitName }, { text: city.name, size: 48 }] : [{ text: city.name }, { text: city.sub || 'Downtown', size: 48 }];
-    function loadCityRoads(city) {
+    // A city's ramps, signs, bridge and junctions, once its streets stand. They used to be built
+    // all in one frame, and the game stopped for a quarter of a second every time a town came
+    // into range on the freeway (found Dec 2026, hunting the owner's freezes). So this is a
+    // generator: every `yield` is where one frame's share of the work ends, and W.update asks
+    // for the next share a frame later (or for all of it at once, for fast travel).
+    function* cityRoadSteps(city) {
         const fw = city.fw, hw = fw.width / 2, d = city.side, T = !!city.town;
         // a town is compact: exit 650 before it, on-ramp merging 560 after, a short frontage road
         const sExit = city.s - d * (T ? 650 : 1200), sMerge = city.s + d * (T ? 560 : 1070);
@@ -739,6 +758,7 @@ window.World = (function () {
         const collector = Road.build({ type: 'avenue', name: city.collectorName || (city.name + ' Frontage Rd'), conform: true, points: pts });
         city.roads.push(collector);
         city.collector = collector;
+        yield;
         const land = Road.at(fw, city.s - d * (T ? 310 : 760), d * COLLECTOR_LAT);
         const exit = Road.exit(fw, sExit, d, land.p, slant(land.tan.clone().multiplyScalar(d), land.right.clone().multiplyScalar(-d), -1), 'Exit ' + city.exitNumber, { stub: 12, spread: T });   // (a town's exit is short: 340 m from the freeway to the frontage road)
         city.roads.push(exit); W.exits.push(exit);
@@ -746,6 +766,7 @@ window.World = (function () {
         const ramp = Road.onramp(fw, sMerge, d, leave.p, slant(leave.tan.clone().multiplyScalar(d), leave.right.clone().multiplyScalar(-d), 1), city.name + ' on-ramp', { stub: 12 });
         city.roads.push(ramp);
         Traffic.linkRamp(exit); Traffic.linkRamp(ramp);
+        yield;
         const rail = !T && !fw.noRail;                                       // (towns have no train stop, nor has a city on a freeway with no railway: Napa)
         if (window.Train && !city.station && rail) { city.station = true; Train.station(city).forEach(m => city.meshes.push(m)); }
         if (rail) loadStationRoad(city, collector);
@@ -757,6 +778,7 @@ window.World = (function () {
             const m = city.toWorld(city.W / 2 + 22, city.streetZ(i));
             city.roads.push(Road.build({ type: 'avenue', name: city.streets.ew[i % city.streets.ew.length], conform: true, points: [[a.x, 0, a.z], [m.x, 0, m.z], [b.x, 0, b.z]] }));
         }
+        yield;
         // signs on the freeway: 1 mile, 1/2 mile, exit-only, gore, city limit, welcome
         const name = city.name.toUpperCase();
         const at = (sAt, lat) => { const f = Road.at(fw, sAt, d * lat); return { p: f.p, facing: Signs.facingFrom(f.tan.clone().multiplyScalar(d)) }; };
@@ -801,12 +823,13 @@ window.World = (function () {
         }
         loadPoliceStation(city);
         city.servicePoint = Road.at(collector, 140, collector.lanes.find(l => l.dir === 1).offset).p.clone();
+        yield;
 
         // U-turns toward the next city on this freeway: forward one at +1500, the other at +2400
         const k = fw.cities.indexOf(city);
         if (!T && k < fw.cities.length - 1) {
             const loops = (city.bridge || bridgeTargets.has(city.id)) ? [[loopAt(city), 1]] : [[1300, 1], [2400, -1]];
-            loops.forEach(([off, dir]) => {
+            for (const [off, dir] of loops) {
                 const sU = city.s + off;
                 const u = Road.uturn(fw, sU, dir, 'U-turn');
                 city.roads.push(u); Traffic.linkRamp(u);
@@ -815,13 +838,17 @@ window.World = (function () {
                 city.signs.push(Signs.exitBoard(fw, sU - dir * 400, dir, 'U-TURN', [{ text: 'U-Turn' }, { text: other, size: 48 }], '1/4 MILE'));
                 city.signs.push(Signs.exitBoard(fw, sU - dir * 100, dir, 'U-TURN', [{ text: 'U-Turn' }, { text: other, size: 48 }], 'EXIT ONLY'));
                 const gg = atU(sU + dir * 210, hw + 1.5); city.signs.push(Signs.goreSign(gg.p, gg.facing, 'U-TURN'));
-            });
+                yield;
+            }
         }
         loadFarRamps(city);
+        yield;
         if (window.Peds) Peds.spawnCity(city);
         if (city.satellite) { City.load(city.satellite); if (window.Peds) Peds.spawnCity(city.satellite); }
         W.buildWater();
-        loadBridge(city);
+        yield;
+        yield* bridgeSteps(city);
+        yield;
         loadJunctions(city);
     }
 
@@ -1089,7 +1116,10 @@ window.World = (function () {
                 const d = Math.abs(city.s - fw.lastS), pad = (city.loadPad || 0) - (city.town ? 800 : 0);
                 const holds = bridgeHolds(city, pos);                      // its bridge is in use: the city (which owns it) stays
                 // (a city coming into range is built a step a frame: City.loadStep says when it is whole)
-                if (!city.loaded && ((active && d < LOAD_DIST + 1500 + pad) || holds)) { if (force) City.load(city); if (City.loadStep(city)) loadCityRoads(city); }
+                // (its ramps, signs and bridge after that: one share a frame, all of it at once when forced)
+                const share = () => { while (city.roadSteps) { if (city.roadSteps.next().done) city.roadSteps = null; if (!force) break; } };
+                share();
+                if (!city.loaded && ((active && d < LOAD_DIST + 1500 + pad) || holds)) { if (force) City.load(city); if (City.loadStep(city)) { city.roadSteps = cityRoadSteps(city); if (force) share(); } }
                 else if ((city.loaded || city.steps) && !holds && (!active || d > DROP_DIST + 1700 + pad)) { City.unload(city); if (city.satellite) City.unload(city.satellite); }
             });
         });

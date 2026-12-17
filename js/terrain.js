@@ -102,15 +102,25 @@ window.Terrain = (function () {
         return { mesh, body, geom, trees: Trees.wild(x0, z0, C) };
     }
 
-    T.update = function (focus) {
+    // `spread` is for the call made every frame (main.js): the land right round the car is built
+    // at once, the rest one chunk a frame, the nearest first. Driving into a new chunk used to
+    // build a whole row of five in that one frame, a stutter every 200 m (the owner said the game
+    // freezes now and then while he just drives around; the frame timer showed this, Dec 2026).
+    // Without `spread` (a teleport, a rebuild) everything is built before the call returns.
+    T.update = function (focus, spread) {
         const C = T.CHUNK;
         const ci = Math.round(focus.x / C), cj = Math.round(focus.z / C);
+        let next = null, nearest = Infinity;
         for (let i = ci - T.RADIUS; i <= ci + T.RADIUS; i++) {
             for (let j = cj - T.RADIUS; j <= cj + T.RADIUS; j++) {
                 const k = key(i, j);
-                if (!chunks.has(k)) chunks.set(k, buildChunk(i, j));
+                if (chunks.has(k)) continue;
+                if (!spread || (Math.abs(i - ci) <= 1 && Math.abs(j - cj) <= 1)) { chunks.set(k, buildChunk(i, j)); continue; }
+                const d = Math.hypot(i * C - focus.x, j * C - focus.z);
+                if (d < nearest) { nearest = d; next = { i, j, k }; }
             }
         }
+        if (next) chunks.set(next.k, buildChunk(next.i, next.j));
         chunks.forEach((ch, k) => {
             const [i, j] = k.split(',').map(Number);
             if (Math.abs(i - ci) > T.RADIUS + 1 || Math.abs(j - cj) > T.RADIUS + 1) {

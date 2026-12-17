@@ -216,7 +216,28 @@ window.Road = (function () {
     function setLive(chunk, live) {
         if (!!chunk.live === live) return;
         chunk.live = live;
-        chunk.bodies.forEach(b => { if (live) world.addBody(b); else world.removeBody(b); });
+        if (live) chunk.bodies.forEach(b => world.addBody(b)); else takeOut(chunk.bodies);
+    }
+    // Cannon takes a body out by searching its whole list for it and then renumbering every body
+    // left, and its broadphase searches a list of its own: taking a chunk's boxes out one by one
+    // went through thousands of bodies for each of a few hundred boxes, a jolt every few hundred
+    // metres of road (found Dec 2026, hunting the owner's freezes). Here a chunk's boxes all
+    // leave in one pass over the two lists.
+    R.takeOut = takeOut;                 // (a city's buildings leave this way too: city.js)
+    function takeOut(bodies) {
+        const going = new Set(bodies.filter(b => b.world === world));
+        if (!going.size) return;
+        const sift = list => {
+            let kept = 0;
+            for (let i = 0; i < list.length; i++) if (!going.has(list[i])) list[kept++] = list[i];
+            list.length = kept;
+        };
+        sift(world.bodies);
+        world.bodies.forEach((b, i) => { b.index = i; });
+        sift(world.broadphase.axisList);
+        going.forEach(b => { b.world = null; });
+        world.collisionMatrix.setNumObjects(world.bodies.length);
+        world.broadphase.dirty = true;
     }
     R.updatePhysics = function (pos) {
         R.all.forEach(rec => Object.values(rec.chunks).forEach(chunk => {
