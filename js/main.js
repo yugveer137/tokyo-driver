@@ -162,6 +162,7 @@
         OSM.init(scene, world);
         Minimap.init();
         World.build();
+        Airport.init(scene, camera);                                       // (after the world: its road starts at San Francisco's edge)
         Game.load();
         // a snapshot of the save now, and every ten minutes of play (save.js: the SAVES panel restores one)
         Save.backup();
@@ -260,7 +261,9 @@
         Freeze.part('the car and the trains');
         if (Car.body) Train.update(dt, Car.body.position);
         Car.update(dt);
-        const focus = Car.body ? Car.body.position : { x: 0, y: 0, z: 0 };
+        // (the world is built round the car; during a flight, round the camera that watches the plane)
+        const eye = window.Airport && Airport.flight && Airport.flight.eye;
+        const focus = eye || (Car.body ? Car.body.position : { x: 0, y: 0, z: 0 });
         Sky.update(dt, focus);
         Freeze.part('building the land');
         Terrain.update(focus, true);                                       // (true: far land is built one piece a frame)
@@ -290,6 +293,7 @@
             Freeze.part('the driver, the truck and multiplayer');
             Rental.update(dt);
             Driver.update(dt);
+            Airport.update(dt, Walk.active ? Walk.pos : focus);                // (after Walk.update: a flight takes the camera)
             Tech.update(dt);                                                   // (the truck that brings ordered intense blood, and the box at the door)
             Multiplayer.update(dt);
         }

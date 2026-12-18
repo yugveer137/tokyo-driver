@@ -140,6 +140,7 @@ window.SelfDrive = (function () {
             ctx.fillStyle = '#ffd9b8'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(mu.name, m.x, m.y + 17);       // (under it: the freeway's name is above)
             hits.push({ museum: mu, x0: m.x - 30, x1: m.x + 30, y0: m.y - 9, y1: m.y + 21 });
         }
+        if (window.Airport) Airport.onMap(ctx, toMap, hits);                  // San Francisco Airport and its road
         // player
         if (Car.body) {
             const m = toMap(Car.body.position);
@@ -248,6 +249,13 @@ window.SelfDrive = (function () {
         if (S.view.kind === 'overview') {
             const hit = hits.find(h => mx >= h.x0 && mx <= h.x1 && my >= h.y0 && my <= h.y1);
             if (S.pick) { if (hit && hit.city) S.pick(hit.city); else UI.toast('Click a city on the map', 2000); return; }
+            if (hit && hit.airport) {                                          // San Francisco Airport: the address is on Airport Blvd, by the terminals
+                UI.closeModals();
+                const go = drives(), label = hit.airport.name;
+                S.setPin(hit.airport.gate.clone(), label, go);
+                if (go) S.goTo(hit.airport.gate.clone(), { label });
+                return;
+            }
             if (hit && hit.museum) {                                           // the Tech Museum: the address is Museum Way, by its car park
                 UI.closeModals();
                 const go = drives(), label = 'the Tech Museum';

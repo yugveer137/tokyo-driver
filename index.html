@@ -260,6 +260,7 @@
         <button class="side-btn" id="uber-btn" style="background: #000; color: #fff; border: 1px solid #fff5">UBER</button>
         <button class="side-btn" id="driver-btn" style="display:none;background: #fff; color: #000">TALK TO DRIVER</button>
         <button class="side-btn" id="rent-btn" style="background: linear-gradient(135deg, #ffd21e, #ff8a1e); color: #1a1200">RENT A CAR</button>
+        <button class="side-btn" id="flight-btn" style="background: linear-gradient(135deg, #6fd3ff, #1b6fd6); color: #fff">BOOK A FLIGHT</button>
         <button class="side-btn" id="hire-btn" style="background: linear-gradient(135deg, #b78cff, #6a3fd6); color: #fff">HIRE A DRIVER</button>
         <button class="side-btn" id="delivery-btn">DELIVERIES</button>
         <button class="side-btn" id="race-btn">RACE</button>
@@ -424,6 +425,11 @@
     </div>
 
     <!-- renting a car by the day (rental.js): not the garage, nothing here is bought -->
+    <!-- airports and flights (airport.js): a ticket from the airport you are at -->
+    <div class="modal" id="flight-modal"><div class="modal-box" style="width:min(600px,96vw)">
+        <div class="modal-head"><h2>BOOK A FLIGHT</h2><span id="flight-coins" style="color:#ffd21e;font-weight:800"></span><button class="toggle-btn" data-close="flight-modal">CLOSE</button></div>
+        <div class="modal-body" id="flight-body"></div>
+    </div></div>
     <div class="modal" id="hire-modal"><div class="modal-box" style="width:min(640px,96vw)">
         <div class="modal-head"><h2>HIRE A DRIVER</h2><span id="hire-coins" style="color:#ffd21e;font-weight:800"></span><button class="toggle-btn" data-close="hire-modal">CLOSE</button></div>
         <div class="modal-body" id="hire-body"></div>
@@ -509,7 +515,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
     <script>
     // Load the game files with a cache-busting stamp so Safari never runs a stale mix of old and new files
-    (function () { const v = Date.now(); ['config','freeze','save','shaders','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','heist','tech','city','places','shop','cities','traffic','roadworks','world','carmodels','models','museum','car','game','features','races','selfdrive','nav','uber','rental','driver','music','visits','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
+    (function () { const v = Date.now(); ['config','freeze','save','shaders','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','heist','tech','city','places','shop','cities','traffic','roadworks','world','carmodels','models','museum','airport','car','game','features','races','selfdrive','nav','uber','rental','driver','music','visits','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
     </script>
 </body>
 </html>

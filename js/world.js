@@ -1153,6 +1153,8 @@ window.World = (function () {
     W.areaAt = function (pos) {
         const city = City.at(pos);
         if (city) return city.name;
+        const port = window.Airport && Airport.at(pos);
+        if (port) return port.name;
         let best = null, bd = Infinity;
         Road.all.forEach(r => { const n = Road.nearest(r, pos); if (n.dist < bd) { bd = n.dist; best = r; } });
         if (best && bd < best.width) return best.name;

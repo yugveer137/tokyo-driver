@@ -36,6 +36,7 @@ window.Walk = (function () {
         if (!Car.body || !Game.started) return;
         if (window.Train && Train.riding) { UI.toast('Press T to get off the train first'); return; }
         if (window.Uber && Uber.riding()) { UI.toast('You are in an Uber. The Uber button lets you out.'); return; }
+        if (window.Airport && Airport.noCar()) return;                      // on a flight, or the car is at another airport
         if (W.active) {
             if (W.ride) { UI.toast('You are in the back of a police car. Sit tight.'); return; }
             if (W.cuffed) { UI.toast('You are handcuffed.'); return; }
@@ -178,6 +179,7 @@ window.Walk = (function () {
         const now = performance.now();
         if (now - lastHint > 4000) {
             if (riding || W.room) { /* (nothing to point out) */ }
+            else if (window.Airport && Airport.left) { /* (the car is at another airport) */ }
             else if (W.pos.distanceTo(Car.body.position) < 5) { UI.toast('G: get back in the car', 1500); lastHint = now; }
             else if (window.Train && Train.near(W.pos)) { UI.toast('T: board the train', 1500); lastHint = now; }
         }

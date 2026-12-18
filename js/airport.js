@@ -1,0 +1,501 @@
+// tokyo-driver1 v2 — airports and flights (the owner asked, Dec 2026).
+//
+// San Francisco Airport stands south of San Francisco at the end of Airport Blvd, a road that
+// leaves the west side of the city. It is laid out like the real one: a ring of terminals round
+// a parking garage, seven piers of gates sticking out of the ring, the International Terminal
+// with its wing roof and the DEPARTURES and ARRIVALS doors, the control tower, runways that
+// cross, and a plane at every gate in the colours of the airlines that really fly there.
+//
+// The other airports (Los Angeles, Seattle, Las Vegas, New York, Honolulu) are far outside the
+// map. No road goes there: you can only fly. The BOOK A FLIGHT side button sells a ticket for a
+// real route on an airline that really flies it. You watch the plane take off, wait a little,
+// watch it land, and then you are on foot at the other airport. Your car stays where you left
+// it and is there when you fly back.
+//
+// How the car "stays behind": the whole game builds the world round the car, so while you are
+// away the car is really kept under your feet, hidden and frozen (as it is when you ride in a
+// friend's car). A.left remembers where it was parked, and it is put back there on your return.
+window.Airport = (function () {
+    const A = { list: [], left: null, flight: null };
+    let scene = null, camera = null, btn = null, fadeEl = null, bannerEl = null, frame = 0;
+    const RAD = Math.PI / 180;
+    // colours are written as you see them; the renderer wants them linear
+    const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear().getHex();
+    const GLASS = 'glass';
+
+    // the airlines: body, tail and engine colours of their planes
+    const AIRLINES = {
+        united: { name: 'United', body: 0xf4f6f8, tail: 0x0b3a8c, eng: 0x0b3a8c },
+        alaska: { name: 'Alaska', body: 0xf4f6f8, tail: 0x0a2d4d, eng: 0x1e9e8a },
+        delta: { name: 'Delta', body: 0xf4f6f8, tail: 0xc01933, eng: 0x0b2a5c },
+        american: { name: 'American', body: 0xc9cfd5, tail: 0xb5202e, eng: 0xc9cfd5 },
+        southwest: { name: 'Southwest', body: 0x2a4bd0, tail: 0xf2b710, eng: 0x2a4bd0 },
+        jetblue: { name: 'JetBlue', body: 0xf4f6f8, tail: 0x0f4fbf, eng: 0x0f4fbf },
+        hawaiian: { name: 'Hawaiian', body: 0xf4f6f8, tail: 0x6b2d8f, eng: 0x6b2d8f },
+        frontier: { name: 'Frontier', body: 0xf4f6f8, tail: 0x1f7a3c, eng: 0x1f7a3c }
+    };
+    // the airports. Only San Francisco's has a road; the rest stand far out east of the map,
+    // 6 km and more apart so that only one is ever built.
+    const PLACES = [
+        { id: 'sfo', code: 'SFO', name: 'San Francisco Airport', city: 'San Francisco', x: 950, z: 2850, road: true, piers: [42, 88, 134, 180, 226, 272, 318] },
+        { id: 'lax', code: 'LAX', name: 'Los Angeles Airport', city: 'Los Angeles', x: -30000, z: 12000, piers: [50, 100, 150, 210, 260, 310] },
+        { id: 'sea', code: 'SEA', name: 'Seattle Airport', city: 'Seattle', x: -30000, z: -6000, piers: [50, 115, 180, 245, 310] },
+        { id: 'las', code: 'LAS', name: 'Las Vegas Airport', city: 'Las Vegas', x: -36000, z: 12000, piers: [50, 115, 180, 245, 310] },
+        { id: 'jfk', code: 'JFK', name: 'New York JFK Airport', city: 'New York', x: -42000, z: 3000, piers: [42, 88, 134, 180, 226, 272, 318] },
+        { id: 'hnl', code: 'HNL', name: 'Honolulu Airport', city: 'Honolulu', x: -36000, z: 3000, piers: [60, 120, 180, 240, 300] }
+    ];
+    // the routes: real ones, with the hours a real flight takes and airlines that fly them.
+    // A route works both ways. There is no route that is not here.
+    const ROUTES = [
+        ['sfo', 'lax', 1.4, ['united', 'alaska', 'delta', 'american']],
+        ['sfo', 'sea', 2.1, ['alaska', 'united', 'delta']],
+        ['sfo', 'las', 1.6, ['united', 'southwest', 'frontier']],
+        ['sfo', 'jfk', 5.5, ['jetblue', 'delta', 'american', 'alaska']],
+        ['sfo', 'hnl', 5.6, ['united', 'hawaiian']],
+        ['lax', 'sea', 2.8, ['alaska', 'delta']],
+        ['lax', 'las', 1.2, ['southwest', 'delta', 'american']],
+        ['lax', 'jfk', 5.4, ['jetblue', 'delta', 'american']],
+        ['lax', 'hnl', 5.8, ['hawaiian', 'united', 'american', 'delta']],
+        ['sea', 'las', 2.6, ['alaska', 'delta', 'southwest']],
+        ['sea', 'jfk', 5.3, ['alaska', 'delta', 'jetblue']],
+        ['sea', 'hnl', 6.1, ['alaska', 'hawaiian', 'delta']],
+        ['las', 'jfk', 5.0, ['jetblue', 'delta']],
+        ['las', 'hnl', 6.2, ['hawaiian', 'southwest']],
+        ['jfk', 'hnl', 11, ['hawaiian']]
+    ];
+    const byId = (id) => A.list.find(a => a.id === id);
+    const price = (hours) => Math.round(8 + hours * 4);
+    const hoursText = (h) => { const m = Math.round(h * 60); return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); };
+    // where a flight goes from an airport: [{ to, hours, airlines }]
+    A.routesFrom = function (id) {
+        const out = [];
+        ROUTES.forEach(([p, q, hours, airlines]) => { if (p === id) out.push({ to: byId(q), hours, airlines }); else if (q === id) out.push({ to: byId(p), hours, airlines }); });
+        return out;
+    };
+
+    // ---------- setting up: level land for every airport, and the road to San Francisco's ----------
+    A.init = function (sc, cam) {
+        scene = sc; camera = cam;
+        PLACES.forEach(p => {
+            const a = Object.assign({ loaded: false, group: null, steps: null, bodies: [], signs: [], roadRec: null }, p);
+            a.y = Math.max(3, Math.round(Terrain.height(a.x, a.z)));
+            // the land is level from 480 m east of the middle to 760 m west (the runways) and
+            // 620 m north to 680 m south, and eases back into the hills over the next 200 m
+            const pad = (x, z, h) => { const k = Math.min(1, 1 - Math.max(a.x - 480 - x, x - a.x - 760, a.z - 620 - z, z - a.z - 680) / 200); return k <= 0 ? h : h + (a.y - h) * k * k * (3 - 2 * k); };
+            pad.reach = { x: a.x + 140, z: a.z + 30, r: 1250 };
+            Terrain.shapers.push(pad);
+            a.door = new THREE.Vector3(a.x, a.y, a.z + 118);                   // in front of ARRIVALS: where you stand after a flight
+            if (a.road) {
+                // Airport Blvd: out of the west side of San Francisco (one street south of the
+                // middle one, which John Daly Blvd uses), round to the south and in through the
+                // gap in the ring of terminals
+                const sf = World.cities.find(c => c.id === 'sf');
+                const start = sf.toWorld(-sf.W / 2 - sf.street / 2 - 2, sf.streetZ(1));
+                a.points = [[start.x, 0, start.z], [start.x + 130, 0, start.z], [a.x + 150, 0, start.z + 180], [a.x + 150, 0, a.z - 700], [a.x + 50, 0, a.z - 450], [a.x, 0, a.z - 310], [a.x, 0, a.z - 158]];
+                a.gate = new THREE.Vector3(a.x, a.y, a.z - 290);                // on the road just before the terminals: the address the map sets
+            }
+            A.list.push(a);
+        });
+        // the airlines seen at an airport: the ones its routes are flown by
+        A.list.forEach(a => { a.airlines = []; A.routesFrom(a.id).forEach(r => r.airlines.forEach(k => { if (!a.airlines.includes(k)) a.airlines.push(k); })); });
+        btn = document.getElementById('flight-btn');
+        if (btn) btn.onclick = () => { if (Game.started) A.open(); };
+        // a black sheet for the cuts of a flight, and the line that says where you are flying
+        fadeEl = document.createElement('div');
+        fadeEl.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .5s;z-index:80';
+        bannerEl = document.createElement('div');
+        bannerEl.style.cssText = 'position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:81;display:none;padding:12px 22px;border-radius:12px;background:rgba(8,20,40,.82);color:#fff;font:800 20px Helvetica,Arial,sans-serif;text-align:center;pointer-events:none;border:2px solid #6fd3ff';
+        document.body.appendChild(fadeEl); document.body.appendChild(bannerEl);
+    };
+    const fade = (on) => { fadeEl.style.opacity = on ? 1 : 0; };
+    const banner = (text) => { bannerEl.style.display = text ? 'block' : 'none'; bannerEl.innerHTML = text || ''; };
+
+    // the airport you are at (its middle within 520 m), or null
+    A.at = function (pos) { return A.list.find(a => Math.hypot(pos.x - a.x, pos.z - a.z) < 520) || null; };
+    const me = () => (Walk.active ? Walk.pos : Car.body.position);
+    A.here = () => (Car.body ? A.at(me()) : null);
+    // no wild trees on an airport or on its road (trees.js asks)
+    A.covers = function (x, z) {
+        for (let i = 0; i < A.list.length; i++) {
+            const a = A.list[i];
+            if (x > a.x - 520 && x < a.x + 800 && z > a.z - 660 && z < a.z + 720) return true;
+            const pts = a.points || [];
+            for (let j = 0; j < pts.length - 1; j++) {
+                const ax = pts[j][0], az = pts[j][2], dx = pts[j + 1][0] - ax, dz = pts[j + 1][2] - az;
+                const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+                if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 50) return true;
+            }
+        }
+        return false;
+    };
+    // on the big map: a blue square for San Francisco Airport and its road (selfdrive.js)
+    A.onMap = function (ctx, toMap, hits) {
+        A.list.forEach(a => {
+            if (!a.road) return;
+            ctx.strokeStyle = '#8f9aa6'; ctx.lineWidth = 2; ctx.beginPath();
+            a.points.forEach((q, i) => { const m = toMap(new THREE.Vector3(q[0], 0, q[2])); if (i) ctx.lineTo(m.x, m.y); else ctx.moveTo(m.x, m.y); });
+            ctx.stroke();
+            const m = toMap(new THREE.Vector3(a.x, 0, a.z));
+            ctx.fillStyle = '#3aa0ff'; ctx.fillRect(m.x - 5, m.y - 5, 10, 10); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(m.x - 5, m.y - 5, 10, 10);
+            ctx.fillStyle = '#cfe6ff'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('SF Airport', m.x, m.y + 17);
+            hits.push({ airport: a, x0: m.x - 30, x1: m.x + 30, y0: m.y - 9, y1: m.y + 21 });
+        });
+    };
+
+    // ---------- a plane ----------
+    // An airliner 39 m long with its nose toward +z and its wheels on y = 0, in an airline's
+    // colours. `material` is one vertex-colour material shared by every part.
+    function jet(air, size, material) {
+        const k = AIRLINES[air], j = new THREE.Group(), L = 38, R = 1.9;
+        const part = (geom, color, x, y, z) => { const o = new THREE.Mesh(geom, material); o.userData.color = lin(color); o.position.set(x, y, z); o.castShadow = true; j.add(o); return o; };
+        part(new THREE.CylinderGeometry(R, R, L * 0.7, 14).rotateX(Math.PI / 2), k.body, 0, 3.4, 0.5);          // the body
+        part(new THREE.SphereGeometry(R, 14, 8).scale(1, 1, 2.6), k.body, 0, 3.4, 0.5 + L * 0.35);               // the nose
+        part(new THREE.CylinderGeometry(0.45, R, 8, 14).rotateX(-Math.PI / 2), k.body, 0, 3.7, 0.5 - L * 0.35 - 4);   // the tail, thinner toward the end
+        [1, -1].forEach(s => {
+            part(new THREE.BoxGeometry(17, 0.4, 4.2), 0xdfe3e8, s * 9, 2.7, -3).rotation.y = s * 0.42;          // a wing, swept back
+            part(new THREE.CylinderGeometry(1, 1, 3.8, 12).rotateX(Math.PI / 2), k.eng, s * 6, 1.75, 0.6);        // the engine under it
+            part(new THREE.BoxGeometry(6.5, 0.3, 2.6), 0xdfe3e8, s * 3.6, 4.2, -18).rotation.y = s * 0.42;     // the small wing at the tail
+            part(new THREE.BoxGeometry(0.06, 0.4, L * 0.6), 0x1c2530, s * 1.84, 3.9, 1);                          // the row of windows
+            part(new THREE.BoxGeometry(0.9, 1.6, 1.6), 0x20242a, s * 2.6, 0.8, -1.5);                             // the main wheels
+        });
+        part(new THREE.BoxGeometry(0.4, 7, 5), k.tail, 0, 8.2, -18.2).rotation.x = -0.5;                         // the fin, in the airline's colour
+        part(new THREE.BoxGeometry(0.5, 1.5, 0.9), 0x20242a, 0, 0.75, 13);                                       // the nose wheel
+        j.scale.setScalar(size || 1);
+        return j;
+    }
+
+    // ---------- pictures painted once and shared by every airport ----------
+    let landTex = null, runwayTex = null;
+    const boards = {};
+    // the road side of the airport from above: the loop road round the garage, the kerb along
+    // the terminals and the parking bays (a disc 324 m across, north at the top)
+    function landPicture() {
+        return landTex || (landTex = Tex.textCanvas(1024, 1024, (ctx, w) => {
+            const px = w / 324, c = w / 2, ring = (r, width, color, dash) => { ctx.strokeStyle = color; ctx.lineWidth = width * px; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.arc(c, c, r * px, 0, Math.PI * 2); ctx.stroke(); };
+            ctx.fillStyle = '#34373b'; ctx.fillRect(0, 0, w, w);
+            for (let k = 0; k < 5000; k++) { ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.06)'; ctx.fillRect(Math.random() * w, Math.random() * w, 3, 3); }
+            ring(155, 14, '#b9b4a8');                                           // the kerb where people are dropped off
+            ring(147.6, 0.5, '#f5c400');
+            ring(132, 0.4, '#f2f2ee', [9, 9]); ring(116, 0.4, '#f2f2ee');        // the loop road, two lanes
+            ring(100, 0.4, '#f2f2ee');
+            ctx.setLineDash([]); ctx.strokeStyle = '#f2f2ee'; ctx.lineWidth = 0.35 * px;
+            for (let k = 0; k < 96; k++) {                                      // parking bays round the garage
+                const an = k / 96 * Math.PI * 2;
+                ctx.beginPath(); ctx.moveTo(c + Math.cos(an) * 78 * px, c + Math.sin(an) * 78 * px); ctx.lineTo(c + Math.cos(an) * 90 * px, c + Math.sin(an) * 90 * px); ctx.stroke();
+            }
+            ctx.fillStyle = '#34373b'; ctx.fillRect(c - 12 * px, 0, 24 * px, c - 95 * px);      // the way in from the north crosses the rings
+            ctx.fillStyle = '#f2f2ee'; for (let y = 0; y < c - 100 * px; y += 12 * px) ctx.fillRect(c - 1, y, 2, 6 * px);
+        }));
+    }
+    // a runway: dark, an edge line down each side and a broken line down the middle
+    function runwayPicture() {
+        if (runwayTex) return runwayTex;
+        runwayTex = Tex.textCanvas(128, 512, (ctx, w, h) => {
+            ctx.fillStyle = '#2b2d30'; ctx.fillRect(0, 0, w, h);
+            for (let k = 0; k < 900; k++) { ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(Math.random() * w, Math.random() * h, 2, 14); }
+            ctx.fillStyle = '#f2f2ee'; ctx.fillRect(6, 0, 3, h); ctx.fillRect(w - 9, 0, 3, h); ctx.fillRect(w / 2 - 2, 0, 4, h * 0.55);
+        });
+        runwayTex.wrapT = THREE.RepeatWrapping;
+        return runwayTex;
+    }
+    function boardPicture(text, bg, fg) {
+        const key = text + bg;
+        return boards[key] || (boards[key] = Tex.textCanvas(1024, 96, (ctx, w, h) => {
+            ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = fg; ctx.font = 'bold 64px Helvetica, Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            let size = 64; while (ctx.measureText(text).width > w - 40 && size > 20) { size -= 4; ctx.font = 'bold ' + size + 'px Helvetica, Arial'; }
+            ctx.fillText(text, w / 2, h / 2 + 3);
+        }));
+    }
+
+    // ---------- building one airport, a share a frame ----------
+    // Everything is laid out round the middle of the ring: `deg` is a compass bearing from it
+    // (0 = north, where the road comes in; 180 = south, the International Terminal).
+    function* buildSteps(a) {
+        const g = new THREE.Group(); g.position.set(a.x, a.y, a.z);
+        const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+        const glass = new THREE.MeshStandardMaterial({ color: 0x27425e, roughness: 0.12, metalness: 0.7, emissive: 0x1b3a5a, emissiveIntensity: 0.5 });
+        const put = (geom, color, x, y, z, ry) => {
+            const o = new THREE.Mesh(geom, color === GLASS ? glass : paint);
+            if (color !== GLASS) o.userData.color = lin(color);
+            o.position.set(x, y, z); if (ry) o.rotation.y = ry; o.castShadow = o.receiveShadow = true; g.add(o); return o;
+        };
+        const box = (w, h, d, color, x, y, z, ry) => put(new THREE.BoxGeometry(w, h, d), color, x, y, z, ry);
+        const solid = (w, h, d, x, z, ry) => City.addBox(a, w, h, d, a.x + x, a.y + h / 2, a.z + z, ry || 0);   // (the car cannot drive through it)
+        const polar = (deg, r) => ({ x: Math.sin(deg * RAD) * r, z: -Math.cos(deg * RAD) * r });
+        const WALL = 0xe6e9ed, DARK = 0x2a3038, GREY = 0xa9b0b8, WHITE = 0xf3f5f7;
+        // a flat sheet on the ground (the land is level here)
+        const sheet = (geom, color, map, y) => {
+            const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), map: map || null, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+            const o = new THREE.Mesh(geom.rotateX(-Math.PI / 2), m); o.position.y = y; o.receiveShadow = true; o.userData.keep = true; g.add(o); return o;
+        };
+        // a board with words on it, facing `ry` (0 faces south, Math.PI north)
+        const board = (text, w, h, x, y, z, ry, bg, fg) => {
+            const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: boardPicture(text, bg || '#12233a', fg || '#ffffff') }));
+            o.position.set(x, y, z); o.rotation.y = ry; o.userData.keep = true; g.add(o); return o;
+        };
+
+        // the ground: the concrete the planes stand on (with a gap for the road in), the road
+        // side inside the ring, two pairs of runways that cross, and taxiways out to them
+        const gap = a.road ? 4.5 : 0;
+        sheet(new THREE.CircleGeometry(440, 72, (90 + gap) * RAD, (360 - 2 * gap) * RAD), 0x9a9c9c, null, 0.05);
+        sheet(new THREE.CircleGeometry(162, 64), 0xffffff, landPicture(), 0.09);
+        const runway = (x, z, len, across) => {
+            const tex = runwayPicture().clone(); tex.needsUpdate = true; tex.repeat.set(1, len / 60);
+            const o = sheet(new THREE.PlaneGeometry(45, len), 0xffffff, tex, 0.07); o.position.x = x; o.position.z = z; if (across) o.rotation.y = Math.PI / 2;
+        };
+        runway(500, 0, 1100); runway(610, 0, 1100); runway(135, 480, 1130, true); runway(135, 580, 1130, true);
+        [[450, -300, 100, 24], [450, 300, 100, 24], [-200, 440, 24, 80], [200, 440, 24, 80], [555, 300, 110, 24]].forEach(([x, z, w, d]) => { const o = sheet(new THREE.PlaneGeometry(w, d), 0x6f7376, null, 0.06); o.position.x = x; o.position.z = z; });
+        yield;
+
+        // the ring of terminals: 28 blocks from one side of the way in round to the other
+        for (let i = 0; i < 28; i++) {
+            const deg = 14 + (i + 0.5) * 332 / 28, p = polar(deg, 180), ry = Math.PI - deg * RAD;
+            box(41.5, 15, 36, WALL, p.x, 7.5, p.z, ry); solid(41.5, 15, 36, p.x, p.z, ry);
+            box(42.5, 0.6, 37, DARK, p.x, 15.3, p.z, ry);
+            const inner = polar(deg, 161.8), outer = polar(deg, 198.2);
+            box(31, 8, 0.5, GLASS, inner.x, 6, inner.z, ry); box(36, 6, 0.5, GLASS, outer.x, 9, outer.z, ry);
+        }
+        yield;
+
+        // the International Terminal on the south side: a tall hall with a roof like two wings,
+        // a glass front, the canopy over the kerb, and DEPARTURES and ARRIVALS
+        box(170, 22, 56, WHITE, 0, 11, 163); solid(170, 22, 56, 0, 163);
+        box(150, 14, 0.5, GLASS, 0, 9, 134.8);
+        [1, -1].forEach(s => { box(96, 1.2, 66, GREY, s * 46, 28, 160).rotation.z = s * 0.1; });
+        box(170, 0.8, 12, GREY, 0, 6.5, 128);
+        for (let x = -80; x <= 80; x += 20) box(0.8, 6.5, 0.8, GREY, x, 3.25, 122.6);
+        [-40, 40].forEach(x => box(7, 3.2, 0.3, DARK, x, 1.6, 134.6));              // the doors
+        board(a.name.toUpperCase().replace('AIRPORT', 'INTERNATIONAL AIRPORT'), 96, 9, 0, 17.5, 134.4, Math.PI);
+        board('DEPARTURES', 34, 3.2, -40, 8.6, 121.9, Math.PI, '#0d4f9e'); board('ARRIVALS', 34, 3.2, 40, 8.6, 121.9, Math.PI, '#1d7a3a');
+        board('ARRIVALS', 12, 1.2, 40, 4, 134.5, Math.PI, '#1d7a3a'); board('DEPARTURES', 12, 1.2, -40, 4, 134.5, Math.PI, '#0d4f9e');
+        // the parking garage in the middle, four open floors
+        box(100, 12, 76, GREY, 0, 6, 0); solid(100, 12, 76, 0, 0);
+        [2.6, 5.8, 9].forEach(y => box(100.6, 1.3, 76.6, DARK, 0, y, 0));
+        // the control tower: a thin shaft that opens out at the top like a torch
+        const t = polar(250, 138);
+        put(new THREE.CylinderGeometry(3, 3.6, 46, 16), WHITE, t.x, 23, t.z);
+        put(new THREE.CylinderGeometry(8, 3.2, 9, 16), WHITE, t.x, 50, t.z);
+        put(new THREE.CylinderGeometry(7, 8, 4, 16), GLASS, t.x, 56.5, t.z);
+        put(new THREE.CylinderGeometry(7.6, 7.6, 0.7, 16), DARK, t.x, 58.8, t.z);
+        box(0.3, 6, 0.3, DARK, t.x, 62, t.z);
+        Solids.add(a, a.x + t.x, a.y, a.z + t.z, 3.4, 40);
+        yield;
+
+        // the piers of gates, a plane nose-in at every gate with a bridge out to its door
+        const fly = Object.keys(AIRLINES);
+        let n = 0;
+        for (const deg of a.piers) {
+            const ry = Math.PI - deg * RAD, c = polar(deg, 273), e = polar(deg, 352), big = deg === 180 ? 1.25 : 1;
+            const tx = Math.cos(deg * RAD), tz = Math.sin(deg * RAD);              // along the side of the pier
+            box(22, 9, 150, WALL, c.x, 4.5, c.z, ry); solid(22, 9, 150, c.x, c.z, ry);
+            box(22.8, 0.5, 150.8, DARK, c.x, 9.25, c.z, ry);
+            [1, -1].forEach(s => box(0.4, 3.2, 140, GLASS, c.x + tx * s * 11.1, 5.6, c.z + tz * s * 11.1, ry));
+            put(new THREE.CylinderGeometry(17, 17, 10, 20), WALL, e.x, 5, e.z); put(new THREE.CylinderGeometry(17.6, 17.6, 0.6, 20), DARK, e.x, 10.3, e.z);
+            solid(26, 10, 26, e.x, e.z, ry);
+            for (const r of [232, 282, 330]) for (const s of [1, -1]) {
+                // the airlines of this airport's routes fill most gates, any airline the rest
+                const mine = a.airlines, air = n % 4 === 3 ? fly[n % fly.length] : mine[n % mine.length]; n++;
+                const at = polar(deg, r), off = 16 + 19.4 * big, j = jet(air, big, paint);
+                j.position.set(at.x + tx * s * off, 0, at.z + tz * s * off);
+                j.rotation.y = Math.atan2(-s * tx, -s * tz);                    // its nose toward the pier
+                g.add(j);
+                const b = polar(deg, r + 3.3 * big);
+                box(12, 2.6, 3, WHITE, b.x + tx * s * 17, 4.3 * big, b.z + tz * s * 17, ry); box(0.6, 3, 0.6, GREY, b.x + tx * s * 21, 1.5, b.z + tz * s * 21);
+                // (the car hits a plane: three spots along its body)
+                [-12, 0, 12].forEach(d => Solids.add(a, a.x + j.position.x + tx * s * d * big, a.y, a.z + j.position.z + tz * s * d * big, 2.1, 5));
+            }
+            yield;
+        }
+
+        // something to know the place by, out on the north-east corner
+        landmark(a, put, box, board);
+        // a few people waiting at the kerb
+        for (let i = 0; i < 8; i++) {
+            const p = Peds.person(Peds.lookFor(a.id + ' traveller ' + i));
+            p.position.set(-70 + i * 20 + (i % 2) * 4, 0.1, 124 - (i % 3) * 2.2); p.rotation.y = Math.PI + (i % 3 - 1) * 0.5; g.add(p);
+        }
+        yield;
+        Batch.merge(g);
+        scene.add(g); a.group = g; a.loaded = true;
+    }
+    function landmark(a, put, box, board) {
+        const X = -330, Z = -330, WHITE = 0xf3f5f7;
+        const palm = (x, z) => {
+            put(new THREE.CylinderGeometry(0.25, 0.4, 9, 8), 0x7a5a3a, x, 4.5, z);
+            for (let k = 0; k < 6; k++) { const leaf = box(4.2, 0.12, 0.9, 0x2f8a3c, x + Math.cos(k * 1.05) * 1.9, 8.7, z + Math.sin(k * 1.05) * 1.9, -k * 1.05); leaf.rotation.z = -0.35; }
+            Solids.add(a, a.x + x, a.y, a.z + z, 0.4, 8);
+        };
+        if (a.id === 'lax') {                                                   // the white arches with the saucer between them
+            [0, Math.PI / 2].forEach(ry => put(new THREE.TorusGeometry(26, 1.5, 8, 24, Math.PI), WHITE, X, 0, Z, ry));
+            put(new THREE.CylinderGeometry(12, 12, 3, 24), WHITE, X, 14, Z); put(new THREE.CylinderGeometry(3, 3, 14, 12), WHITE, X, 7, Z);
+            for (let k = 0; k < 8; k++) palm(X + 50 + k * 14, Z - 40);
+        } else if (a.id === 'las') {                                            // a black glass pyramid and the welcome sign
+            put(new THREE.ConeGeometry(46, 52, 4), 0x1a1d24, X, 26, Z, Math.PI / 4);
+            board('WELCOME TO FABULOUS LAS VEGAS', 40, 4, X + 90, 7, Z + 40, 0, '#b3141f');
+        } else if (a.id === 'sea') {                                            // the needle
+            put(new THREE.CylinderGeometry(1.2, 3.4, 60, 10), WHITE, X, 30, Z); put(new THREE.CylinderGeometry(11, 5, 5, 20), WHITE, X, 62, Z);
+            put(new THREE.CylinderGeometry(0.3, 0.6, 16, 8), WHITE, X, 72, Z);
+        } else if (a.id === 'jfk') {                                            // the skyline
+            [[0, 70], [22, 96], [44, 58], [-24, 84], [-48, 50], [66, 76]].forEach(([dx, h], i) => box(16, h, 16, i % 2 ? 0x8c97a6 : 0x5f6b7b, X + dx, h / 2, Z - 60 - (i % 3) * 14));
+        } else if (a.id === 'hnl') {                                            // palms, and ALOHA
+            for (let k = 0; k < 14; k++) palm(X - 40 + k * 12, Z + (k % 2) * 16);
+            board('ALOHA', 22, 4.4, X + 40, 6, Z + 60, 0, '#6b2d8f');
+        }
+    }
+
+    function drop(a) {
+        if (a.group) { scene.remove(a.group); a.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); a.group = null; }
+        Road.takeOut(a.bodies); a.bodies = [];
+        Solids.drop(a);
+        if (a.roadRec) { Road.remove(a.roadRec); a.roadRec = null; }
+        a.signs.forEach(s => scene.remove(s)); a.signs = [];
+        a.steps = null; a.loaded = false;
+    }
+    // build what is near and drop what is far (`now`: all of it at once, for a landing)
+    function stream(pos, now) {
+        A.list.forEach(a => {
+            let d = Math.hypot(pos.x - a.x, pos.z - a.z);
+            if (a.road) d = Math.min(d, Math.hypot(pos.x - a.points[0][0], pos.z - a.points[0][2]));
+            if (!a.loaded && !a.steps && d < 1900) {
+                a.steps = buildSteps(a);
+                if (a.road) {
+                    a.roadRec = Road.build({ type: 'avenue', name: 'Airport Blvd', conform: true, points: a.points });
+                    const f = Road.at(a.roadRec, 14, a.roadRec.width / 2 + 2.5);
+                    f.p.y = Terrain.height(f.p.x, f.p.z) + 0.3;
+                    a.signs.push(Signs.plain(f.p, Signs.facingFrom(f.tan), 'AIRPORT BLVD', 'SAN FRANCISCO AIRPORT', 5, 2.4));
+                }
+            } else if ((a.loaded || a.steps) && d > 2700) drop(a);
+            if (a.steps && now) { while (!a.steps.next().done); a.steps = null; }
+        });
+    }
+
+    // ---------- the ticket panel ----------
+    A.open = function () { render(); document.getElementById('flight-modal').classList.add('open'); };
+    function render() {
+        const body = document.getElementById('flight-body'), coins = document.getElementById('flight-coins');
+        if (!body) return;
+        coins.textContent = Math.floor(Game.state.coins) + ' coins';
+        const here = A.here();
+        let h = '';
+        if (A.left) h += '<p style="color:#ffd21e">Your car is parked at ' + byId(A.left.id).name + '. Fly back there to get it.</p>';
+        if (A.flight) h += '<p>You are on a flight.</p>';
+        else if (!here) {
+            h += '<p>You have to be at an airport to fly. San Francisco Airport is at the end of <b>Airport Blvd</b>, the road out of the west side of San Francisco. Park by the terminal and open this again.</p>'
+               + '<button class="toggle-btn" id="flight-way">SHOW ME THE WAY</button>';
+        } else {
+            h += '<p>You are at <b>' + here.name + ' (' + here.code + ')</b>. Pick a flight and an airline. Your car stays here.</p>';
+            A.routesFrom(here.id).forEach(r => {
+                h += '<div style="margin:10px 0;padding:10px 12px;border:1px solid rgba(255,255,255,.18);border-radius:10px">'
+                   + '<div style="font-weight:800">' + here.code + ' &rarr; ' + r.to.code + ' &nbsp;' + r.to.city + '<span style="float:right;color:#ffd21e">' + price(r.hours) + ' coins</span></div>'
+                   + '<div style="opacity:.75;margin:2px 0 8px">a real flight takes ' + hoursText(r.hours) + '</div>'
+                   + r.airlines.map(k => '<button class="toggle-btn" data-to="' + r.to.id + '" data-air="' + k + '" style="margin:0 6px 6px 0">' + AIRLINES[k].name.toUpperCase() + '</button>').join('')
+                   + '</div>';
+            });
+        }
+        body.innerHTML = h;
+        body.querySelectorAll('[data-to]').forEach(b => { b.onclick = () => A.book(b.dataset.to, b.dataset.air); });
+        const way = document.getElementById('flight-way');
+        if (way) way.onclick = () => { UI.closeModals(); SelfDrive.setPin(byId('sfo').gate.clone(), 'San Francisco Airport'); UI.toast('San Francisco Airport is set on your map: take Airport Blvd out of the west side of San Francisco', 5000); };
+    }
+
+    // buy a ticket and go. Says why not when it cannot be done.
+    A.book = function (toId, air) {
+        const from = A.here(), to = byId(toId);
+        const route = from && A.routesFrom(from.id).find(r => r.to === to && r.airlines.includes(air));
+        const no = (text) => { UI.toast(text, 3500); return false; };
+        if (A.flight) return no('You are already on a flight.');
+        if (!route) return no('There is no such flight from here.');
+        if (Walk.room || Walk.passenger || Walk.ride || Walk.cuffed) return no('Not now.');
+        if ((window.Uber && Uber.riding()) || (window.Train && Train.riding)) return no('Get out first.');
+        if (!Walk.active && Car.mph > 3) return no('Stop the car first.');
+        const cost = price(route.hours);
+        if (Game.state.coins < cost) return no('A ticket costs ' + cost + ' coins. You do not have enough.');
+        Game.state.coins -= cost; Game.save();
+        UI.closeModals();
+        if (!Walk.active) Walk.getOut();
+        if (!A.left) { const p = Car.body.position; A.left = { id: from.id, x: p.x, y: p.y, z: p.z, yaw: Car.yaw() }; }
+        A.flight = { from, to, air, hours: route.hours, phase: 'board', t: 0, anchor: Walk.pos.clone(), jet: null };
+        fade(true);
+        return true;
+    };
+
+    // ---------- the flight ----------
+    function hideCar(hidden) { Car.group.visible = !hidden; Car.wheels.forEach(w => { w.visible = !hidden; }); }
+    // the plane you fly in, on a runway: `along` metres from the runway's north end, `up` metres high
+    function placeJet(f, a, along, up, pitch) {
+        f.jet.position.set(a.x + 500, a.y + up, a.z - 550 + along); f.jet.rotation.x = pitch;
+        camera.position.set(f.jet.position.x + 24, f.jet.position.y + 8, f.jet.position.z - 50);
+        camera.lookAt(f.jet.position.x, f.jet.position.y + 3, f.jet.position.z + 8);
+        f.eye = camera.position;                                             // (main.js builds the land and the sky round this while the plane is watched)
+    }
+    function fly(dt) {
+        const f = A.flight, line = AIRLINES[f.air].name + ' &nbsp;' + f.from.code + ' &rarr; ' + f.to.code;
+        f.t += dt;
+        // you are in the plane: nobody walks about, and the car does not move
+        Walk.hideGuide(); Walk.pos.copy(f.anchor); if (Walk.avatar) { Walk.avatar.visible = false; Walk.avatar.position.copy(f.anchor); }
+        if (f.phase === 'board' && f.t > 0.6) {
+            f.jet = jet(f.air, 1, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
+            Batch.merge(f.jet); scene.add(f.jet);
+            f.phase = 'takeoff'; f.t = 0; fade(false); banner(line + '<br><span style="font-weight:600;font-size:15px">Taking off from ' + f.from.city + '</span>');
+        } else if (f.phase === 'takeoff') {
+            // faster and faster down the runway, nose up after five seconds, and away
+            const t = f.t, up = Math.max(0, t - 5);
+            placeJet(f, f.from, 50 + (t < 5 ? 7 * t * t : 175 + 70 * up + 7 * up * up), 5 * up * up, -Math.max(0, Math.min(0.22, (t - 4.6) * 0.14)));
+            if (t > 6.3) fade(true);
+            if (t > 7) {
+                // in the dark: everything moves to the other airport
+                f.jet.visible = false; f.eye = null;
+                const spot = f.to.door;
+                Terrain.update(spot); World.update(spot, true); stream(spot, true);
+                Car.frozen = true; Car.teleport(spot.x, spot.y + 0.8, spot.z, 0); hideCar(true);
+                f.anchor = spot.clone(); Walk.pos.copy(spot); Walk.yaw = Math.PI;
+                f.phase = 'cruise'; f.t = 0; f.wait = 2.5 + f.hours * 0.8;
+                banner(line + '<br><span style="font-weight:600;font-size:15px">Flying to ' + f.to.city + ' &middot; a real flight takes ' + hoursText(f.hours) + '</span>');
+            }
+        } else if (f.phase === 'cruise' && f.t > f.wait) {
+            f.jet.visible = true; f.phase = 'land'; f.t = 0; fade(false);
+            banner(line + '<br><span style="font-weight:600;font-size:15px">Landing in ' + f.to.city + '</span>');
+        } else if (f.phase === 'land') {
+            // down the last 450 m of air in six seconds, then along the runway, slowing
+            const t = f.t, roll = Math.max(0, t - 6);
+            placeJet(f, f.to, t < 6 ? -350 + 75 * t : 100 + 75 * roll - 8 * roll * roll, t < 6 ? 60 * (1 - t / 6) * (1 - t / 6) : 0, t < 6 ? -0.07 : 0);
+            if (t > 9.3) fade(true);
+            if (t > 10) land(f);
+        }
+    }
+    function land(f) {
+        scene.remove(f.jet); f.jet.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+        A.flight = null; banner(''); fade(false);
+        if (Walk.avatar) Walk.avatar.visible = true;
+        const l = A.left;
+        if (l && l.id === f.to.id) {                                           // back where the car was left: there it stands
+            A.left = null; Car.frozen = false; Car.teleport(l.x, l.y + 0.3, l.z, l.yaw); hideCar(false);
+            UI.toast('Welcome back to ' + f.to.city + '. Your car is where you parked it: walk to it and press G.', 6000);
+        } else UI.toast('Welcome to ' + f.to.city + '. Look around on foot: your car is back at ' + byId(l.id).name + '.', 6000);
+    }
+    // the car comes back to you by itself when something else takes over (fast travel, GO THERE,
+    // an Uber): then it is no longer "left at the airport"
+    function release() { A.left = null; Car.frozen = false; hideCar(false); }
+    // G while the car is at another airport, or during a flight: true, and it says why not (walk.js asks)
+    A.noCar = function () {
+        if (A.flight) return true;
+        if (!A.left) return false;
+        UI.toast('Your car is at ' + byId(A.left.id).name + '. BOOK A FLIGHT back there to get it.', 3500);
+        return true;
+    };
+
+    A.update = function (dt, pos) {
+        if (!scene || !Car.body) return;
+        if (frame++ % 10 === 0) stream(pos);
+        A.list.forEach(a => { if (a.steps && a.steps.next().done) a.steps = null; });
+        if (A.flight) { fly(dt); return; }
+        if (!A.left) return;
+        // away from the car: it is kept under your feet, out of sight
+        const b = Car.body;
+        if (!Walk.active) release();
+        else if (Math.hypot(b.position.x - Walk.pos.x, b.position.z - Walk.pos.z) > 150) { release(); Walk.getIn(); }
+        else { b.position.set(Walk.pos.x, Walk.pos.y + 0.5, Walk.pos.z); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); }
+    };
+    return A;
+})();
