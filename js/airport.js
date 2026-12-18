@@ -444,7 +444,7 @@ window.Airport = (function () {
         f.jet.position.set(a.x + 500, a.y + up, a.z - 550 + along); f.jet.rotation.x = pitch;
         camera.position.set(f.jet.position.x + 24, f.jet.position.y + 8, f.jet.position.z - 50);
         camera.lookAt(f.jet.position.x, f.jet.position.y + 3, f.jet.position.z + 8);
-        f.eye = camera.position;                                             // (main.js builds the land and the sky round this while the plane is watched)
+        f.eye = camera.position.clone();                                             // (main.js builds the land and the sky round this while the plane is watched)
     }
     function fly(dt) {
         const f = A.flight, line = AIRLINES[f.air].name + ' &nbsp;' + f.from.code + ' &rarr; ' + f.to.code;
@@ -506,7 +506,7 @@ window.Airport = (function () {
 
     A.update = function (dt, pos) {
         if (!scene || !Car.body) return;
-        if (frame++ % 10 === 0) stream(pos);
+        if (frame++ % 10 === 0) stream(A.flight ? (A.flight.eye || Car.body.position) : pos);   // (on a flight you sit in the cabin back at the airport you left: build round the plane, or the airport you fly to was taken down)
         A.list.forEach(a => { if (a.steps && a.steps.next().done) a.steps = null; });
         if (A.flight) { fly(dt); return; }
         if (!A.left) return;
