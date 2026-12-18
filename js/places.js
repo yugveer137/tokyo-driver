@@ -928,7 +928,7 @@ window.Places = (function () {
     // plane and seats to wait on. Your gate takes your boarding pass once boarding has started.
     function concourse(place, letter) {
         const t = Airport.ticket, W = 16, D = 150;
-        const room = startRoom(place, W, D, 6, 0xeef1f4, 0xa9adb2, { below: 30, noDoor: true, lamps: [[0, 50], [0, 0], [0, -50]], lampReach: 40 });
+        const room = startRoom(place, W, D, 6, 0xeef1f4, 0xa9adb2, { below: 30, noDoor: true, lamps: [[0, 37], [0, -37]], lampReach: 60 });   // (two, as every room has: a third light made the browser redo the drawing of everything, a 5 s freeze)
         room.airport = true;
         [-1, 1].forEach(s => room.glow(0.05, 3.2, 148, 0xbfe3ff, s * 7.94, 2.6, 0));          // windows onto the planes
         room.box(1.8, 0.08, 120, 0x3d434a, 0, 0.12, 0);                                        // the moving walkway

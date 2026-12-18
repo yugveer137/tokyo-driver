@@ -158,7 +158,11 @@ window.Walk = (function () {
         if (W.room) {
             // first person inside a house: eye height, looking where you face
             tmp.set(Math.sin(W.yaw) * 0.15, 1.5, Math.cos(W.yaw) * 0.15).add(W.pos);
-            camPos.lerp(tmp, 1 - Math.exp(-dt * 14)); camera.position.copy(camPos);
+            // (a jump into another room, or across one, is made at once: sliding there, the camera
+            // passed under the ground and saw the world outside for a frame, and drawing that the
+            // first time stopped the game for a second and more, getting on a plane say)
+            if (camPos.distanceTo(tmp) > 4) camPos.copy(tmp); else camPos.lerp(tmp, 1 - Math.exp(-dt * 14));
+            camera.position.copy(camPos);
             camLook.set(Math.sin(W.yaw) * 3, 1.25, Math.cos(W.yaw) * 3).add(W.pos); camera.lookAt(camLook);
         } else if (riding) {
             // a passenger sees the car they are in from behind, as its driver does
