@@ -829,8 +829,148 @@ window.Places = (function () {
         return room;
     }
 
+    // ---------- the airport (airport.js): the terminal and the inside of the plane ----------
+    // The terminal is one hall under the International Terminal, entered by the DEPARTURES door:
+    // the check-in desks by the door, security across the whole hall (a wall with one arch that
+    // lets you by once your bags have been through), the lounge at the back on the left (its door
+    // opens for Business and Premium Economy tickets), and GATE 12 at the back on the right.
+    const TERMINAL = { W: 40, D: 60, H: 8 };
+    function terminal(place) {
+        const t = Airport.ticket, T = TERMINAL;
+        const room = startRoom(place, T.W, T.D, T.H, 0xe9ecef, 0xb8bcc0, { below: 30, lamps: [[0, 15], [0, -15]], lampReach: 34 });
+        room.airport = true;
+        for (let x = -15; x <= 15; x += 10) [-22, -8, 8, 22].forEach(z => room.glow(2, 0.05, 0.6, 0xfff4d6, x, T.H - 0.08, z));
+        const sign = (text, color, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.66), nameBoard(text, color, 1024)); m.position.set(x, y, z); room.group.add(m); };
+        // check-in: a long desk with the airlines' boards behind it
+        room.solid(24, 1.1, 1.2, 0x5a6470, 0, 0.55, 14);
+        room.box(26, 3, 0.3, 0x1b2a3c, 0, 3.6, 11.6);
+        sign('CHECK-IN', '#3aa0ff', 0, 4.2, 11.8);
+        // security: a wall right across, the arch in the gap, the belt beside it
+        [-11.25, 11.25].forEach(x => room.solid(17.5, 3, 0.4, 0xcfd4da, x, 1.5, 2));
+        room.box(0.3, 2.4, 0.8, 0x8a939c, -1.1, 1.2, 2); room.box(0.3, 2.4, 0.8, 0x8a939c, 1.1, 1.2, 2); room.box(2.5, 0.3, 0.8, 0x8a939c, 0, 2.5, 2);
+        room.solid(0.9, 0.8, 4, 0x2a2e33, -4, 0.4, 4.5);
+        sign('SECURITY', '#f5c400', 0, 4, 2.3);
+        if (!(t && t.secure)) { room.shut = { x: 0, z: 2, hx: 1.2, hz: 0.25 }; room.blocks.push(room.shut); }
+        // the lounge: walls round the back left corner, a door in the middle of its front
+        const LOUNGE = 0x3a4656, inLounge = t && t.cls !== 'economy';
+        room.solid(9, 3.5, 0.3, LOUNGE, -15.5, 1.75, -12); room.solid(3, 3.5, 0.3, LOUNGE, -7.5, 1.75, -12);
+        room.solid(0.3, 3.5, 18, LOUNGE, -6, 1.75, -21);
+        if (!inLounge) room.blocks.push({ x: -10, z: -12, hx: 1, hz: 0.25 });
+        sign('LOUNGE', '#c9a227', -10, 4.2, -11.8);
+        room.box(14, 0.03, 18, 0x5a3d6b, -13, 0.11, -21);                     // (its carpet)
+        [[-17, -16], [-17, -20], [-10, -18]].forEach(([x, z]) => room.solid(3, 0.8, 1.2, 0x4a2f22, x, 0.4, z));   // leather sofas
+        room.solid(6, 1, 1, 0xe8e2d4, -13, 0.5, -28.5);                        // the buffet
+        [-15, -13, -11].forEach(x => room.glow(1, 0.15, 0.5, [0xff9a3c, 0x7ed957, 0xf2d16b][(x + 15) / 2], x, 1.08, -28.5));
+        // the gate: a desk, the door to the plane behind it, rows of seats to wait on
+        room.solid(3, 1.1, 1, 0x34404d, 12, 0.55, -26);
+        room.box(2.2, 2.6, 0.1, 0x20262e, 12, 1.3, -29.9);
+        sign('GATE 12' + (t ? '  ' + t.to.city.toUpperCase() : ''), '#2fd06a', 12, 4, -29.8);
+        [-14, -18].forEach(z => room.solid(9, 0.5, 0.7, 0x2f5d8c, 11, 0.25, z));
+        const no = (text) => UI.toast(text, 4000);
+        room.actions.push({ x: 0, z: 15.6, reach: 3, label: 'CHECK IN', run: () => {
+            const k = Airport.ticket;
+            if (!k) { no('You need a ticket first. Pick one here.'); Airport.open(); return; }
+            if (k.checked) { no('You are checked in. Security is straight ahead.'); return; }
+            k.checked = true;
+            no('"Here is your boarding pass." ' + k.airline + ' to ' + k.to.city + ', ' + k.className + ', seat ' + k.seat + '. Now go through SECURITY, straight ahead.');
+        } });
+        room.actions.push({ x: 0, z: 4.2, reach: 2, label: 'GO THROUGH SECURITY', run: () => {
+            const k = Airport.ticket;
+            if (!k || !k.checked) { no('Check in first, at the desks by the door.'); return; }
+            k.secure = true;
+            if (room.shut) { room.blocks.splice(room.blocks.indexOf(room.shut), 1); room.shut = null; }
+            const o = room.group.localToWorld(new THREE.Vector3(0, 0, -0.5)); Walk.pos.x = o.x; Walk.pos.z = o.z;
+            no('Bags on the belt, shoes off, through the arch: no beep. You are through security. ' + (k.cls === 'economy' ? 'GATE 12 is at the back on the right.' : 'The LOUNGE is at the back on the left, GATE 12 on the right.'));
+        } });
+        room.actions.push({ x: -10, z: -10.6, reach: 1.8, label: 'GO INTO THE LOUNGE', run: () => {
+            if (inLounge) no('"Welcome to the lounge." Have a seat, the buffet is free.');
+            else no('"Sorry, the lounge is for Business and Premium Economy."');
+        } });
+        room.actions.push({ x: -13, z: -27.3, reach: 1.8, label: 'EAT AT THE BUFFET', run: () => no('You had sushi, fruit and a hot chocolate. It is free in the lounge.') });
+        room.actions.push({ x: 12, z: -24.6, reach: 2.2, gate: true, label: 'SHOW YOUR BOARDING PASS', run: () => {
+            const k = Airport.ticket;
+            if (!k || !k.checked) { no('You have no boarding pass. Check in at the desks by the door.'); return; }
+            const p = plane(place); moveTo(p);
+            no('"Thank you, enjoy your flight." Your seat is ' + k.seat + ': walk down the aisle to it.');
+        } });
+        room.hint = 'Check in at the desks, go through SECURITY, then to GATE 12 at the back on the right.';
+        return finishRoom(room, () => {
+            const uniform = (shirt) => ({ shirt, pants: 0x1d2633 });
+            [-8, 0, 8].forEach(x => stander(room, x, 12.8, 0, uniform(0x1b4f9c)));
+            stander(room, 1.9, 0.6, 0, uniform(0x22303f));
+            stander(room, 12, -27, 0, uniform(0x1b4f9c));
+            stander(room, -13, -29.3, 0, uniform(0x111111));
+            [7.5, 10, 13.5].forEach((x, i) => stander(room, x, -14.2, Math.PI, Peds.lookFor('gate ' + i), true));
+            if (inLounge) stander(room, -17, -16.2, Math.PI, Peds.lookFor('lounge'), true);
+            const wander = (pts) => () => pts.map(([x, z]) => ({ x, z, wait: 2 + Math.random() * 5 }));
+            for (let i = 0; i < 4; i++) walker(room, wander([[-14 + i * 6, 24], [-4 + i * 3, 18], [10 - i * 4, 26]]), i * 3, { loop: true });
+            for (let i = 0; i < 4; i++) walker(room, wander([[2 + i * 3, -2], [16, -8 - i * 2], [4, -10]]), i * 3, { loop: true });
+        });
+    }
+    // The inside of the plane: business up front (2 + 2), premium economy (2 + 2), economy (3 + 3).
+    // Your seat has nothing in the way; sit down and the plane takes off; the meal comes up the aisle.
+    function plane(place) {
+        const t = Airport.ticket, W = 5, D = 34;
+        const room = startRoom(place, W, D, 2.6, 0xf1f1ee, 0x4a5568, { below: 30, noDoor: true, lamps: [[0, -9], [0, 9]], lampReach: 20 });
+        room.airport = true;
+        [-1, 1].forEach(s => room.box(1.3, 0.4, 33, 0xe8e8e4, s * 1.85, 2.2, 0));     // the bins over the seats
+        for (let z = -16; z <= 15; z += 0.85) [-1, 1].forEach(s => room.glow(0.05, 0.35, 0.28, 0xcfe8ff, s * 2.45, 1.25, z));   // windows
+        room.box(5, 2.6, 0.3, 0xd8d8d2, 0, 1.3, 16.8); room.glow(1.6, 0.06, 0.4, 0xfff4d6, 0, 1.0, 16.6);   // the galley wall
+        room.box(4.9, 1.6, 0.05, 0x1e3a6e, 0, 1.8, 2.95);                                // the curtain behind premium
+        const rows = [];                                                                   // { row, z, xs, w, color }
+        for (let r = 1; r <= 3; r++) rows.push({ row: r, z: 14 - r * 2, xs: [-1.9, -1.0, 1.0, 1.9], w: 0.85, color: 0x6b2d3a });
+        for (let r = 4; r <= 6; r++) rows.push({ row: r, z: 9.6 - r, xs: [-1.85, -1.05, 1.05, 1.85], w: 0.75, color: 0x2f4f7a });
+        for (let r = 7; r <= 28; r++) rows.push({ row: r, z: 2.6 - (r - 7) * 0.85, xs: [-2.0, -1.45, -0.9, 0.9, 1.45, 2.0], w: 0.5, color: 0x31476b });
+        const mine = rows.find(q => q.row === parseInt(t.seat, 10)), myX = mine.xs[0], myZ = mine.z;
+        const sitting = [];
+        rows.forEach(q => q.xs.forEach((x, i) => {
+            room.box(q.w, 0.45, 0.55, q.color, x, 0.25, q.z); room.box(q.w, 0.8, 0.12, q.color, x, 0.85, q.z - 0.3);
+            if (!(q === mine && i === 0) && (q.row * 7 + i * 3) % 5 < 2) sitting.push([x, q.z]);
+        }));
+        rows.forEach(q => [-1, 1].forEach(s => {
+            if (q === mine && s === -1) return;                                          // (your side of your row: free to step into)
+            const xs = q.xs.filter(x => x * s > 0), a = Math.min(...xs), b = Math.max(...xs);
+            room.blocks.push({ x: (a + b) / 2, z: q.z, hx: (b - a) / 2 + q.w / 2, hz: 0.3 });
+        }));
+        let seated = false, served = false, ate = false, tray = null, crew = null;
+        const say = (text) => UI.toast(text, 4500);
+        room.actions.push({ x: myX, z: myZ, reach: 2.3, get label() { return !seated ? 'SIT DOWN IN ' + t.seat : served && !ate ? 'EAT THE MEAL' : ''; }, run: () => {
+            if (!seated) {
+                seated = true;
+                const o = room.group.localToWorld(new THREE.Vector3(myX, 0, myZ)); Walk.pos.x = o.x; Walk.pos.z = o.z; Walk.yaw = place.yaw;
+                Airport.depart(Walk.pos);
+                say('Seat belt on. The plane is taking off!');
+            } else if (served && !ate) {
+                ate = true; if (tray) { room.group.remove(tray); tray = null; }
+                if (Airport.flight) Airport.flight.ate = true;
+                say(t.cls === 'business' ? 'Yum: steak, salad and chocolate cake on a real plate.' : t.cls === 'premium' ? 'Yum: chicken curry and a brownie.' : 'Yum: pasta, a roll and a cookie in a little tray.');
+            }
+        } });
+        room.actions.push({ x: 0, z: 15.6, reach: 1.0, label: 'GET OFF THE PLANE', run: () => {
+            if (seated) return;
+            const tm = terminal(place); moveTo(tm, tm.actions.find(q => q.gate).at);
+        } });
+        room.hint = 'Your seat is ' + t.seat + ': walk down the aisle to it.';
+        // the meal: once the plane is up, a flight attendant walks down the aisle to your row
+        room.tick = (dt) => {
+            if (!crew || !seated || served || !Airport.flight || Airport.flight.phase !== 'cruise') return;
+            const goal = myZ + 0.2, dz = goal - crew.position.z, step = 1.2 * dt;
+            if (Math.abs(dz) > step) { crew.position.z += Math.sign(dz) * step; crew.rotation.y = dz > 0 ? 0 : Math.PI; Peds.animate(crew, dt, true, false); return; }
+            served = true; Peds.animate(crew, dt, false, false); crew.rotation.y = -Math.PI / 2;
+            tray = room.box(0.45, 0.04, 0.32, 0xd9d4c7, myX, 0.78, myZ + 0.45);
+            say('"Would you like your meal?" Here it is. E: EAT THE MEAL');
+        };
+        const r = finishRoom(room, () => {
+            sitting.forEach(([x, z], i) => stander(room, x, z + 0.05, 0, Peds.lookFor('passenger ' + i), true));
+            crew = stander(room, 0, 15.3, Math.PI, { shirt: 0x1b4f9c, pants: 0x1d2633, woman: true });
+        });
+        r.doorIn = room.group.localToWorld(new THREE.Vector3(0, 0.1, 14.6));
+        return r;
+    }
+
     // ---------- going in and out ----------
     function enter(place) {
+        if (place.kind === 'airport') { const room = terminal(place); P.inside = { place, room }; Walk.enterRoom(room); UI.toast(room.hint, 6000); return; }
         const room = place.kind === 'museum' ? museum(place, 0) : place.kind === 'hotel' ? hotel(place) : place.kind === 'apartment' ? apartment(place) : shop(place);
         P.inside = { place, room };
         Walk.enterRoom(room);
@@ -885,7 +1025,7 @@ window.Places = (function () {
     P.update = function (dt) {
         if (P.inside) {
             if (!Walk.active || Walk.room !== P.inside.room) { const i = P.inside; P.inside = null; i.room.remove(); }   // (pulled out some other way)
-            else P.inside.room.people.forEach(w => moveWalker(P.inside.room, w, dt));
+            else { P.inside.room.people.forEach(w => moveWalker(P.inside.room, w, dt)); if (P.inside.room.tick) P.inside.room.tick(dt); }
         }
         // the big button follows what can be done here
         if (frame++ % 6) return;

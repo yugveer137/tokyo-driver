@@ -162,7 +162,7 @@
         OSM.init(scene, world);
         Minimap.init();
         World.build();
-        Airport.init(scene, camera);                                       // (after the world: its road starts at San Francisco's edge)
+        if (window.Airport) Airport.init(scene, camera);                                       // (after the world: its road starts at San Francisco's edge)
         Game.load();
         // a snapshot of the save now, and every ten minutes of play (save.js: the SAVES panel restores one)
         Save.backup();
@@ -293,7 +293,7 @@
             Freeze.part('the driver, the truck and multiplayer');
             Rental.update(dt);
             Driver.update(dt);
-            Airport.update(dt, Walk.active ? Walk.pos : focus);                // (after Walk.update: a flight takes the camera)
+            if (window.Airport) Airport.update(dt, Walk.active ? Walk.pos : focus);                // (after Walk.update: a flight takes the camera)
             Tech.update(dt);                                                   // (the truck that brings ordered intense blood, and the box at the door)
             Multiplayer.update(dt);
         }

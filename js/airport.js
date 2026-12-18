@@ -16,7 +16,9 @@
 // away the car is really kept under your feet, hidden and frozen (as it is when you ride in a
 // friend's car). A.left remembers where it was parked, and it is put back there on your return.
 window.Airport = (function () {
-    const A = { list: [], left: null, flight: null };
+    const A = { list: [], left: null, flight: null, ticket: null, cls: 'economy' };
+    // the classes: name, times the economy price, your seat (places.js builds the cabin)
+    const CLASSES = { economy: ['ECONOMY', 1, '17A'], premium: ['PREMIUM ECONOMY', 2, '5A'], business: ['BUSINESS', 4, '2A'] };
     let scene = null, camera = null, btn = null, fadeEl = null, bannerEl = null, frame = 0;
     const RAD = Math.PI / 180;
     // colours are written as you see them; the renderer wants them linear
@@ -318,6 +320,8 @@ window.Airport = (function () {
         yield;
         Batch.merge(g);
         scene.add(g); a.group = g; a.loaded = true;
+        a.place = { kind: 'airport', name: 'AIRPORT', airport: a, p: new THREE.Vector3(a.x - 40, a.y + 0.1, a.z + 134), centre: new THREE.Vector3(a.x - 40, a.y, a.z + 165), yaw: Math.PI };
+        Places.extra.push(a.place);
     }
     function landmark(a, put, box, board) {
         const X = -330, Z = -330, WHITE = 0xf3f5f7;
@@ -351,6 +355,7 @@ window.Airport = (function () {
         if (a.roadRec) { Road.remove(a.roadRec); a.roadRec = null; }
         a.signs.forEach(s => scene.remove(s)); a.signs = [];
         a.steps = null; a.loaded = false;
+        if (a.place) { Places.extra = Places.extra.filter(p => p !== a.place); a.place = null; }
     }
     // build what is near and drop what is far (`now`: all of it at once, for a landing)
     function stream(pos, now) {
@@ -379,21 +384,25 @@ window.Airport = (function () {
         const here = A.here();
         let h = '';
         if (A.left) h += '<p style="color:#ffd21e">Your car is parked at ' + byId(A.left.id).name + '. Fly back there to get it.</p>';
+        if (A.ticket && !A.flight) h += '<p style="color:#7ed957">Your ticket: ' + A.ticket.airline + ' to ' + A.ticket.to.city + ', ' + A.ticket.className + ', seat ' + A.ticket.seat + '. Go in at DEPARTURES, check in, go through security, then to GATE 12.</p>';
         if (A.flight) h += '<p>You are on a flight.</p>';
         else if (!here) {
             h += '<p>You have to be at an airport to fly. San Francisco Airport is at the end of <b>Airport Blvd</b>, the road out of the west side of San Francisco. Park by the terminal and open this again.</p>'
                + '<button class="toggle-btn" id="flight-way">SHOW ME THE WAY</button>';
         } else {
-            h += '<p>You are at <b>' + here.name + ' (' + here.code + ')</b>. Pick a flight and an airline. Your car stays here.</p>';
+            h += '<p>You are at <b>' + here.name + ' (' + here.code + ')</b>. Pick a class, then a flight and an airline. Your car stays here.</p><div style="margin-bottom:8px">'
+               + Object.keys(CLASSES).map(c => '<button class="toggle-btn" data-cls="' + c + '" style="margin:0 6px 6px 0;' + (A.cls === c ? 'background:#1b6fd6;color:#fff' : '') + '">' + CLASSES[c][0] + '</button>').join('') + '</div>'
+               + (A.cls === 'economy' ? '' : '<p style="opacity:.8;margin-top:0">With this ticket you may use the lounge.</p>');
             A.routesFrom(here.id).forEach(r => {
                 h += '<div style="margin:10px 0;padding:10px 12px;border:1px solid rgba(255,255,255,.18);border-radius:10px">'
-                   + '<div style="font-weight:800">' + here.code + ' &rarr; ' + r.to.code + ' &nbsp;' + r.to.city + '<span style="float:right;color:#ffd21e">' + price(r.hours) + ' coins</span></div>'
+                   + '<div style="font-weight:800">' + here.code + ' &rarr; ' + r.to.code + ' &nbsp;' + r.to.city + '<span style="float:right;color:#ffd21e">' + price(r.hours) * CLASSES[A.cls][1] + ' coins</span></div>'
                    + '<div style="opacity:.75;margin:2px 0 8px">a real flight takes ' + hoursText(r.hours) + '</div>'
                    + r.airlines.map(k => '<button class="toggle-btn" data-to="' + r.to.id + '" data-air="' + k + '" style="margin:0 6px 6px 0">' + AIRLINES[k].name.toUpperCase() + '</button>').join('')
                    + '</div>';
             });
         }
         body.innerHTML = h;
+        body.querySelectorAll('[data-cls]').forEach(b => { b.onclick = () => { A.cls = b.dataset.cls; render(); }; });
         body.querySelectorAll('[data-to]').forEach(b => { b.onclick = () => A.book(b.dataset.to, b.dataset.air); });
         const way = document.getElementById('flight-way');
         if (way) way.onclick = () => { UI.closeModals(); SelfDrive.setPin(byId('sfo').gate.clone(), 'San Francisco Airport'); UI.toast('San Francisco Airport is set on your map: take Airport Blvd out of the west side of San Francisco', 5000); };
@@ -406,21 +415,29 @@ window.Airport = (function () {
         const no = (text) => { UI.toast(text, 3500); return false; };
         if (A.flight) return no('You are already on a flight.');
         if (!route) return no('There is no such flight from here.');
-        if (Walk.room || Walk.passenger || Walk.ride || Walk.cuffed) return no('Not now.');
+        if ((Walk.room && !Walk.room.airport) || Walk.passenger || Walk.ride || Walk.cuffed) return no('Not now.');
         if ((window.Uber && Uber.riding()) || (window.Train && Train.riding)) return no('Get out first.');
         if (!Walk.active && Car.mph > 3) return no('Stop the car first.');
-        const cost = price(route.hours);
+        const c = CLASSES[A.cls], cost = price(route.hours) * c[1];
         if (Game.state.coins < cost) return no('A ticket costs ' + cost + ' coins. You do not have enough.');
         Game.state.coins -= cost; Game.save();
         UI.closeModals();
+        A.ticket = { from, to, air, airline: AIRLINES[air].name, hours: route.hours, cls: A.cls, className: c[0], seat: c[2], checked: false, secure: false };
         if (!Walk.active) Walk.getOut();
-        if (!A.left) { const p = Car.body.position; A.left = { id: from.id, x: p.x, y: p.y, z: p.z, yaw: Car.yaw() }; }
-        A.flight = { from, to, air, hours: route.hours, phase: 'board', t: 0, anchor: Walk.pos.clone(), jet: null };
-        fade(true);
+        if (!Walk.room) { Walk.pos.set(from.x - 40, from.y, from.z + 132.2); Walk.yaw = 0; }   // (outside the DEPARTURES door)
+        UI.toast('Ticket booked: ' + A.ticket.airline + ' to ' + to.city + ', ' + c[0] + '. Go in at DEPARTURES (E), check in, go through security, then to GATE 12.', 7000);
         return true;
     };
 
     // ---------- the flight ----------
+    // places.js: you sat down in your seat. `seat` is where you sit (you stay there all flight).
+    A.depart = function (seat) {
+        const k = A.ticket; if (!k || A.flight) return;
+        A.ticket = null;
+        if (!A.left) { const p = Car.body.position; A.left = { id: k.from.id, x: p.x, y: p.y, z: p.z, yaw: Car.yaw() }; }
+        A.flight = { from: k.from, to: k.to, air: k.air, hours: k.hours, phase: 'board', t: 0, anchor: seat.clone(), seat: true, ate: false, jet: null };
+        fade(true);
+    };
     function hideCar(hidden) { Car.group.visible = !hidden; Car.wheels.forEach(w => { w.visible = !hidden; }); }
     // the plane you fly in, on a runway: `along` metres from the runway's north end, `up` metres high
     function placeJet(f, a, along, up, pitch) {
@@ -449,11 +466,12 @@ window.Airport = (function () {
                 const spot = f.to.door;
                 Terrain.update(spot); World.update(spot, true); stream(spot, true);
                 Car.frozen = true; Car.teleport(spot.x, spot.y + 0.8, spot.z, 0); hideCar(true);
-                f.anchor = spot.clone(); Walk.pos.copy(spot); Walk.yaw = Math.PI;
-                f.phase = 'cruise'; f.t = 0; f.wait = 2.5 + f.hours * 0.8;
+                if (!f.seat) { f.anchor = spot.clone(); Walk.pos.copy(spot); Walk.yaw = Math.PI; }   // (in a seat you stay in it)
+                f.phase = 'cruise'; f.t = 0; f.wait = f.seat ? 8 + f.hours : 2.5 + f.hours * 0.8; fade(false);
                 banner(line + '<br><span style="font-weight:600;font-size:15px">Flying to ' + f.to.city + ' &middot; a real flight takes ' + hoursText(f.hours) + '</span>');
             }
-        } else if (f.phase === 'cruise' && f.t > f.wait) {
+        } else if (f.phase === 'cruise' && f.t > f.wait && (!f.seat || f.ate || f.t > 75)) {
+            if (f.seat && (f.dark = (f.dark || 0) + dt) < 0.6) { fade(true); return; }   // (from the cabin to the landing: a moment of black)
             f.jet.visible = true; f.phase = 'land'; f.t = 0; fade(false);
             banner(line + '<br><span style="font-weight:600;font-size:15px">Landing in ' + f.to.city + '</span>');
         } else if (f.phase === 'land') {
@@ -467,6 +485,7 @@ window.Airport = (function () {
     function land(f) {
         scene.remove(f.jet); f.jet.traverse(o => { if (o.geometry) o.geometry.dispose(); });
         A.flight = null; banner(''); fade(false);
+        if (Walk.room) { Places.leave(); Walk.pos.copy(f.to.door); Walk.yaw = Math.PI; Walk.vy = 0; }   // (off the plane: in front of ARRIVALS)
         if (Walk.avatar) Walk.avatar.visible = true;
         const l = A.left;
         if (l && l.id === f.to.id) {                                           // back where the car was left: there it stands
