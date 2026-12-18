@@ -881,18 +881,20 @@ window.Places = (function () {
         room.solid(1, 1.1, 4, 0x3b2a1d, -7.2, 0.55, -24); [-25.5, -24.5, -23.5, -22.5].forEach((z, k) => room.glow(0.1, 0.35, 0.1, [0x7ed957, 0xffb347, 0x9fd8ff, 0xff6b6b][k], -7.0, 1.28, z));
         [[-17, -25], [-13.5, -23]].forEach(([x, z]) => { room.solid(1.2, 0.75, 1.2, 0x8a5a34, x, 0.375, z); [-1, 1].forEach(s => room.box(0.5, 0.5, 0.5, 0x2a2a2a, x + s * 0.95, 0.25, z)); });
         [-15, -13, -11].forEach(x => room.glow(1, 0.15, 0.5, [0xff9a3c, 0x7ed957, 0xf2d16b][(x + 15) / 2], x, 1.08, -28.5));
-        // the gate: a desk, the door to the plane behind it, rows of seats to wait on
-        room.solid(3, 1.1, 1, 0x34404d, 12, 0.55, -26);
-        room.box(2.2, 2.6, 0.1, 0x20262e, 12, 1.3, -29.9);
-        sign('GATE 12' + (t ? '  ' + t.to.city.toUpperCase() : ''), '#2fd06a', 12, 4, -29.8);
-        [-14, -18].forEach(z => room.solid(9, 0.5, 0.7, 0x2f5d8c, 11, 0.25, z));
+        // the ways to the gates: Boarding Area A at the back in the middle, G at the back on the right
+        // (like the real International Terminal), each a long hall of its own (`concourse`)
+        [['A', -1], ['G', 12]].forEach(([letter, x]) => {
+            room.box(6, 3.6, 0.1, 0x20262e, x, 1.8, -29.9);
+            sign('GATES ' + letter + '1 - ' + letter + '12', '#2fd06a', x, 4.4, -29.8);
+            room.actions.push({ x, z: -28, reach: 2.6, toGates: letter, label: 'GO TO GATES ' + letter + '1 - ' + letter + '12', run: () => { const c = concourse(place, letter); moveTo(c); } });
+        });
         const no = (text) => UI.toast(text, 4000);
         const checkIn = () => {
             const k = Airport.ticket;
             if (!k) { no('You need a ticket first. Pick one here.'); Airport.open(); return; }
             if (k.checked) { no('You are checked in. Security is straight ahead.'); return; }
             k.checked = true;
-            no('"Here is your boarding pass." ' + k.airline + ' to ' + k.to.city + ', ' + k.className + ', seat ' + k.seat + '. Now go through SECURITY, straight ahead.');
+            no('"Here is your boarding pass." ' + k.airline + ' to ' + k.to.city + ', ' + k.className + ', seat ' + k.seat + ', gate ' + k.gate + ', leaving at ' + Airport.clock(k.dep) + '. Boarding closes 10 minutes before. Now go through SECURITY, straight ahead.');
         };
         ISLANDS.forEach(x => [-1, 1].forEach(s => room.actions.push({ x: x + s * 2.2, z: 16, reach: 2.2, label: 'CHECK IN', run: checkIn })));
         room.actions.push({ x: 0, z: 4.2, reach: 2, label: 'GO THROUGH SECURITY', run: () => {
@@ -901,33 +903,67 @@ window.Places = (function () {
             k.secure = true;
             if (room.shut) { room.blocks.splice(room.blocks.indexOf(room.shut), 1); room.shut = null; }
             const o = room.group.localToWorld(new THREE.Vector3(0, 0, -0.5)); Walk.pos.x = o.x; Walk.pos.z = o.z;
-            no('Bags on the belt, shoes off, through the arch: no beep. You are through security. ' + (k.cls === 'economy' ? 'GATE 12 is at the back on the right.' : 'The LOUNGE is at the back on the left, GATE 12 on the right.'));
+            no('Bags on the belt, shoes off, through the arch: no beep. You are through security. ' + 'Your gate is ' + k.gate + ': GATES A are at the back in the middle, GATES G on the right.' + (k.cls === 'economy' ? '' : ' The LOUNGE is at the back on the left.'));
         } });
         room.actions.push({ x: -10, z: -10.6, reach: 1.8, label: 'GO INTO THE LOUNGE', run: () => {
             if (inLounge) no('"Welcome to the lounge." Have a seat, the buffet is free.');
             else no('"Sorry, the lounge is for Business and Premium Economy."');
         } });
         room.actions.push({ x: -13, z: -27.3, reach: 1.8, label: 'EAT AT THE BUFFET', run: () => no('You had sushi, fruit and a hot chocolate. It is free in the lounge.') });
-        room.actions.push({ x: 12, z: -24.6, reach: 2.2, gate: true, label: 'SHOW YOUR BOARDING PASS', run: () => {
-            const k = Airport.ticket;
-            if (!k || !k.checked) { no('You have no boarding pass. Check in at the desks by the door.'); return; }
-            const p = plane(place); moveTo(p);
-            no('"Thank you, enjoy your flight." Your seat is ' + k.seat + ': walk down the aisle to it.');
-        } });
-        room.hint = 'Check in at the desks, go through SECURITY, then to GATE 12 at the back on the right.';
+        room.hint = 'Check in at the islands, go through SECURITY, then to your gate: GATES A at the back in the middle, GATES G at the back on the right.' + (t ? ' Your flight leaves at ' + Airport.clock(t.dep) + ' from gate ' + t.gate + '.' : '');
         return finishRoom(room, () => {
             const uniform = (shirt) => ({ shirt, pants: 0x1d2633 });
             ISLANDS.forEach(x => [-1, 1].forEach(s => stander(room, x + s * 0.45, 16, s * Math.PI / 2, uniform(0x1b4f9c))));
             stander(room, 3, 9.3, 0, uniform(0x22303f));
             stander(room, 1.9, 0.6, 0, uniform(0x22303f));
-            stander(room, 12, -27, 0, uniform(0x1b4f9c));
             stander(room, -13, -29.3, 0, uniform(0x111111));
-            [7.5, 10, 13.5].forEach((x, i) => stander(room, x, -14.2, Math.PI, Peds.lookFor('gate ' + i), true));
             if (inLounge) stander(room, -17, -16.2, Math.PI, Peds.lookFor('lounge'), true);
             const wander = (pts) => () => pts.map(([x, z]) => ({ x, z, wait: 2 + Math.random() * 5 }));
             for (let i = 0; i < 4; i++) walker(room, wander([[-14 + i * 6, 24], [-4 + i * 3, 18], [10 - i * 4, 26]]), i * 3, { loop: true });
             for (let i = 0; i < 4; i++) walker(room, wander([[2 + i * 3, -2], [16, -8 - i * 2], [4, -10]]), i * 3, { loop: true });
         });
+    }
+    // A boarding area: a hall 150 m long with twelve gates, odd numbers on the left and even on
+    // the right, each with a desk, a board saying where its plane goes and when, a door to the
+    // plane and seats to wait on. Your gate takes your boarding pass once boarding has started.
+    function concourse(place, letter) {
+        const t = Airport.ticket, W = 16, D = 150;
+        const room = startRoom(place, W, D, 6, 0xeef1f4, 0xa9adb2, { below: 30, noDoor: true, lamps: [[0, 50], [0, 0], [0, -50]], lampReach: 40 });
+        room.airport = true;
+        [-1, 1].forEach(s => room.glow(0.05, 3.2, 148, 0xbfe3ff, s * 7.94, 2.6, 0));          // windows onto the planes
+        room.box(1.8, 0.08, 120, 0x3d434a, 0, 0.12, 0);                                        // the moving walkway
+        for (let z = -70; z <= 70; z += 10) room.glow(1.4, 0.05, 0.5, 0xfff4d6, 0, 5.92, z);
+        const flights = {}; Airport.departures(place.airport).forEach(f => { if (f.gate[0] === letter) flights[f.gate] = f; });
+        if (t && t.gate[0] === letter) flights[t.gate] = t;                     // (your own flight is always the one on your gate's board)
+        const sign = (text, x, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.56), nameBoard(text, '#2fd06a', 1024)); m.position.set(x, 3.6, z); room.group.add(m); };
+        const sit = [];
+        for (let k = 0; k < 12; k++) {
+            const side = k % 2 ? 1 : -1, z = 60 - Math.floor(k / 2) * 24, no = letter + (k + 1), f = flights[no];
+            room.solid(1, 1.1, 2.4, 0x34404d, side * 5.6, 0.55, z);
+            room.box(0.1, 2.6, 2.2, 0x20262e, side * 7.9, 1.3, z - 3);
+            room.solid(0.7, 0.5, 5, 0x2f5d8c, side * 3.6, 0.25, z - 8); room.solid(0.7, 0.5, 5, 0x2f5d8c, side * 5.2, 0.25, z - 8);
+            sign(no + (f ? '   ' + f.to.city.toUpperCase() + '   ' + Airport.clock(f.dep) : ''), side * 5.6, z + 1.4);
+            if (k % 3 === 0) sit.push([side * 3.6, z - 7], [side * 5.2, z - 9]);
+            room.actions.push({ x: side * 4.4, z, reach: 2.2, gateNo: no, get label() { const m = Airport.ticket; return m && m.gate === no ? 'SHOW YOUR BOARDING PASS' : 'GATE ' + no; }, run: () => {
+                const m = Airport.ticket, say = (text) => UI.toast(text, 5000);
+                if (!m || m.gate !== no) { say('This is gate ' + no + (f ? ', ' + f.airline + ' to ' + f.to.city + ' at ' + Airport.clock(f.dep) : '') + '.' + (m ? ' Your gate is ' + m.gate + '.' : '')); return; }
+                if (!m.checked) { say('You have no boarding pass. Check in at the islands by the door.'); return; }
+                const left = Airport.minutesLeft();
+                if (left > 30) { say('"Boarding starts at ' + Airport.clock(m.dep - 30) + '. Please wait here."'); return; }
+                m.boarded = true;
+                moveTo(plane(place));
+                say('"Thank you, enjoy your flight." Your seat is ' + m.seat + ': walk down the aisle to it.');
+            } });
+        }
+        room.actions.push({ x: 0, z: 74, reach: 1.6, label: 'BACK TO THE MAIN HALL', run: () => { const h = terminal(place); moveTo(h, h.actions.find(q => q.toGates === letter).at); } });
+        room.hint = 'Gates ' + letter + '1 to ' + letter + '12: odd numbers on the left, even on the right.' + (t ? ' Your gate is ' + t.gate + '.' : '');
+        const r = finishRoom(room, () => {
+            for (let k = 0; k < 12; k++) { const side = k % 2 ? 1 : -1; stander(room, side * 6.6, 60 - Math.floor(k / 2) * 24, -side * Math.PI / 2, { shirt: 0x1b4f9c, pants: 0x1d2633 }); }
+            sit.forEach(([x, z], i) => stander(room, x, z, x > 0 ? -Math.PI / 2 : Math.PI / 2, Peds.lookFor('waiting ' + letter + i), true));
+            for (let i = 0; i < 6; i++) walker(room, () => [[(i % 3) - 1, 68 - i * 8], [(i % 2) * 2 - 1, -60 + i * 10], [0.5 - (i % 2), 10 - i * 5]].map(([x, z]) => ({ x, z, wait: 2 + Math.random() * 4 })), i * 2, { loop: true });
+        });
+        r.doorIn = room.group.localToWorld(new THREE.Vector3(0, 0.1, 72));
+        return r;
     }
     // The inside of the plane: business up front (2 + 2), premium economy (2 + 2), economy (3 + 3).
     // Your seat has nothing in the way; sit down and the plane takes off; the meal comes up the aisle.
@@ -970,7 +1006,7 @@ window.Places = (function () {
         } });
         room.actions.push({ x: 0, z: 15.6, reach: 1.0, label: 'GET OFF THE PLANE', run: () => {
             if (seated) return;
-            const tm = terminal(place); moveTo(tm, tm.actions.find(q => q.gate).at);
+            const c = concourse(place, t.gate[0]); moveTo(c, c.actions.find(q => q.gateNo === t.gate).at);
         } });
         room.hint = 'Your seat is ' + t.seat + ': walk down the aisle to it.';
         // the meal: once the plane is up, a flight attendant walks down the aisle to your row

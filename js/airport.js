@@ -67,6 +67,24 @@ window.Airport = (function () {
     ];
     const byId = (id) => A.list.find(a => a.id === id);
     const price = (hours) => Math.round(8 + hours * 4);
+    // ---------- the timetable ----------
+    // Times are minutes of the game's day (the HUD clock: a game minute is ten real seconds).
+    // Every airline flies every route twice an hour, at its own minutes past; you can book the
+    // next one that leaves at least 25 minutes from now (four real minutes and more). Its gate never changes: United from
+    // the G gates, the rest from the A gates, as at the real International Terminal.
+    const now = () => ((6 + Sky.t * 24) % 24) * 60;
+    const until = (m) => { let d = m - now(); if (d < -720) d += 1440; if (d > 720) d -= 1440; return d; };
+    A.clock = (m) => { m = ((Math.floor(m) % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mm = m % 60; return ((h + 11) % 12 + 1) + ':' + (mm < 10 ? '0' : '') + mm + (h >= 12 ? ' PM' : ' AM'); };
+    const hash = (text) => { let h = 7; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) % 100003; return h; };
+    const nextDep = (from, to, air) => { const off = hash(from.id + to.id + air) % 30, n = now() + 25; return off + 30 * Math.ceil((n - off) / 30); };
+    const gateOf = (from, to, air) => (air === 'united' ? 'G' : 'A') + (1 + hash(to.id + air + from.id) % 12);
+    // every flight leaving an airport soon: { to, air, airline, dep, gate } (places.js puts them on the gates' boards)
+    A.departures = (from) => {
+        const out = [];
+        A.routesFrom(from.id).forEach(r => r.airlines.forEach(air => out.push({ to: r.to, air, airline: AIRLINES[air].name, dep: nextDep(from, r.to, air), gate: gateOf(from, r.to, air) })));
+        return out;
+    };
+    A.minutesLeft = () => (A.ticket ? until(A.ticket.dep) : null);
     const hoursText = (h) => { const m = Math.round(h * 60); return Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); };
     // where a flight goes from an airport: [{ to, hours, airlines }]
     A.routesFrom = function (id) {
@@ -384,7 +402,7 @@ window.Airport = (function () {
         const here = A.here();
         let h = '';
         if (A.left) h += '<p style="color:#ffd21e">Your car is parked at ' + byId(A.left.id).name + '. Fly back there to get it.</p>';
-        if (A.ticket && !A.flight) h += '<p style="color:#7ed957">Your ticket: ' + A.ticket.airline + ' to ' + A.ticket.to.city + ', ' + A.ticket.className + ', seat ' + A.ticket.seat + '. Go in at DEPARTURES, check in, go through security, then to GATE 12.</p>';
+        if (A.ticket && !A.flight) h += '<p style="color:#7ed957">Your ticket: ' + A.ticket.airline + ' to ' + A.ticket.to.city + ', ' + A.ticket.className + ', seat ' + A.ticket.seat + '. It leaves at ' + A.clock(A.ticket.dep) + ' from gate ' + A.ticket.gate + ' (boarding closes 10 minutes before). Go in at DEPARTURES, check in, go through security, then to your gate.</p>';
         if (A.flight) h += '<p>You are on a flight.</p>';
         else if (!here) {
             h += '<p>You have to be at an airport to fly. San Francisco Airport is at the end of <b>Airport Blvd</b>, the road out of the west side of San Francisco. Park by the terminal and open this again.</p>'
@@ -397,7 +415,7 @@ window.Airport = (function () {
                 h += '<div style="margin:10px 0;padding:10px 12px;border:1px solid rgba(255,255,255,.18);border-radius:10px">'
                    + '<div style="font-weight:800">' + here.code + ' &rarr; ' + r.to.code + ' &nbsp;' + r.to.city + '<span style="float:right;color:#ffd21e">' + price(r.hours) * CLASSES[A.cls][1] + ' coins</span></div>'
                    + '<div style="opacity:.75;margin:2px 0 8px">a real flight takes ' + hoursText(r.hours) + '</div>'
-                   + r.airlines.map(k => '<button class="toggle-btn" data-to="' + r.to.id + '" data-air="' + k + '" style="margin:0 6px 6px 0">' + AIRLINES[k].name.toUpperCase() + '</button>').join('')
+                   + r.airlines.map(k => '<button class="toggle-btn" data-to="' + r.to.id + '" data-air="' + k + '" style="margin:0 6px 6px 0">' + AIRLINES[k].name.toUpperCase() + ' ' + A.clock(nextDep(here, r.to, k)) + '</button>').join('')
                    + '</div>';
             });
         }
@@ -422,10 +440,10 @@ window.Airport = (function () {
         if (Game.state.coins < cost) return no('A ticket costs ' + cost + ' coins. You do not have enough.');
         Game.state.coins -= cost; Game.save();
         UI.closeModals();
-        A.ticket = { from, to, air, airline: AIRLINES[air].name, hours: route.hours, cls: A.cls, className: c[0], seat: c[2], checked: false, secure: false };
+        A.ticket = { from, to, air, airline: AIRLINES[air].name, hours: route.hours, cls: A.cls, className: c[0], seat: c[2], checked: false, secure: false, dep: nextDep(from, to, air), gate: gateOf(from, to, air) };
         if (!Walk.active) Walk.getOut();
         if (!Walk.room) { Walk.pos.set(from.x - 40, from.y, from.z + 132.2); Walk.yaw = 0; }   // (outside the DEPARTURES door)
-        UI.toast('Ticket booked: ' + A.ticket.airline + ' to ' + to.city + ', ' + c[0] + '. Go in at DEPARTURES (E), check in, go through security, then to GATE 12.', 7000);
+        UI.toast('Ticket booked: ' + A.ticket.airline + ' to ' + to.city + ', ' + c[0] + ', leaving at ' + A.clock(A.ticket.dep) + ' from gate ' + A.ticket.gate + '. Boarding closes 10 minutes before: don\'t miss it! Go in at DEPARTURES (E), check in, go through security, then to your gate.', 8000);
         return true;
     };
 
@@ -504,10 +522,24 @@ window.Airport = (function () {
         return true;
     };
 
+    // the side button tells the time while you have a ticket; boarding closes 10 minutes before
+    // it leaves, and a ticket not on board by then is lost
+    function clockOnButton() {
+        if (!btn) return;
+        const k = A.ticket;
+        if (k && !k.boarded && until(k.dep) < 10) {
+            A.ticket = null;
+            UI.toast('You missed your flight! The ' + k.airline + ' flight to ' + k.to.city + ' closed its doors at ' + A.clock(k.dep - 10) + '. BOOK A FLIGHT to get another one.', 8000);
+        }
+        const m = A.ticket && !A.flight ? Math.ceil(until(A.ticket.dep) - 10) : null;
+        btn.textContent = m === null ? 'BOOK A FLIGHT' : 'GATE ' + A.ticket.gate + ' · BOARDING ENDS IN ' + m + ' MIN';
+        btn.style.background = m !== null && m <= 8 ? 'linear-gradient(135deg, #ff6b6b, #b3141f)' : 'linear-gradient(135deg, #6fd3ff, #1b6fd6)';
+    }
     A.update = function (dt, pos) {
         if (!scene || !Car.body) return;
         if (frame++ % 10 === 0) stream(A.flight ? (A.flight.eye || Car.body.position) : pos);   // (on a flight you sit in the cabin back at the airport you left: build round the plane, or the airport you fly to was taken down)
         A.list.forEach(a => { if (a.steps && a.steps.next().done) a.steps = null; });
+        if (frame % 15 === 0) clockOnButton();
         if (A.flight) { fly(dt); return; }
         if (!A.left) return;
         // away from the car: it is kept under your feet, out of sight
