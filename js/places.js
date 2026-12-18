@@ -834,25 +834,41 @@ window.Places = (function () {
     // the check-in desks by the door, security across the whole hall (a wall with one arch that
     // lets you by once your bags have been through), the lounge at the back on the left (its door
     // opens for Business and Premium Economy tickets), and GATE 12 at the back on the right.
-    const TERMINAL = { W: 40, D: 60, H: 8 };
+    const TERMINAL = { W: 40, D: 60, H: 12 };
     function terminal(place) {
         const t = Airport.ticket, T = TERMINAL;
         const room = startRoom(place, T.W, T.D, T.H, 0xe9ecef, 0xb8bcc0, { below: 30, lamps: [[0, 15], [0, -15]], lampReach: 34 });
         room.airport = true;
         for (let x = -15; x <= 15; x += 10) [-22, -8, 8, 22].forEach(z => room.glow(2, 0.05, 0.6, 0xfff4d6, x, T.H - 0.08, z));
+        // like the real International Terminal (SFO, Dec 2026): a high roof on white bowstring
+        // trusses with long skylights between them, and a grove of bamboo by the way in
+        for (let z = -25; z <= 25; z += 10) { room.box(40, 0.6, 0.6, 0xf4f6f8, 0, T.H - 1.6, z); for (let x = -16; x <= 16; x += 8) room.box(0.25, 1.4, 0.25, 0xf4f6f8, x, T.H - 0.9, z); }
+        [-7, 7].forEach(x => room.glow(3, 0.05, 58, 0xe6f4ff, x, T.H - 0.06, 0));
+        [-17, 17].forEach(x => { room.solid(4, 0.6, 5, 0x8a8f94, x, 0.3, 25.5); for (let k = 0; k < 9; k++) room.box(0.12, 6 + (k % 3), 0.12, 0x6f9a3a, x - 1.5 + (k % 3) * 1.5, 3.5 + (k % 3) / 2, 24 + Math.floor(k / 3) * 1.5); });
         const sign = (text, color, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.66), nameBoard(text, color, 1024)); m.position.set(x, y, z); room.group.add(m); };
         // check-in: a long desk with the airlines' boards behind it
-        room.solid(24, 1.1, 1.2, 0x5a6470, 0, 0.55, 14);
-        room.box(26, 3, 0.3, 0x1b2a3c, 0, 3.6, 11.6);
-        sign('CHECK-IN', '#3aa0ff', 0, 4.2, 11.8);
+        // check-in: islands of desks in rows running away from the door, the agents inside them
+        const ISLANDS = [-14, -5, 5, 14];
+        ISLANDS.forEach((x, i) => {
+            [-1, 1].forEach(s => room.box(0.8, 1.1, 12, 0x5a6470, x + s * 1.1, 0.55, 16));
+            room.blocks.push({ x, z: 16, hx: 1.5, hz: 6 });
+            room.box(0.3, 2.4, 12, 0x1b2a3c, x, 1.2, 16);
+            sign(i === 1 && t ? t.airline.toUpperCase() + ' CHECK-IN' : 'CHECK-IN ' + 'ABCD'[i], '#3aa0ff', x, 4.4, 22.3);
+        });
         // security: a wall right across, the arch in the gap, the belt beside it
         [-11.25, 11.25].forEach(x => room.solid(17.5, 3, 0.4, 0xcfd4da, x, 1.5, 2));
         room.box(0.3, 2.4, 0.8, 0x8a939c, -1.1, 1.2, 2); room.box(0.3, 2.4, 0.8, 0x8a939c, 1.1, 1.2, 2); room.box(2.5, 0.3, 0.8, 0x8a939c, 0, 2.5, 2);
         room.solid(0.9, 0.8, 4, 0x2a2e33, -4, 0.4, 4.5);
         sign('SECURITY', '#f5c400', 0, 4, 2.3);
+        // the security line as it really is: posts and belts to queue between, an officer's
+        // stand for the boarding pass, grey bins by the belt and a body scanner beside the arch
+        for (let x = -6; x <= 6; x += 2) [5.5, 7.5].forEach(z => { room.box(0.08, 1, 0.08, 0x9aa1a8, x, 0.5, z); if (x < 6) room.box(2, 0.06, 0.03, 0x1b3a6e, x + 1, 0.95, z); });
+        room.solid(0.8, 1.2, 0.6, 0x34404d, 3, 0.6, 8.6);
+        for (let k = 0; k < 4; k++) room.box(0.6, 0.15, 0.45, 0x8a939c, -5.2, 0.9 + k * 0.16, 7);
+        room.solid(1.6, 2.3, 1.6, 0xb7c0c9, 3.4, 1.15, 2); room.glow(1.2, 0.04, 1.2, 0x9fd8ff, 3.4, 2.32, 2);
         if (!(t && t.secure)) { room.shut = { x: 0, z: 2, hx: 1.2, hz: 0.25 }; room.blocks.push(room.shut); }
         // the lounge: walls round the back left corner, a door in the middle of its front
-        const LOUNGE = 0x3a4656, inLounge = t && t.cls !== 'economy';
+        const LOUNGE = 0x7a5232, inLounge = t && t.cls !== 'economy';
         room.solid(9, 3.5, 0.3, LOUNGE, -15.5, 1.75, -12); room.solid(3, 3.5, 0.3, LOUNGE, -7.5, 1.75, -12);
         room.solid(0.3, 3.5, 18, LOUNGE, -6, 1.75, -21);
         if (!inLounge) room.blocks.push({ x: -10, z: -12, hx: 1, hz: 0.25 });
@@ -860,6 +876,10 @@ window.Places = (function () {
         room.box(14, 0.03, 18, 0x5a3d6b, -13, 0.11, -21);                     // (its carpet)
         [[-17, -16], [-17, -20], [-10, -18]].forEach(([x, z]) => room.solid(3, 0.8, 1.2, 0x4a2f22, x, 0.4, z));   // leather sofas
         room.solid(6, 1, 1, 0xe8e2d4, -13, 0.5, -28.5);                        // the buffet
+        // a lounge like the real ones: wood walls, a window wall onto the runway, a bar, tables to eat at
+        room.glow(0.05, 3, 16, 0xbfe3ff, -19.9, 2.2, -21);
+        room.solid(1, 1.1, 4, 0x3b2a1d, -7.2, 0.55, -24); [-25.5, -24.5, -23.5, -22.5].forEach((z, k) => room.glow(0.1, 0.35, 0.1, [0x7ed957, 0xffb347, 0x9fd8ff, 0xff6b6b][k], -7.0, 1.28, z));
+        [[-17, -25], [-13.5, -23]].forEach(([x, z]) => { room.solid(1.2, 0.75, 1.2, 0x8a5a34, x, 0.375, z); [-1, 1].forEach(s => room.box(0.5, 0.5, 0.5, 0x2a2a2a, x + s * 0.95, 0.25, z)); });
         [-15, -13, -11].forEach(x => room.glow(1, 0.15, 0.5, [0xff9a3c, 0x7ed957, 0xf2d16b][(x + 15) / 2], x, 1.08, -28.5));
         // the gate: a desk, the door to the plane behind it, rows of seats to wait on
         room.solid(3, 1.1, 1, 0x34404d, 12, 0.55, -26);
@@ -867,13 +887,14 @@ window.Places = (function () {
         sign('GATE 12' + (t ? '  ' + t.to.city.toUpperCase() : ''), '#2fd06a', 12, 4, -29.8);
         [-14, -18].forEach(z => room.solid(9, 0.5, 0.7, 0x2f5d8c, 11, 0.25, z));
         const no = (text) => UI.toast(text, 4000);
-        room.actions.push({ x: 0, z: 15.6, reach: 3, label: 'CHECK IN', run: () => {
+        const checkIn = () => {
             const k = Airport.ticket;
             if (!k) { no('You need a ticket first. Pick one here.'); Airport.open(); return; }
             if (k.checked) { no('You are checked in. Security is straight ahead.'); return; }
             k.checked = true;
             no('"Here is your boarding pass." ' + k.airline + ' to ' + k.to.city + ', ' + k.className + ', seat ' + k.seat + '. Now go through SECURITY, straight ahead.');
-        } });
+        };
+        ISLANDS.forEach(x => [-1, 1].forEach(s => room.actions.push({ x: x + s * 2.2, z: 16, reach: 2.2, label: 'CHECK IN', run: checkIn })));
         room.actions.push({ x: 0, z: 4.2, reach: 2, label: 'GO THROUGH SECURITY', run: () => {
             const k = Airport.ticket;
             if (!k || !k.checked) { no('Check in first, at the desks by the door.'); return; }
@@ -896,7 +917,8 @@ window.Places = (function () {
         room.hint = 'Check in at the desks, go through SECURITY, then to GATE 12 at the back on the right.';
         return finishRoom(room, () => {
             const uniform = (shirt) => ({ shirt, pants: 0x1d2633 });
-            [-8, 0, 8].forEach(x => stander(room, x, 12.8, 0, uniform(0x1b4f9c)));
+            ISLANDS.forEach(x => [-1, 1].forEach(s => stander(room, x + s * 0.45, 16, s * Math.PI / 2, uniform(0x1b4f9c))));
+            stander(room, 3, 9.3, 0, uniform(0x22303f));
             stander(room, 1.9, 0.6, 0, uniform(0x22303f));
             stander(room, 12, -27, 0, uniform(0x1b4f9c));
             stander(room, -13, -29.3, 0, uniform(0x111111));
