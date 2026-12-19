@@ -1626,7 +1626,8 @@
     // and an ambient light line across the dash.
     function gv60Interior(g, dashTex, accent, opts) {
         const black = _iv.mat(0x15171c), dark = _iv.mat(0x23262c), leather = _iv.mat(0x3b2f2a), wood = _iv.mat(0x5a4030), silver = _iv.mat(0x9aa0a8), chrome = _iv.mat(0xd0d4d8);
-        const screenMat = (tex) => new THREE.MeshBasicMaterial({ map: tex, depthTest: false, side: THREE.DoubleSide, toneMapped: false });
+        // (a screen is drawn a little under full brightness: the shaders' glow turned pale ones white)
+        const screenMat = (tex) => new THREE.MeshBasicMaterial({ map: tex, color: 0xb8b8b8, depthTest: false, side: THREE.DoubleSide, toneMapped: false });
         _iv.box(g, 1.9, 0.12, 0.42, dark, 0, 0.40, 0.62);                 // floating dash slab
         _iv.box(g, 1.9, 0.05, 0.32, leather, 0, 0.485, 0.66);             // leather pad
         _iv.box(g, 1.9, 0.025, 0.08, wood, 0, 0.515, 0.5);                // wood lip

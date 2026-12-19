@@ -335,30 +335,39 @@ window.Car = (function () {
     // ---- the cluster and the home screen, drawn like the owner's own car (his photos, Dec 2026) ----
     const FONT = (w, px) => w + ' ' + px + 'px Helvetica, Arial, sans-serif';
     // the sky and snowy hills behind everything
+    // the colours: by day pale like the photos, at night dark like the real car's night screens
+    // (the owner saw both screens go white: the shaders' glow takes anything near white, and at
+    // night it is stronger, Dec 2026)
+    let K = null;
+    function palette() {
+        const night = window.Sky ? Sky.night > 0.5 : false;
+        K = night ? { sky: ['#0b1426', '#17243d', '#1e2638'], hill: 'rgba(52,60,84,0.95)', disc: 'rgba(255,255,255,0.08)', ring: 'rgba(160,180,220,0.5)', num: '#9aa6c0', text: '#d6dcea', sub: '#8e98ae', card: 'rgba(30,36,52,0.9)', page: '#141a28', tile: '#232a3a', title: '#e6e9f2' }
+                  : { sky: ['#5f97d2', '#b6c8e6', '#d9d3e6'], hill: 'rgba(222,218,232,0.95)', disc: 'rgba(255,255,255,0.3)', ring: 'rgba(255,255,255,0.7)', num: '#5f6779', text: '#1c2230', sub: '#4a5162', card: 'rgba(240,240,246,0.85)', page: '#dddbe6', tile: '#ececf2', title: '#2a3040' };
+    }
     function backdrop(c, W, H, x0, x1) {
-        const sky = c.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#5f97d2'); sky.addColorStop(0.42, '#c3d4ef'); sky.addColorStop(1, '#ece7f6');
+        const sky = c.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, K.sky[0]); sky.addColorStop(0.42, K.sky[1]); sky.addColorStop(1, K.sky[2]);
         c.fillStyle = sky; c.fillRect(x0, 0, x1 - x0, H);
-        c.fillStyle = 'rgba(250,247,255,0.92)'; c.beginPath(); c.moveTo(x0, H);
+        c.fillStyle = K.hill; c.beginPath(); c.moveTo(x0, H);
         for (let x = x0; x <= x1; x += 16) c.lineTo(x, H * (0.5 + 0.06 * Math.sin(x * 0.011) + 0.04 * Math.sin(x * 0.031 + 1)));
         c.lineTo(x1, H); c.fill();
     }
     // a round dial: a pale glass disc, ticks, numbers and the teal needle at angle `a`
     function dial(c, cx, cy, r, labels, a) {
-        c.fillStyle = 'rgba(255,255,255,0.34)'; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
-        c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 3; c.stroke();
+        c.fillStyle = K.disc; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = K.ring; c.lineWidth = 3; c.stroke();
         c.fillStyle = 'rgba(255,255,255,0.28)'; c.beginPath(); c.arc(cx, cy, r * 0.5, 0, Math.PI * 2); c.fill();
         labels.forEach(([text, t]) => {
             const an = Math.PI * 0.75 + t * Math.PI * 1.5;
             c.strokeStyle = 'rgba(110,118,135,0.8)'; c.lineWidth = 3; c.beginPath();
             c.moveTo(cx + Math.cos(an) * r * 0.92, cy + Math.sin(an) * r * 0.92); c.lineTo(cx + Math.cos(an) * r * 0.99, cy + Math.sin(an) * r * 0.99); c.stroke();
-            if (text) { c.fillStyle = '#6a7284'; c.font = FONT('500', 30); c.fillText(text, cx + Math.cos(an) * r * 0.76, cy + Math.sin(an) * r * 0.76); }
+            if (text) { c.fillStyle = K.num; c.font = FONT('500', 30); c.fillText(text, cx + Math.cos(an) * r * 0.76, cy + Math.sin(an) * r * 0.76); }
         });
         c.strokeStyle = 'rgba(63,217,192,0.35)'; c.lineWidth = 12; c.beginPath(); c.moveTo(cx - Math.cos(a) * r * 0.2, cy - Math.sin(a) * r * 0.2); c.lineTo(cx + Math.cos(a) * r * 0.8, cy + Math.sin(a) * r * 0.8); c.stroke();
         c.strokeStyle = '#3fd9c0'; c.lineWidth = 5; c.stroke();
     }
     function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
     function drawCluster(c, W, H) {
-        backdrop(c, W, H, 0, W);
+        palette(); backdrop(c, W, H, 0, W);
         c.textAlign = 'center'; c.textBaseline = 'middle';
         const mph = Math.min(160, Math.max(0, C.mph)), PI = Math.PI;
         // the speedometer on the left, 0 to 160
@@ -367,9 +376,9 @@ window.Car = (function () {
         c.fillStyle = '#7a8192'; c.font = FONT('500', 22); c.fillText('MPH', 190, 205);
         // the battery and the range (it runs down as you drive, from the owner's 47% and 129 mi)
         const pct = Math.max(1, 47 - (C.trip || 0) * 0.37), range = Math.round(pct * 2.74);
-        c.fillStyle = '#5c6476'; c.font = FONT('500', 40); c.fillText('\u26A1 ' + range, 190, 255); c.font = FONT('500', 20); c.fillText('mi', 190, 285);
+        c.fillStyle = K.sub; c.font = FONT('500', 40); c.fillText('\u26A1 ' + range, 190, 255); c.font = FONT('500', 20); c.fillText('mi', 190, 285);
         c.fillStyle = '#9aa2b0'; c.fillRect(22, 272, 60, 20); c.fillStyle = '#21b56a'; c.fillRect(22, 272, 60 * pct / 100 * 2, 20);
-        c.textAlign = 'left'; c.fillStyle = '#4a5162'; c.font = FONT('500', 24); c.fillText(Math.round(pct) + '%', 88, 283); c.textAlign = 'center';
+        c.textAlign = 'left'; c.fillStyle = K.sub; c.font = FONT('500', 24); c.fillText(Math.round(pct) + '%', 88, 283); c.textAlign = 'center';
         // the gear, the belts, the lights and the speed limit
         const gearL = C.mph < 1 && !keys.fwd && !keys.back ? 'P' : keys.back && !keys.fwd ? 'R' : 'D';
         c.fillStyle = '#ffffff'; roundRect(c, 312, 26, 50, 54, 8); c.fill();
@@ -380,13 +389,13 @@ window.Car = (function () {
         c.fillStyle = '#1c2230'; c.font = FONT('bold', 11); c.fillText('SPEED', 373, 143); c.fillText('LIMIT', 373, 156);
         c.font = FONT('bold', 24); c.fillText(window.UI && UI.limit ? UI.limit : '---', 373, 180);
         // the Current Trip card in the middle
-        c.fillStyle = 'rgba(255,255,255,0.8)'; roundRect(c, 400, 62, 224, 214, 14); c.fill();
-        c.fillStyle = '#2a3040'; c.font = FONT('600', 26); c.fillText('Current Trip', 512, 92);
+        c.fillStyle = K.card; roundRect(c, 400, 62, 224, 214, 14); c.fill();
+        c.fillStyle = K.title; c.font = FONT('600', 26); c.fillText('Current Trip', 512, 92);
         const t = C.tripTime || 0, mins = Math.floor(t / 60);
         [['Trip', (C.trip || 0).toFixed(1), 'mi'], ['Timer', Math.floor(mins / 60) + ':' + String(mins % 60).padStart(2, '0'), 'h:m'], ['Avg.', C.trip > 0.05 ? (3.4 + 0.4 * Math.sin(t / 50)).toFixed(1) : '0.0', 'mi/kWh']].forEach(([k, v, u], i) => {
             const y = 135 + i * 40;
-            c.textAlign = 'left'; c.fillStyle = '#4a5162'; c.font = FONT('500', 22); c.fillText(k, 418, y);
-            c.textAlign = 'right'; c.fillStyle = '#1c2230'; c.font = FONT('500', 30); c.fillText(v, 572, y); c.font = FONT('500', 14); c.fillText(u, 612, y + 4);
+            c.textAlign = 'left'; c.fillStyle = K.sub; c.font = FONT('500', 22); c.fillText(k, 418, y);
+            c.textAlign = 'right'; c.fillStyle = K.text; c.font = FONT('500', 30); c.fillText(v, 572, y); c.font = FONT('500', 14); c.fillText(u, 612, y + 4);
         });
         c.textAlign = 'center'; c.fillStyle = '#c5ccd8'; c.fillRect(424, 250, 176, 6); c.fillStyle = '#3fd9c0'; c.fillRect(424, 250, Math.min(176, 6 + mph * 1.1), 6);
         // the power meter on the right: OFF, charging below the rest point, POWER above it
@@ -399,16 +408,16 @@ window.Car = (function () {
         // along the bottom: ECO, the temperature and the odometer
         c.fillStyle = '#2f7fe0'; c.font = FONT('600', 22); c.fillText(C.boost && C.boost.active > 0 ? 'SPORT' : 'ECO', 330, 262);
         const temp = Math.round(47 + 16 * (1 - (window.Sky ? Sky.night : 0)));
-        c.fillStyle = '#4a5162'; c.font = FONT('500', 24); c.fillText(temp + '\u00B0F', 380, 288);
+        c.fillStyle = K.sub; c.font = FONT('500', 24); c.fillText(temp + '\u00B0F', 380, 288);
         c.fillText(Math.floor(12881 + (C.trip || 0)) + ' mi', 880, 285);
     }
     // the home screen: the time and date, and the cards
     function drawHome(c, W, H) {
-        backdrop(c, W, H, 0, 300);
-        c.fillStyle = '#efedf6'; c.fillRect(300, 0, W - 300, H);
+        palette(); backdrop(c, W, H, 0, 300);
+        c.fillStyle = K.page; c.fillRect(300, 0, W - 300, H);
         c.textAlign = 'left'; c.textBaseline = 'middle';
         c.fillStyle = '#ffffff'; c.font = FONT('500', 44); c.fillText(window.Sky ? Sky.clockText().replace(' ', '') : '', 40, 40);
-        c.fillStyle = '#3a4050'; c.font = FONT('500', 24);
+        c.fillStyle = K.title; c.font = FONT('500', 24);
         c.fillText(new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), 680, 32);
         c.fillText('\u2302   \u2261', 330, 34);
         const pin = window.SelfDrive && SelfDrive.pin, me = C.body ? C.body.position : null;
@@ -425,10 +434,10 @@ window.Car = (function () {
         cards.forEach(([name, sub, art], i) => {
             const x = 312 + i * 118, y = 78, w = 108, h = 224, top = 116;
             c.save(); roundRect(c, x, y, w, h, 8); c.clip();
-            c.fillStyle = i === 0 ? '#e86a6a' : '#fbfbfd'; c.fillRect(x, y, w, h);
+            c.fillStyle = i === 0 ? '#d45a5a' : K.tile; c.fillRect(x, y, w, h);
             art(x, y, w, top);
-            c.fillStyle = i === 0 ? '#ffffff' : '#3a4050'; c.textAlign = 'left'; c.font = FONT('500', 20); c.fillText(name, x + 8, y + top + 26);
-            c.fillStyle = i === 0 ? '#ffffff' : '#7a8090'; c.font = FONT('500', 14);
+            c.fillStyle = i === 0 ? '#ffffff' : K.title; c.textAlign = 'left'; c.font = FONT('500', 20); c.fillText(name, x + 8, y + top + 26);
+            c.fillStyle = i === 0 ? '#ffffff' : K.sub; c.font = FONT('500', 14);
             String(sub).split(' ').reduce((lines, word) => { const l = lines[lines.length - 1]; if ((l + ' ' + word).length > 13) lines.push(word); else lines[lines.length - 1] = (l ? l + ' ' : '') + word; return lines; }, ['']).slice(0, 3)
                 .forEach((line, k) => c.fillText(line, x + 8, y + top + 62 + k * 18));
             c.restore();
