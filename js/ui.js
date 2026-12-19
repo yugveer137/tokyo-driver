@@ -261,6 +261,7 @@ window.UI = (function () {
         $('garage-coins').textContent = Game.state.coins + ' coins';
         const robbery = !!(window.Robbery && Robbery.isOn());
         Object.entries(CARS).forEach(([id, d]) => {
+            if (id === 'waymo') return;                                      // (the owner had the Waymo taken out of the garage, Dec 2026; the Uber still uses its running gear)
             const owned = Game.state.ownedCars.includes(id), selected = Game.state.selectedCar === id;
             const locked = d.robberyOnly && !robbery;                       // the Robber's Car: only in ROBBERY mode (Settings > Game mode)
             const card = document.createElement('div');
