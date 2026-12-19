@@ -1685,17 +1685,10 @@
         // floating centre console with the Crystal Sphere shifter (dome up when parked, dial up when driving)
         _iv.box(g, 0.3, 0.09, 0.62, dark, -0.1, 0.46, 0.32);
         _iv.box(g, 0.3, 0.02, 0.62, wood, -0.1, 0.515, 0.32);
-        const crystal = new THREE.Group(); crystal.position.set(-0.1, 0.575, 0.3);
-        crystal.add(new THREE.Mesh(new THREE.SphereGeometry(0.052, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), _iv.tMat(0xd8ecff, 0.45)));
-        const core = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), _iv.mat(accent)); core.position.y = 0.012; crystal.add(core);
-        const dial = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 20), silver); dial.position.y = -0.014; crystal.add(dial);
-        [0, 1, 2, 3].forEach(i => { const a = i * Math.PI / 2; _iv.box(crystal, 0.012, 0.01, 0.012, _iv.mat(i === 3 ? accent : 0xffffff), Math.sin(a) * 0.04, -0.034, Math.cos(a) * 0.04); });
-        _iv.torus(crystal, 0.055, 0.005, chrome, 0, 0, 0, Math.PI / 2);
-        g.add(crystal); g.userData.crystal = crystal;
+        // (the Crystal Sphere shifter that stood here was taken out: the owner asked to delete the big orb, Dec 2026)
         // draw order (no depth test in the cockpit): dash < screens < wheel < crystal < HUD
         bezel.traverse(o => { if (o.isMesh) o.userData.tier = 1; });
         wheelGroup.traverse(o => { if (o.isMesh && o.userData.tier === undefined) o.userData.tier = 2; });
-        crystal.traverse(o => { if (o.isMesh) o.userData.tier = 3; });
         // the driver's hands on the rim at 9 and 3 (in the spin group, so they turn with the
         // wheel) and a sleeve for each arm. A sleeve is a box one unit long from its near end;
         // Car.updateCockpitExtras stretches it from the elbow to its hand every frame.
