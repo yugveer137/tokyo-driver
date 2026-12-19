@@ -987,37 +987,87 @@ window.Places = (function () {
         r.doorIn = room.group.localToWorld(new THREE.Vector3(0, 0.1, 72));
         return r;
     }
-    // The inside of the plane: business up front (2 + 2), premium economy (2 + 2), economy (3 + 3).
+    // The inside of the plane, a United Boeing 737-800 (looked up Dec 2026): 8 business seats up
+    // front in two rows of 2 + 2, then 162 economy seats, 3 + 3 in rows 3 to 29 with a narrow
+    // aisle, the first five rows (Economy Plus, our premium economy) with more room for the legs.
+    // Four lavatories (two by the front door, two at the back) and two galleys (front and back).
     // Your seat has nothing in the way; sit down and the plane takes off; the meal comes up the aisle.
     function plane(place) {
-        const t = Airport.ticket, W = 5, D = 34;
-        const room = startRoom(place, W, D, 2.6, 0xf1f1ee, 0x4a5568, { below: 30, noDoor: true, lamps: [[0, -9], [0, 9]], lampReach: 20 });
+        const t = Airport.ticket, W = 3.6, D = 33;
+        const room = startRoom(place, W, D, 2.3, 0xeeeeea, 0x3a4a63, { below: 30, noDoor: true, lamps: [[0, -9], [0, 9]], lampReach: 20 });
         room.airport = true;
-        [-1, 1].forEach(s => room.box(1.3, 0.4, 33, 0xe8e8e4, s * 1.85, 2.2, 0));     // the bins over the seats
-        for (let z = -16; z <= 15; z += 0.85) [-1, 1].forEach(s => room.glow(0.05, 0.35, 0.28, 0xcfe8ff, s * 2.45, 1.25, z));   // windows
-        room.box(5, 2.6, 0.3, 0xd8d8d2, 0, 1.3, 16.8); room.glow(1.6, 0.06, 0.4, 0xfff4d6, 0, 1.0, 16.6);   // the galley wall
-        room.box(4.9, 1.6, 0.05, 0x1e3a6e, 0, 1.8, 2.95);                                // the curtain behind premium
-        const rows = [];                                                                   // { row, z, xs, w, color }
-        for (let r = 1; r <= 3; r++) rows.push({ row: r, z: 14 - r * 2, xs: [-1.9, -1.0, 1.0, 1.9], w: 0.85, color: 0x6b2d3a });
-        for (let r = 4; r <= 6; r++) rows.push({ row: r, z: 9.6 - r, xs: [-1.85, -1.05, 1.05, 1.85], w: 0.75, color: 0x2f4f7a });
-        for (let r = 7; r <= 28; r++) rows.push({ row: r, z: 2.6 - (r - 7) * 0.85, xs: [-2.0, -1.45, -0.9, 0.9, 1.45, 2.0], w: 0.5, color: 0x31476b });
+        const say = (text) => UI.toast(text, 4500);
+        // the bins over the seats, the blue light under them, a window by every row
+        [-1, 1].forEach(s => {
+            room.box(0.7, 0.45, 25, 0xf2f2ee, s * 1.45, 1.98, 0.6);
+            room.glow(0.04, 0.03, 25, 0x8fb8ff, s * 1.1, 1.74, 0.6);
+            for (let z = 12.4; z > -11.6; z -= 0.79) room.glow(0.03, 0.34, 0.25, 0xcfe8ff, s * 1.735, 1.18, z);
+        });
+        // the front: the cockpit door, two lavatories on the left, the galley on the right, the
+        // door you came in by on the left, and the wall between all that and business
+        room.box(W, 2.3, 0.1, 0xdedcd5, 0, 1.15, 16.45);
+        room.box(0.8, 1.9, 0.04, 0x6b7380, 0, 0.95, 16.38);                                 // the cockpit door
+        room.box(0.04, 1.85, 0.85, 0xc9ccd2, -1.735, 0.95, 13.9);                             // the front door
+        const lavs = [];
+        const lav = (x, z, w, d, face, n) => {
+            room.solid(w, 2.1, d, 0xe4e2dc, x, 1.05, z);
+            const fx = face === 'x' ? x - Math.sign(x) * (w / 2 + 0.02) : x, fz = face === 'x' ? z : z + Math.sign(-z) * (d / 2 + 0.02);
+            room.box(0.03, 1.85, Math.min(d - 0.2, 0.72), 0xcfcdc6, fx, 0.95, fz);                     // the folding door
+            room.glow(0.02, 0.08, 0.3, n === 2 ? 0xff5a4a : 0x4ade80, fx - Math.sign(x) * 0.02, 1.75, fz);   // VACANT green, OCCUPIED red
+            lavs.push({ x: face === 'x' ? fx - Math.sign(x) * 0.2 : fx, z: face === 'x' ? fz : fz + Math.sign(-z) * 0.35, n });
+        };
+        lav(-1.12, 15.95, 1.36, 0.9, 'x', 1); lav(-1.12, 15.0, 1.36, 0.9, 'x', 2);
+        // the front galley: counters, carts, ovens, the coffee
+        room.solid(1.36, 0.95, 1.8, 0xb9bcc2, 1.12, 0.48, 15.45);
+        room.box(1.36, 0.6, 1.8, 0xd4d6da, 1.12, 1.75, 15.45);
+        [15.0, 15.9].forEach(z => room.glow(0.02, 0.3, 0.6, 0xffb35a, 0.43, 1.75, z));
+        room.box(0.25, 0.3, 0.3, 0x303640, 0.6, 1.1, 15.7);
+        // the wall between the front and business, open in the middle
+        [-1, 1].forEach(s => room.solid(1.3, 2.0, 0.12, 0xdedcd5, s * 1.15, 1.0, 13.0));
+        // the rows: first the seats, then who sits in them
+        const rows = [];                                                                   // { row, z, xs, w, color, block }
+        for (let r = 1; r <= 2; r++) rows.push({ row: r, z: 13.2 - r * 1.0, xs: [-1.36, -0.64, 0.64, 1.36], w: 0.68, color: 0x2a2f38, block: 0.31, first: true });
+        for (let r = 3; r <= 29; r++) rows.push({ row: r, z: r <= 7 ? 9.8 - (r - 3) * 0.86 : 5.5 - (r - 8) * 0.79, xs: [-1.51, -1.01, -0.51, 0.51, 1.01, 1.51], w: 0.48, color: r <= 7 ? 0x23406e : 0x2b3a55, block: 0.31 });
         const mine = rows.find(q => q.row === parseInt(t.seat, 10)), myX = mine.xs[0], myZ = mine.z;
         const sitting = [];
         rows.forEach(q => q.xs.forEach((x, i) => {
-            room.box(q.w, 0.45, 0.55, q.color, x, 0.25, q.z); room.box(q.w, 0.8, 0.12, q.color, x, 0.85, q.z - 0.3);
+            room.box(q.w, 0.14, 0.5, q.color, x, 0.46, q.z);                                 // the cushion
+            room.box(q.w, q.first ? 0.66 : 0.6, 0.1, q.color, x, q.first ? 0.83 : 0.8, q.z - 0.28);   // the back
+            room.box(q.w * 0.8, 0.12, 0.11, q.first ? 0xd9d6cf : 0xe8eef6, x, q.first ? 1.1 : 1.05, q.z - 0.28);   // the cover on the headrest
+            room.box(q.w, 0.38, 0.4, 0x23272e, x, 0.2, q.z - 0.02);                          // the legs and the frame
+            room.glow(q.first ? 0.3 : 0.22, q.first ? 0.18 : 0.14, 0.02, 0x2b5fa8, x, 0.88, q.z - 0.34);   // the screen on the back
             if (!(q === mine && i === 0) && (q.row * 7 + i * 3) % 5 < 2) sitting.push([x, q.z]);
         }));
+        // armrests between the seats and at the ends of each block of three or two
         rows.forEach(q => [-1, 1].forEach(s => {
+            const xs = q.xs.filter(x => x * s > 0).sort((a, b) => a - b);
+            const edges = [xs[0] - q.w / 2, ...xs.slice(0, -1).map((x, i) => (x + xs[i + 1]) / 2), xs[xs.length - 1] + q.w / 2];
+            edges.forEach(e => room.box(0.05, 0.08, 0.42, 0x4a5160, e, 0.68, q.z - 0.02));
             if (q === mine && s === -1) return;                                          // (your side of your row: free to step into)
-            const xs = q.xs.filter(x => x * s > 0), a = Math.min(...xs), b = Math.max(...xs);
-            room.blocks.push({ x: (a + b) / 2, z: q.z, hx: (b - a) / 2 + q.w / 2, hz: 0.3 });
+            const a = xs[0], b = xs[xs.length - 1], inner = s > 0 ? Math.max(a - q.w / 2, q.block) : -Math.max(-(b + q.w / 2), q.block);
+            const outer = s > 0 ? b + q.w / 2 : a - q.w / 2;
+            room.blocks.push({ x: (inner + outer) / 2, z: q.z, hx: Math.abs(outer - inner) / 2, hz: 0.3 });
         }));
+        // the curtain behind business, drawn back to the walls
+        [-1, 1].forEach(s => room.box(0.5, 1.6, 0.04, 0x1b2a5e, s * 1.5, 1.4, 10.6));
+        // the over-wing exits: rows 15 and 16, an EXIT sign over each
+        [15, 16].forEach(r => { const q = rows.find(o => o.row === r); [-1, 1].forEach(s => { room.box(0.03, 1.0, 0.55, 0xd6d4cc, s * 1.735, 1.0, q.z + 0.35); room.glow(0.02, 0.1, 0.3, 0xff4a3a, s * 1.73, 1.62, q.z + 0.35); }); });
+        // the back: two lavatories either side of the aisle, the back galley right across, its door
+        lav(-1.12, -12.55, 1.36, 1.2, 'x', 3); lav(1.12, -12.55, 1.36, 1.2, 'x', 4);
+        room.solid(W, 0.95, 0.75, 0xb9bcc2, 0, 0.48, -16.0);
+        room.box(W, 0.6, 0.5, 0xd4d6da, 0, 1.75, -16.15);
+        [-0.9, 0, 0.9].forEach(x => room.glow(0.6, 0.3, 0.02, 0xffb35a, x, 1.75, -15.88));
+        [-1.3, 1.3].forEach(x => room.solid(0.32, 1.0, 0.8, 0xa9adb4, x, 0.5, -15.2));      // the meal carts
+        room.box(0.04, 1.85, 0.85, 0xc9ccd2, -1.735, 0.95, -14.4);
+        room.box(W, 2.3, 0.1, 0xdedcd5, 0, 1.15, -16.45);
+        lavs.forEach(l => room.actions.push({ x: l.x, z: l.z, reach: 0.9, get label() { return seated ? '' : 'USE THE LAVATORY'; },
+            run: () => say(l.n === 2 ? 'OCCUPIED: somebody is in there. Try another one.' : 'You used the lavatory and washed your hands.') }));
         let seated = false, served = false, ate = false, tray = null, crew = null;
-        const say = (text) => UI.toast(text, 4500);
         room.actions.push({ x: myX, z: myZ, reach: 2.3, get label() { return !seated ? 'SIT DOWN IN ' + t.seat : served && !ate ? 'EAT THE MEAL' : ''; }, run: () => {
             if (!seated) {
                 seated = true;
                 const o = room.group.localToWorld(new THREE.Vector3(myX, 0, myZ)); Walk.pos.x = o.x; Walk.pos.z = o.z; Walk.yaw = place.yaw;
+                room.eye = 1.22;                                                         // (sitting: your eyes come down)
                 Airport.depart(Walk.pos);
                 say('Seat belt on. The plane is taking off!');
             } else if (served && !ate) {
@@ -1026,7 +1076,7 @@ window.Places = (function () {
                 say(t.cls === 'business' ? 'Yum: steak, salad and chocolate cake on a real plate.' : t.cls === 'premium' ? 'Yum: chicken curry and a brownie.' : 'Yum: pasta, a roll and a cookie in a little tray.');
             }
         } });
-        room.actions.push({ x: 0, z: 15.6, reach: 1.0, label: 'GET OFF THE PLANE', run: () => {
+        room.actions.push({ x: -1.1, z: 13.9, reach: 1.0, label: 'GET OFF THE PLANE', run: () => {
             if (seated) return;
             const c = concourse(place, t.gate[0]); moveTo(c, c.actions.find(q => q.gateNo === t.gate).at);
         } });
@@ -1042,9 +1092,10 @@ window.Places = (function () {
         };
         const r = finishRoom(room, () => {
             sitting.forEach(([x, z], i) => stander(room, x, z + 0.05, 0, Peds.lookFor('passenger ' + i), true));
-            crew = stander(room, 0, 15.3, Math.PI, { shirt: 0x1b4f9c, pants: 0x1d2633, woman: true });
+            crew = stander(room, 0, 14.9, Math.PI, { shirt: 0x061a40, pants: 0x05080f, woman: true });   // (United's crew in navy; colours here are linear)
+            stander(room, 0, -14.6, 0, { shirt: 0x061a40, pants: 0x05080f });                 // (the other one, in the back galley)
         });
-        r.doorIn = room.group.localToWorld(new THREE.Vector3(0, 0.1, 14.6));
+        r.doorIn = room.group.localToWorld(new THREE.Vector3(-0.9, 0.1, 13.9));
         return r;
     }
 

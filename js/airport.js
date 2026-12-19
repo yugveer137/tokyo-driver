@@ -25,16 +25,19 @@ window.Airport = (function () {
     const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear().getHex();
     const GLASS = 'glass';
 
-    // the airlines: body, tail and engine colours of their planes
+    // the airlines: body, tail and engine colours of their planes, the colour of the belly and of
+    // the name on the side (`word`). United has its 2019 paint (looked up Dec 2026): white on
+    // top, a Rhapsody Blue sweep along the lower body that climbs toward the tail, a Runway Gray
+    // belly, United Blue engines and wingtips, and a blue tail with the globe in Sky Blue.
     const AIRLINES = {
-        united: { name: 'United', body: 0xf4f6f8, tail: 0x0b3a8c, eng: 0x0b3a8c },
-        alaska: { name: 'Alaska', body: 0xf4f6f8, tail: 0x0a2d4d, eng: 0x1e9e8a },
-        delta: { name: 'Delta', body: 0xf4f6f8, tail: 0xc01933, eng: 0x0b2a5c },
-        american: { name: 'American', body: 0xc9cfd5, tail: 0xb5202e, eng: 0xc9cfd5 },
-        southwest: { name: 'Southwest', body: 0x2a4bd0, tail: 0xf2b710, eng: 0x2a4bd0 },
-        jetblue: { name: 'JetBlue', body: 0xf4f6f8, tail: 0x0f4fbf, eng: 0x0f4fbf },
-        hawaiian: { name: 'Hawaiian', body: 0xf4f6f8, tail: 0x6b2d8f, eng: 0x6b2d8f },
-        frontier: { name: 'Frontier', body: 0xf4f6f8, tail: 0x1f7a3c, eng: 0x1f7a3c }
+        united: { name: 'United', word: 'UNITED', body: 0xf4f6f8, tail: 0x005daa, eng: 0x005daa, sweep: 0x1b2a5e, belly: 0x8f9499, title: 0x1b2a5e, globe: true },
+        alaska: { name: 'Alaska', word: 'Alaska', body: 0xf4f6f8, tail: 0x0a2d4d, eng: 0x1e9e8a },
+        delta: { name: 'Delta', word: 'DELTA', body: 0xf4f6f8, tail: 0xc01933, eng: 0x0b2a5c, belly: 0x0b2a5c, title: 0x0b2a5c },
+        american: { name: 'American', word: 'American', body: 0xc9cfd5, tail: 0xb5202e, eng: 0xc9cfd5, title: 0x2a3a4a },
+        southwest: { name: 'Southwest', word: 'Southwest', body: 0x2a4bd0, tail: 0xf2b710, eng: 0x2a4bd0, belly: 0xc8102e, title: 0xffffff },
+        jetblue: { name: 'JetBlue', word: 'jetBlue', body: 0xf4f6f8, tail: 0x0f4fbf, eng: 0x0f4fbf, belly: 0x0f2a5c },
+        hawaiian: { name: 'Hawaiian', word: 'HAWAIIAN', body: 0xf4f6f8, tail: 0x6b2d8f, eng: 0x6b2d8f },
+        frontier: { name: 'Frontier', word: 'FRONTIER', body: 0xf4f6f8, tail: 0x1f7a3c, eng: 0x1f7a3c }
     };
     // the airports. Only San Francisco's has a road; the rest stand far out east of the map,
     // 6 km and more apart so that only one is ever built.
@@ -163,23 +166,171 @@ window.Airport = (function () {
     };
 
     // ---------- a plane ----------
-    // An airliner 39 m long with its nose toward +z and its wheels on y = 0, in an airline's
-    // colours. `material` is one vertex-colour material shared by every part.
-    function jet(air, size, material) {
-        const k = AIRLINES[air], j = new THREE.Group(), L = 38, R = 1.9;
-        const part = (geom, color, x, y, z) => { const o = new THREE.Mesh(geom, material); o.userData.color = lin(color); o.position.set(x, y, z); o.castShadow = true; j.add(o); return o; };
-        part(new THREE.CylinderGeometry(R, R, L * 0.7, 14).rotateX(Math.PI / 2), k.body, 0, 3.4, 0.5);          // the body
-        part(new THREE.SphereGeometry(R, 14, 8).scale(1, 1, 2.6), k.body, 0, 3.4, 0.5 + L * 0.35);               // the nose
-        part(new THREE.CylinderGeometry(0.45, R, 8, 14).rotateX(-Math.PI / 2), k.body, 0, 3.7, 0.5 - L * 0.35 - 4);   // the tail, thinner toward the end
-        [1, -1].forEach(s => {
-            part(new THREE.BoxGeometry(17, 0.4, 4.2), 0xdfe3e8, s * 9, 2.7, -3).rotation.y = s * 0.42;          // a wing, swept back
-            part(new THREE.CylinderGeometry(1, 1, 3.8, 12).rotateX(Math.PI / 2), k.eng, s * 6, 1.75, 0.6);        // the engine under it
-            part(new THREE.BoxGeometry(6.5, 0.3, 2.6), 0xdfe3e8, s * 3.6, 4.2, -18).rotation.y = s * 0.42;     // the small wing at the tail
-            part(new THREE.BoxGeometry(0.06, 0.4, L * 0.6), 0x1c2530, s * 1.84, 3.9, 1);                          // the row of windows
-            part(new THREE.BoxGeometry(0.9, 1.6, 1.6), 0x20242a, s * 2.6, 0.8, -1.5);                             // the main wheels
+    // A Boeing 737-800 (39.5 m long, a body 3.8 m wide, 35.8 m across the wings) with its nose
+    // toward +z and its wheels on y = 0, in an airline's colours. `material` is one vertex-colour
+    // material shared by every part; the windows, the doors, the airline's name and the tail's
+    // picture are painted on a strip round each side (`livery`, one material per airline).
+    const R = 1.88, CY = 3.0, SQ = 1.05;                                        // body radius, its middle's height, a little taller than wide
+    // the body from the tail to the nose: [z, radius, how far its middle is lifted]. The nose
+    // comes down to the cockpit, the tail narrows with its underside sweeping up (the top stays level).
+    const BODY = (() => {
+        const out = [];
+        [[-19.75, 0.02], [-19.6, 0.22], [-19.2, 0.42], [-18.4, 0.68], [-17.5, 0.88], [-16.5, 1.08], [-15.5, 1.28], [-14.5, 1.45],
+         [-13.5, 1.58], [-12.5, 1.68], [-11.5, 1.76], [-10.5, 1.82], [-9.5, 1.86], [-8.5, R]].forEach(([z, r]) => out.push([z, r, (R - r) * 0.85]));
+        for (let z = -7.5; z < 15.6; z += 1.5) out.push([z, R, 0]);
+        [[15.6, R], [16.6, 1.8], [17.4, 1.66], [18.1, 1.46], [18.7, 1.2], [19.2, 0.9], [19.55, 0.55], [19.75, 0.22], [19.82, 0.02]]
+            .forEach(([z, r]) => out.push([z, r, -(R - r) * 0.5]));
+        return out;
+    })();
+    // a band of the body's rings from angle a0 to a1 (measured round from the top), `grow` metres
+    // out from it, with `uv(z, u)` giving where on the painted strip each vertex is
+    function tube(rings, a0, a1, seg, grow, uv) {
+        const pos = [], uvs = [], idx = [];
+        rings.forEach(([z, r, lift]) => {
+            for (let i = 0; i <= seg; i++) {
+                const a = a0 + (a1 - a0) * i / seg, rr = r + grow;
+                pos.push(Math.sin(a) * rr, CY + lift + Math.cos(a) * rr * SQ, z);
+                uvs.push(...uv(z, i / seg));
+            }
         });
-        part(new THREE.BoxGeometry(0.4, 7, 5), k.tail, 0, 8.2, -18.2).rotation.x = -0.5;                         // the fin, in the airline's colour
-        part(new THREE.BoxGeometry(0.5, 1.5, 0.9), 0x20242a, 0, 0.75, 13);                                       // the nose wheel
+        for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < seg; i++) {
+            const a = k * (seg + 1) + i, b = a + seg + 1;
+            if (a1 > a0) idx.push(a, b, a + 1, a + 1, b, b + 1); else idx.push(a, a + 1, b, a + 1, b + 1, b);   // (faces outward either way round)
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        g.setIndex(idx); g.computeVertexNormals();
+        return g;
+    }
+    // The body itself, painted. Each ring round it is cut into bands at the lines of the paint
+    // (the cockpit windows, the blue sweep, the belly), every band with a vertex of its own at both
+    // edges, so the lines come out sharp and the sweep climbs smoothly toward the tail.
+    function bodyGeom(k) {
+        const pos = [], col = [], idx = [], c = new THREE.Color(), PI = Math.PI;
+        const belly = k.sweep ? k.belly : k.belly || (k.body > 0xf0f0f0 ? 0xc4c9cf : k.body);
+        const bands = (z) => {
+            const line = k.sweep ? (z > -4 ? -0.16 : -0.16 + (-4 - z) / 15.7 * 0.8) : -0.62;   // (the blue sweep climbs toward the tail)
+            const aLine = Math.acos(line), aBelly = Math.max(aLine, Math.acos(-0.86));
+            const w0 = Math.min(Math.acos(0.5), aLine), w1 = Math.min(Math.acos(0.12), aLine);
+            const cockpit = z > 16.9 && z < 18.5;
+            return [[0, w0, 9, k.body], [w0, w1, 3, cockpit ? 0x15191f : k.body], [w1, aLine, 5, k.body],
+                    [aLine, aBelly, 5, k.sweep || belly], [aBelly, PI, 4, k.sweep && z < -14 ? k.sweep : belly]];
+        };
+        let per = 0;
+        BODY.forEach(([z, r, lift]) => {
+            const half = bands(z), all = half.concat(half.slice().reverse().map(([a0, a1, n, color]) => [2 * PI - a1, 2 * PI - a0, n, color]));
+            per = 0;
+            all.forEach(([a0, a1, n, color]) => {
+                c.set(lin(color));
+                for (let i = 0; i <= n; i++) {
+                    const a = a0 + (a1 - a0) * i / n;
+                    pos.push(Math.sin(a) * r, CY + lift + Math.cos(a) * r * SQ, z); col.push(c.r, c.g, c.b); per++;
+                }
+            });
+        });
+        for (let k2 = 0; k2 < BODY.length - 1; k2++) for (let i = 0; i < per - 1; i++) {
+            const a = k2 * per + i, b = a + per;
+            idx.push(a, b, a + 1, a + 1, b, b + 1);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(pos.length / 3 * 2).fill(0), 2));
+        g.setIndex(idx); g.computeVertexNormals();
+        return g;
+    }
+    // the painted strip down each side: windows, doors and the name, and the tail's picture.
+    // The picture has two rows, one for each side, so the name reads the right way round on both.
+    const SIDE_Z0 = -8.4, SIDE_Z1 = 15.5, SIDE_A = [0.6, 1.95];                 // (round from the top: just above the windows to just under the middle)
+    const liveries = {};
+    function livery(air) {
+        if (liveries[air]) return liveries[air];
+        const k = AIRLINES[air], hex = (c) => '#' + new THREE.Color(c).getHexString();
+        const tex = Tex.textCanvas(2048, 512, (ctx, w) => {
+            const along = (z) => (SIDE_Z1 - z) / (SIDE_Z1 - SIDE_Z0) * w;          // (x on the picture from the nose end)
+            const round = (a) => (a - SIDE_A[0]) / (SIDE_A[1] - SIDE_A[0]) * 192;  // (y on a row from the top of the strip)
+            for (const row of [0, 1]) {
+                ctx.save(); ctx.translate(0, row * 192);
+                if (row === 1) { ctx.translate(w, 0); ctx.scale(-1, 1); }         // (the other side: nose at the right)
+                ctx.fillStyle = '#1a2230';
+                for (let z = 13.4; z > -8; z -= 0.51) {                            // the windows, rounded
+                    const x = along(z), y = round(1.42);
+                    ctx.beginPath(); ctx.ellipse(x, y, 9, 13, 0, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.strokeStyle = 'rgba(60,70,85,0.7)'; ctx.lineWidth = 2;        // the front door and the two over-wing exits
+                ctx.strokeRect(along(15.3), round(1.1), along(14.45) - along(15.3), 192 - round(1.1));
+                [-0.6, -1.4].forEach(z => ctx.strokeRect(along(z + 0.25), round(1.2), along(z - 0.25) - along(z + 0.25), round(1.82) - round(1.2)));
+                ctx.restore();
+                // the name above the windows, toward the front, never mirrored
+                ctx.save(); ctx.fillStyle = hex(k.title || k.tail); ctx.font = '900 86px Arial, Helvetica, sans-serif'; ctx.textBaseline = 'middle';
+                const word = k.word, wide = Math.min(ctx.measureText(word).width, along(4) - along(12.5)), y = row * 192 + round(0.98);
+                ctx.textAlign = row === 0 ? 'left' : 'right';
+                ctx.translate(row === 0 ? along(12.8) : w - along(12.8), y); ctx.scale(wide / ctx.measureText(word).width, 1);
+                ctx.fillText(word, 0, 0); ctx.restore();
+            }
+            // the tail's picture in the corner below: United's globe in Sky Blue, the others plain
+            if (k.globe) {
+                const cx = 64, cy = 448, r = 60;
+                ctx.fillStyle = '#6cace4'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = hex(k.tail); ctx.lineWidth = 7;
+                for (const e of [0.3, 0.68]) { ctx.beginPath(); ctx.ellipse(cx, cy, r * e, r, 0, 0, Math.PI * 2); ctx.stroke(); }
+                for (const dy of [-0.55, 0, 0.55]) { const half = r * Math.sqrt(1 - dy * dy); ctx.beginPath(); ctx.moveTo(cx - half, cy + dy * r); ctx.lineTo(cx + half, cy + dy * r); ctx.stroke(); }
+            }
+        });
+        return (liveries[air] = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    }
+    function jet(air, size, material) {
+        const k = AIRLINES[air], j = new THREE.Group(), skin = livery(air);
+        const part = (geom, color, x, y, z, mat) => {
+            const o = new THREE.Mesh(geom, mat || material); if (color !== null) o.userData.color = lin(color);
+            o.position.set(x, y, z); o.castShadow = !mat; j.add(o); return o;
+        };
+        // the body, painted vertex by vertex
+        part(bodyGeom(k), null, 0, 0, 0);
+        // the strip down each side (the name, windows and doors), a hair off the body
+        const strip = BODY.filter(q => q[0] >= SIDE_Z0 - 0.01 && q[0] <= SIDE_Z1 + 0.11).map(q => q.slice());
+        strip[0][0] = SIDE_Z0; strip[strip.length - 1][0] = SIDE_Z1;
+        [1, -1].forEach(s => {
+            const row = s > 0 ? 0 : 1;
+            part(tube(strip, s * SIDE_A[0], s * SIDE_A[1], 12, 0.02, (z, u) => [(SIDE_Z1 - z) / (SIDE_Z1 - SIDE_Z0) * (s > 0 ? 1 : -1) + (s > 0 ? 0 : 1),
+                1 - (row * 192 + u * 192) / 512]), 0xffffff, 0, 0, 0, skin);
+        });
+        // the wings: swept back, tilted up toward the tips, a winglet at each tip
+        const wingShape = new THREE.Shape([[1.6, 3.6], [1.6, -3.4], [6.5, -4.6], [17.9, -9.4], [17.9, -7.4]].map(([x, z]) => new THREE.Vector2(x, z)));
+        const wingGeom = new THREE.ExtrudeGeometry(wingShape, { depth: 0.34, bevelEnabled: false }).rotateX(Math.PI / 2);
+        const tailShape = new THREE.Shape([[0.4, -14.6], [0.4, -18.4], [6.6, -20.3], [6.6, -19.0]].map(([x, z]) => new THREE.Vector2(x, z)));
+        const tailGeom = new THREE.ExtrudeGeometry(tailShape, { depth: 0.2, bevelEnabled: false }).rotateX(Math.PI / 2);
+        [1, -1].forEach(s => {
+            const w = part(wingGeom, 0xd9dde2, 0, 1.95, 0); w.scale.x = s; w.rotation.z = s * 0.1;
+            part(new THREE.BoxGeometry(0.14, 2.3, 1.5), k.eng, s * 18.0, 4.85, -8.6).rotation.x = -0.45;   // the winglet
+            const t = part(tailGeom, 0xd9dde2, 0, 4.15, 0); t.scale.x = s; t.rotation.z = s * 0.12;          // the small wing at the tail
+            // the engine under the wing, a pylon up to it, the dark intake in front
+            const nac = new THREE.LatheGeometry([[0.45, -2.1], [0.7, -1.7], [0.98, -0.6], [1.02, 1.2], [0.98, 1.9], [0.78, 2.2]].map(([r, y]) => new THREE.Vector2(r, y)), 20).rotateX(Math.PI / 2);
+            const e = part(nac, k.eng, s * 5.0, 1.32, 3.1); e.scale.y = 0.92;
+            part(new THREE.CircleGeometry(0.8, 20), 0x24282e, s * 5.0, 1.32, 5.28);
+            part(new THREE.CylinderGeometry(0.22, 0.22, 0.9, 8), 0x8a9099, s * 5.0, 1.32, 1.0).rotation.x = Math.PI / 2;   // the exhaust cone
+            part(new THREE.BoxGeometry(0.3, 0.9, 3.6), 0xd9dde2, s * 5.0, 2.15, 2.0);
+            // the main wheels, two a side, on a leg
+            part(new THREE.BoxGeometry(0.22, 1.3, 0.3), 0x9aa0a8, s * 2.9, 1.25, -1.2);
+            [0.42, -0.42].forEach(d => part(new THREE.CylinderGeometry(0.56, 0.56, 0.36, 14).rotateZ(Math.PI / 2), 0x1d2025, s * 2.9 + d, 0.56, -1.2));
+        });
+        // the fin, swept back, its blue darker at the root; the tail's picture on both sides of it
+        const finShape = new THREE.Shape([[-12.2, 0], [-19.4, 0], [-21.0, 6.4], [-18.7, 6.4]].map(([z, y]) => new THREE.Vector2(-z, y)));
+        const fin = new THREE.ExtrudeGeometry(finShape, { depth: 0.3, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-0.15, 0, 0);
+        const fc = [], dark = new THREE.Color(lin(k.sweep || k.tail)), top = new THREE.Color(lin(k.tail)), c = new THREE.Color();
+        for (let i = 0; i < fin.attributes.position.count; i++) { c.copy(dark).lerp(top, Math.min(1, fin.attributes.position.getY(i) / 5)); fc.push(c.r, c.g, c.b); }
+        fin.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
+        const finBase = CY + R * SQ - 0.38;
+        part(fin, null, 0, finBase, 0);
+        if (k.globe) [1, -1].forEach(s => {
+            const g = new THREE.PlaneGeometry(3.4, 3.4).rotateY(s * Math.PI / 2), uv = g.attributes.uv;
+            for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 128 / 2048, (uv.getY(i) * 128) / 512);
+            part(g, 0xffffff, s * 0.17, finBase + 3.0, -17.7, skin);
+        });
+        // the nose wheel
+        part(new THREE.BoxGeometry(0.18, 1.1, 0.25), 0x9aa0a8, 0, 1.0, 15.6);
+        [0.2, -0.2].forEach(d => part(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 12).rotateZ(Math.PI / 2), 0x1d2025, d, 0.38, 15.6));
         j.scale.setScalar(size || 1);
         return j;
     }

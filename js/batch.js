@@ -11,7 +11,8 @@
 // A part is left alone if it is hidden, has `userData.keep` (it moves on its own: a train's
 // wheels), carries several materials, or is not a plain mesh. A material made with
 // `vertexColors: true` is shared by parts of different colours: each part says its own colour in
-// `userData.color` (a hex number) and the merge writes it into the vertices. If that material
+// `userData.color` (a hex number) and the merge writes it into the vertices (times the part's own
+// `color` attribute, if its geometry has one: a plane painted vertex by vertex). If that material
 // also has `userData.shaded`, each face's colour is darkened by which way it faces (tops light,
 // undersides dark): the shading is painted on, for an unlit material that must look the same
 // whatever the sun is doing (the rooms in places.js).
@@ -46,7 +47,7 @@ window.Batch = (function () {
         const idx = verts > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
         let at = 0, iAt = 0;
         parts.forEach(p => {
-            const g = p.mesh.geometry, gp = g.attributes.position, gn = g.attributes.normal, gu = g.attributes.uv, n = gp.count;
+            const g = p.mesh.geometry, gp = g.attributes.position, gn = g.attributes.normal, gu = g.attributes.uv, gc = g.attributes.color, n = gp.count;
             normalMatrix.getNormalMatrix(p.matrix);
             if (col) { if (p.mesh.userData.color === undefined) tint.copy(white); else tint.set(p.mesh.userData.color); }
             for (let i = 0; i < n; i++) {
@@ -54,7 +55,11 @@ window.Batch = (function () {
                 v.fromBufferAttribute(gp, i).applyMatrix4(p.matrix); pos[k3] = v.x; pos[k3 + 1] = v.y; pos[k3 + 2] = v.z;
                 v.fromBufferAttribute(gn, i).applyMatrix3(normalMatrix).normalize(); nor[k3] = v.x; nor[k3 + 1] = v.y; nor[k3 + 2] = v.z;
                 if (gu) { uv[(at + i) * 2] = gu.getX(i); uv[(at + i) * 2 + 1] = gu.getY(i); }
-                if (col) { const k = shaded ? 0.62 + 0.38 * Math.max(0, v.dot(LIGHT)) : 1; col[k3] = tint.r * k; col[k3 + 1] = tint.g * k; col[k3 + 2] = tint.b * k; }   // (v is the normal here)
+                if (col) {
+                    const k = shaded ? 0.62 + 0.38 * Math.max(0, v.dot(LIGHT)) : 1;   // (v is the normal here)
+                    const r = gc ? gc.getX(i) : 1, gg = gc ? gc.getY(i) : 1, b = gc ? gc.getZ(i) : 1;   // (a part painted vertex by vertex keeps its paint: a plane's livery)
+                    col[k3] = tint.r * k * r; col[k3 + 1] = tint.g * k * gg; col[k3 + 2] = tint.b * k * b;
+                }
             }
             // a mirrored part (negative scale) has its triangles wound the other way: turn them back
             const mirrored = p.matrix.determinant() < 0, count = g.index ? g.index.count : n;
