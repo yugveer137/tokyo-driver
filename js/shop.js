@@ -91,6 +91,7 @@ window.Shop = (function () {
     const cityOf = (id) => World.cities.find(c => c.id === id);
     const planOf = (o) => City.housePlan(cityOf(o.city), o.i, o.j, o.side, o.k);
     S.owns = (key) => houses.some(o => o.key === key);
+    S.forSale = (city) => forSale(city);                                     // (job.js: a realtor's listings)
     // the asking price: more in the big cities, less in the towns, and no two houses the same
     function priceOf(city, plan) {
         const base = city.town ? 220 : (city.id === 'sf' || city.id === 'sanjose') ? 800 : 520;

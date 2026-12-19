@@ -1059,13 +1059,23 @@ window.Places = (function () {
         room.box(0.6, 0.4, 0.05, 0x1c2026, 0, 1.05, -1.7); room.glow(0.54, 0.34, 0.02, 0x7fd0ff, 0, 1.05, -1.67);   // its computer
         [-3, 3].forEach(x => { room.solid(1.6, 0.75, 0.8, 0x8a8f98, x, 0.375, -3.2); room.glow(0.4, 0.26, 0.02, 0x9fe8b0, x, 1.0, -3.45); });
         room.solid(2.4, 0.45, 0.8, 0x2f5d8c, -2.8, 0.22, 2.6);                // a sofa for customers
-        room.actions.push({ x: 0, z: -0.6, reach: 1.6, get label() { return Job.working() ? '' : 'WORK'; }, run: () => UI.toast(Job.work(), 3000) });
-        room.hint = 'Your own ' + Job.title() + '. Press WORK at the desk for a shift. E at the door to leave.';
+        const kind = Job.kind();
+        room.actions.push({ x: 0, z: -0.6, reach: 1.6, get label() { return Job.working() ? '' : kind.label; }, run: () => UI.toast(Job.work(), 3000) });
+        jobLook(room, kind.kind);
+        room.hint = 'Your own ' + Job.title() + '. Press ' + Job.kind().label + ' at the desk for a shift. E at the door to leave.';
         return finishRoom(room, () => {
             stander(room, -3, -2.6, Math.PI, Peds.lookFor(place.name + ' worker 1'), true);
             stander(room, 3, -2.6, Math.PI, Peds.lookFor(place.name + ' worker 2'), true);
             stander(room, -2.8, 2.5, 0, Peds.lookFor(place.name + ' customer'), true);
         });
+    }
+    // what stands in a workplace besides the desk, by the kind of job (job.js KINDS)
+    function jobLook(room, kind) {
+        if (kind === 'engineer') { room.solid(1.4, 0.9, 0.8, 0x6a7280, 2.6, 0.45, 1); room.box(0.5, 0.9, 0.5, 0xd0d4da, 2.6, 1.35, 1); room.glow(0.3, 0.08, 0.3, 0x7fd0ff, 2.6, 1.85, 1); room.box(0.16, 0.6, 0.16, 0xff7a1a, 2.3, 1.1, 0.8); }
+        else if (kind === 'chef') { room.solid(2.4, 0.9, 0.8, 0xb9bcc2, 2.6, 0.45, 1); [2.0, 2.6, 3.2].forEach(x => room.glow(0.4, 0.04, 0.4, 0xff5a2a, x, 0.92, 1)); room.box(0.4, 0.25, 0.4, 0x8a8f98, 2.6, 1.05, 1); }
+        else if (kind === 'doctor') { room.solid(1.0, 0.6, 2.2, 0xf2f4f6, 2.8, 0.3, 1); room.box(0.9, 0.15, 0.5, 0xbfe3ff, 2.8, 0.7, 0.2); room.glow(0.5, 0.5, 0.04, 0xe0303a, 0, 2.2, -4.42); }
+        else if (kind === 'teacher') { room.box(4, 1.4, 0.05, 0x1f4d2e, 0, 1.6, -4.42); [-1.5, 0, 1.5].forEach(x => room.solid(0.9, 0.7, 0.6, 0xc9a26b, x, 0.35, 2)); }
+        else if (kind === 'mechanic') { room.solid(1.8, 1.0, 3.6, 0x2f6fd0, 2.6, 0.5, 1.2); [0.2, 2.2].forEach(z => room.box(0.3, 0.6, 0.6, 0x1c1e22, 1.7, 0.3, z)); }
     }
     function enter(place) {
         if (window.Job && Job.owns(place)) { const room = workplace(place); P.inside = { place, room }; Walk.enterRoom(room); UI.toast(room.hint, 5000); return; }
@@ -1108,6 +1118,8 @@ window.Places = (function () {
         if (home) return { label: 'GO INTO YOUR HOUSE', run: () => enterHome(home) };
         const friend = window.Shop && Shop.friendHomeNear ? Shop.friendHomeNear(Walk.pos, REACH) : null;   // or of another player's
         if (friend) return { label: 'GO INTO ' + String(friend.name).toUpperCase() + "'S HOUSE", run: () => enterFriend(friend) };
+        const listing = window.Job && Job.listingNear(Walk.pos);              // (a realtor at one of his listings' doors: job.js)
+        if (listing) return { label: 'SHOW THE HOUSE TO A BUYER', run: () => UI.toast(Job.show(listing), 3500) };
         const pl = P.near(Walk.pos, REACH);
         if (pl) return { label: window.Job && Job.owns(pl) ? 'GO TO WORK: ' + Job.title() : 'GO INTO THE ' + (SAID[pl.name] || pl.name), run: () => enter(pl) };
         const c = Walk.rideOffer();                                         // another player's car right here: G rides along
