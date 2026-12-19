@@ -26,11 +26,13 @@ window.Airport = (function () {
     const GLASS = 'glass';
 
     // the airlines: body, tail and engine colours of their planes, the colour of the belly and of
-    // the name on the side (`word`). United has its 2019 paint (looked up Dec 2026): white on
-    // top, a Rhapsody Blue sweep along the lower body that climbs toward the tail, a Runway Gray
-    // belly, United Blue engines and wingtips, and a blue tail with the globe in Sky Blue.
+    // the name on the side (`word`). United is painted after Norebbo's side view of its 2019 paint
+    // (norebbo.com/new-united-livery, which the owner sent, Dec 2026; the picture itself is not
+    // ours to use, so it is drawn again here): white, a thin dark line (`cheat`) low along the side
+    // that curves up to the tail, light grey under it, big blue UNITED letters over the windows,
+    // blue engines and winglets, and a tail from light blue at the top to navy with the globe.
     const AIRLINES = {
-        united: { name: 'United', word: 'UNITED', body: 0xf4f6f8, tail: 0x005daa, eng: 0x005daa, sweep: 0x1b2a5e, belly: 0x8f9499, title: 0x1b2a5e, globe: true },
+        united: { name: 'United', word: 'UNITED', body: 0xf6f7f8, tail: 0x02255a, eng: 0x1f56b4, cheat: 0x000038, belly: 0xb4b7ba, title: 0x2b5fb4, big: true, globe: true },
         alaska: { name: 'Alaska', word: 'Alaska', body: 0xf4f6f8, tail: 0x0a2d4d, eng: 0x1e9e8a },
         delta: { name: 'Delta', word: 'DELTA', body: 0xf4f6f8, tail: 0xc01933, eng: 0x0b2a5c, belly: 0x0b2a5c, title: 0x0b2a5c },
         american: { name: 'American', word: 'American', body: 0xc9cfd5, tail: 0xb5202e, eng: 0xc9cfd5, title: 0x2a3a4a },
@@ -208,8 +210,17 @@ window.Airport = (function () {
     // edges, so the lines come out sharp and the sweep climbs smoothly toward the tail.
     function bodyGeom(k) {
         const pos = [], col = [], idx = [], c = new THREE.Color(), PI = Math.PI;
-        const belly = k.sweep ? k.belly : k.belly || (k.body > 0xf0f0f0 ? 0xc4c9cf : k.body);
+        const belly = k.cheat ? k.belly : k.belly || (k.body > 0xf0f0f0 ? 0xc4c9cf : k.body);
         const bands = (z) => {
+            if (k.cheat) {
+                // the line runs low along the side, dips to the nose's chin and curves up the tail
+                const t = Math.max(0, (-6 - z) / 13.7), line = z > 16 ? -0.4 - (z - 16) * 0.08 : -0.4 + 0.85 * t * t;
+                const aLine = Math.acos(Math.max(-0.95, Math.min(0.95, line))), aEnd = Math.min(PI, aLine + 0.07);
+                const w0 = Math.min(Math.acos(0.5), aLine), w1 = Math.min(Math.acos(0.12), aLine);
+                const cockpit = z > 16.9 && z < 18.5;
+                return [[0, w0, 9, k.body], [w0, w1, 3, cockpit ? 0x15191f : k.body], [w1, aLine, 5, k.body],
+                        [aLine, aEnd, 1, k.cheat], [aEnd, PI, 8, belly]];
+            }
             const line = k.sweep ? (z > -4 ? -0.16 : -0.16 + (-4 - z) / 15.7 * 0.8) : -0.62;   // (the blue sweep climbs toward the tail)
             const aLine = Math.acos(line), aBelly = Math.max(aLine, Math.acos(-0.86));
             const w0 = Math.min(Math.acos(0.5), aLine), w1 = Math.min(Math.acos(0.12), aLine);
@@ -242,15 +253,23 @@ window.Airport = (function () {
     }
     // the painted strip down each side: windows, doors and the name, and the tail's picture.
     // The picture has two rows, one for each side, so the name reads the right way round on both.
+    const FIN = [[-12.2, 0], [-19.4, 0], [-21.0, 6.4], [-18.7, 6.4]];         // the fin's outline: [z, height over its root]
     const SIDE_Z0 = -8.4, SIDE_Z1 = 15.5, SIDE_A = [0.6, 1.95];                 // (round from the top: just above the windows to just under the middle)
     const liveries = {};
     function livery(air) {
         if (liveries[air]) return liveries[air];
         const k = AIRLINES[air], hex = (c) => '#' + new THREE.Color(c).getHexString();
-        const tex = Tex.textCanvas(2048, 512, (ctx, w) => {
+        const tex = Tex.textCanvas(2048, 1024, (ctx, w) => {
             const along = (z) => (SIDE_Z1 - z) / (SIDE_Z1 - SIDE_Z0) * w;          // (x on the picture from the nose end)
             const round = (a) => (a - SIDE_A[0]) / (SIDE_A[1] - SIDE_A[0]) * 192;  // (y on a row from the top of the strip)
             for (const row of [0, 1]) {
+                if (k.big) {
+                    // United: the big letters first, across the windows, from behind the door to the wing
+                    ctx.save(); ctx.fillStyle = hex(k.title); ctx.font = '900 104px Arial Black, Arial, Helvetica, sans-serif'; ctx.textBaseline = 'middle';
+                    const x0 = row === 0 ? along(13.9) : w - along(3.2), x1 = row === 0 ? along(3.2) : w - along(13.9), step = (x1 - x0) / k.word.length;
+                    [...k.word].forEach((ch, i) => { ctx.save(); ctx.translate(x0 + step * (i + 0.5), row * 192 + round(1.42)); ctx.scale(1.35, 1.05); ctx.textAlign = 'center'; ctx.fillText(ch, 0, 0); ctx.restore(); });
+                    ctx.restore();
+                }
                 ctx.save(); ctx.translate(0, row * 192);
                 if (row === 1) { ctx.translate(w, 0); ctx.scale(-1, 1); }         // (the other side: nose at the right)
                 ctx.fillStyle = '#1a2230';
@@ -262,6 +281,7 @@ window.Airport = (function () {
                 ctx.strokeRect(along(15.3), round(1.1), along(14.45) - along(15.3), 192 - round(1.1));
                 [-0.6, -1.4].forEach(z => ctx.strokeRect(along(z + 0.25), round(1.2), along(z - 0.25) - along(z + 0.25), round(1.82) - round(1.2)));
                 ctx.restore();
+                if (k.big) continue;
                 // the name above the windows, toward the front, never mirrored
                 ctx.save(); ctx.fillStyle = hex(k.title || k.tail); ctx.font = '900 86px Arial, Helvetica, sans-serif'; ctx.textBaseline = 'middle';
                 const word = k.word, wide = Math.min(ctx.measureText(word).width, along(4) - along(12.5)), y = row * 192 + round(0.98);
@@ -269,15 +289,28 @@ window.Airport = (function () {
                 ctx.translate(row === 0 ? along(12.8) : w - along(12.8), y); ctx.scale(wide / ctx.measureText(word).width, 1);
                 ctx.fillText(word, 0, 0); ctx.restore();
             }
-            // the tail's picture in the corner below: United's globe in Sky Blue, the others plain
+            // United's fin, drawn whole under the rows (FIN, 100 px a metre): light blue at the top
+            // to navy, and the globe low at the back, a ball of pale blue cells between dark lines
             if (k.globe) {
-                const cx = 64, cy = 448, r = 60;
-                ctx.fillStyle = '#6cace4'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-                ctx.strokeStyle = hex(k.tail); ctx.lineWidth = 7;
-                for (const e of [0.3, 0.68]) { ctx.beginPath(); ctx.ellipse(cx, cy, r * e, r, 0, 0, Math.PI * 2); ctx.stroke(); }
-                for (const dy of [-0.55, 0, 0.55]) { const half = r * Math.sqrt(1 - dy * dy); ctx.beginPath(); ctx.moveTo(cx - half, cy + dy * r); ctx.lineTo(cx + half, cy + dy * r); ctx.stroke(); }
+                const P = (fz, y) => [(-fz - 12.2) * 100, 1024 - y * 100];
+                ctx.save(); ctx.beginPath(); FIN.forEach(([fz, y], i) => ctx[i ? 'lineTo' : 'moveTo'](...P(fz, y))); ctx.closePath(); ctx.clip();
+                const grad = ctx.createLinearGradient(0, 1024, 0, 1024 - 640);
+                grad.addColorStop(0, '#315ea1'); grad.addColorStop(0.22, '#02255a'); grad.addColorStop(0.62, '#02255a'); grad.addColorStop(1, '#02a6e1');
+                ctx.fillStyle = grad; ctx.fillRect(0, 384, 1024, 640);
+                const [cx, cy] = P(-19.3, 2.1), r = 270;
+                const ball = ctx.createRadialGradient(cx + 60, cy + 40, 20, cx, cy, r);
+                ball.addColorStop(0, '#8fd0f4'); ball.addColorStop(0.75, '#5aa8e0'); ball.addColorStop(1, '#2f6fb8');
+                ctx.fillStyle = ball; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#02255a'; ctx.lineWidth = 22;
+                for (let m = -3; m <= 3; m++) { ctx.beginPath(); ctx.ellipse(cx, cy, Math.abs(Math.sin(m * 0.42)) * r, r, 0, 0, Math.PI * 2); ctx.stroke(); }   // (the lines from pole to pole)
+                for (let q = -4; q <= 4; q++) { const yy = cy + Math.sin(q * 0.33) * r, half = r * Math.cos(q * 0.33); ctx.beginPath(); ctx.ellipse(cx, yy, half, half * 0.18, 0, Math.PI * 0.02, Math.PI * 0.98); ctx.stroke(); }   // (round it, bowed)
+                const fade = ctx.createLinearGradient(cx - r, cy - r, cx + r * 0.3, cy + r * 0.2);   // (its upper front melts into the navy)
+                fade.addColorStop(0, 'rgba(2,37,90,1)'); fade.addColorStop(0.45, 'rgba(2,37,90,0.85)'); fade.addColorStop(1, 'rgba(2,37,90,0)');
+                ctx.fillStyle = fade; ctx.beginPath(); ctx.arc(cx, cy, r + 12, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
             }
         });
+        tex.encoding = THREE.sRGBEncoding;                                     // (painted colours: or they come out pale)
         return (liveries[air] = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     }
     function jet(air, size, material) {
@@ -294,7 +327,7 @@ window.Airport = (function () {
         [1, -1].forEach(s => {
             const row = s > 0 ? 0 : 1;
             part(tube(strip, s * SIDE_A[0], s * SIDE_A[1], 12, 0.02, (z, u) => [(SIDE_Z1 - z) / (SIDE_Z1 - SIDE_Z0) * (s > 0 ? 1 : -1) + (s > 0 ? 0 : 1),
-                1 - (row * 192 + u * 192) / 512]), 0xffffff, 0, 0, 0, skin);
+                1 - (row * 192 + u * 192) / 1024]), 0xffffff, 0, 0, 0, skin);
         });
         // the wings: swept back, tilted up toward the tips, a winglet at each tip
         const wingShape = new THREE.Shape([[1.6, 3.6], [1.6, -3.4], [6.5, -4.6], [17.9, -9.4], [17.9, -7.4]].map(([x, z]) => new THREE.Vector2(x, z)));
@@ -316,17 +349,19 @@ window.Airport = (function () {
             [0.42, -0.42].forEach(d => part(new THREE.CylinderGeometry(0.56, 0.56, 0.36, 14).rotateZ(Math.PI / 2), 0x1d2025, s * 2.9 + d, 0.56, -1.2));
         });
         // the fin, swept back, its blue darker at the root; the tail's picture on both sides of it
-        const finShape = new THREE.Shape([[-12.2, 0], [-19.4, 0], [-21.0, 6.4], [-18.7, 6.4]].map(([z, y]) => new THREE.Vector2(-z, y)));
+        const finShape = new THREE.Shape(FIN.map(([z, y]) => new THREE.Vector2(-z, y)));
         const fin = new THREE.ExtrudeGeometry(finShape, { depth: 0.3, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-0.15, 0, 0);
-        const fc = [], dark = new THREE.Color(lin(k.sweep || k.tail)), top = new THREE.Color(lin(k.tail)), c = new THREE.Color();
+        const fc = [], dark = new THREE.Color(lin(k.sweep || k.tail)), top = new THREE.Color(lin(k.globe ? 0x02a6e1 : k.tail)), c = new THREE.Color();
         for (let i = 0; i < fin.attributes.position.count; i++) { c.copy(dark).lerp(top, Math.min(1, fin.attributes.position.getY(i) / 5)); fc.push(c.r, c.g, c.b); }
         fin.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
         const finBase = CY + R * SQ - 0.38;
         part(fin, null, 0, finBase, 0);
         if (k.globe) [1, -1].forEach(s => {
-            const g = new THREE.PlaneGeometry(3.4, 3.4).rotateY(s * Math.PI / 2), uv = g.attributes.uv;
-            for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 128 / 2048, (uv.getY(i) * 128) / 512);
-            part(g, 0xffffff, s * 0.17, finBase + 3.0, -17.7, skin);
+            // the fin's picture: a sheet the fin's own shape on each side (the far side mirrored)
+            const g = new THREE.ShapeGeometry(finShape), uv = g.attributes.uv, p = g.attributes.position;
+            for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) - 12.2) * 100 / 2048, p.getY(i) * 100 / 1024);
+            g.rotateY(Math.PI / 2);
+            const o = part(g, 0xffffff, s * 0.165, finBase, 0, skin); o.scale.x = s;
         });
         // the nose wheel
         part(new THREE.BoxGeometry(0.18, 1.1, 0.25), 0x9aa0a8, 0, 1.0, 15.6);
