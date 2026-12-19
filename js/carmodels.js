@@ -1640,9 +1640,14 @@
         // panoramic glass, the cluster with its two round dials behind the wheel and the home
         // screen with its cards beside it; car.js draws both)
         _iv.plane(g, 0.5, 0.146, screenMat(dashTex), -0.42, 0.615, 0.54).userData.tier = 1.5;
-        _iv.plane(g, 0.46, 0.144, opts.mapTexture ? screenMat(opts.mapTexture) : _iv.mat(0x0a1a2a), 0.075, 0.615, 0.54).userData.tier = 1.5;
+        const home = _iv.plane(g, 0.46, 0.144, opts.mapTexture ? screenMat(opts.mapTexture) : _iv.mat(0x0a1a2a), 0.075, 0.615, 0.54); home.userData.tier = 1.5;
+        g.userData.homeScreen = home;                                          // (car.js: its cards can be clicked, and it shows the back-up camera)
+        if (opts.linesTexture) {                                               // the back-up camera's guide lines, over the camera picture
+            const lines = _iv.plane(g, 0.46, 0.144, new THREE.MeshBasicMaterial({ map: opts.linesTexture, depthTest: false, transparent: true, side: THREE.DoubleSide, toneMapped: false }), 0.075, 0.615, 0.539);
+            lines.userData.tier = 1.6; lines.visible = false; g.userData.camLines = lines;
+        }
         // the climate panel low in the middle of the dash: glossy black with its lit buttons
-        if (opts.climateTexture) _iv.plane(g, 0.34, 0.075, screenMat(opts.climateTexture), 0.075, 0.47, 0.405).userData.tier = 1.5;
+        if (opts.climateTexture) { const cp = _iv.plane(g, 0.34, 0.075, screenMat(opts.climateTexture), 0.075, 0.47, 0.405); cp.userData.tier = 1.5; g.userData.climate = cp; }
         // the little camera hump on top of the column, under the screen, with its two pink lights
         const cm = (hex) => _iv.mat(new THREE.Color(hex).convertSRGBToLinear().getHex());
         _iv.box(g, 0.075, 0.035, 0.04, cm(0x141518), -0.42, 0.53, 0.46).userData.tier = 1.8;

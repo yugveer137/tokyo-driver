@@ -172,7 +172,7 @@ window.Car = (function () {
     function cabin(data, who) {
         let interior = null;
         if (window.CarModels && CarModels.buildInterior) {
-            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: infoTexture(), climateTexture: climateTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture(), passenger: who || false }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
+            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: infoTexture(), climateTexture: climateTexture(), linesTexture: linesTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture(), passenger: who || false }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
             if (interior) { interior.visible = false; interior.renderOrder = 999; scene.add(interior); }
         }
         return interior;
@@ -266,6 +266,54 @@ window.Car = (function () {
         climateTex.center.set(0.5, 0.5); climateTex.repeat.x = -1;
         return climateTex;
     }
+    // the back-up camera's guide lines: green, yellow and red, closing in toward the car
+    let linesTex = null;
+    function linesTexture() {
+        if (linesTex) return linesTex;
+        linesTex = Tex.textCanvas(1024, 320, (c, w, h) => {
+            c.lineWidth = 8; c.lineCap = 'round';
+            [['#3fd94e', 120, 190], ['#f5c400', 190, 250], ['#e0303a', 250, 310]].forEach(([col, y0, y1]) => {
+                const at = (y) => 170 + (y - 120) * 0.9;
+                c.strokeStyle = col; c.beginPath(); c.moveTo(512 - at(y0), y0); c.lineTo(512 - at(y1), y1); c.moveTo(512 + at(y0), y0); c.lineTo(512 + at(y1), y1);
+                c.moveTo(512 - at(y0), y0); c.lineTo(512 - at(y0) + 40, y0); c.moveTo(512 + at(y0), y0); c.lineTo(512 + at(y0) - 40, y0); c.stroke();
+            });
+            c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(0, 0, w, 44);
+            c.fillStyle = '#ffffff'; c.font = '600 26px Helvetica, Arial'; c.textAlign = 'center'; c.fillText('CHECK SURROUNDINGS FOR SAFETY', w / 2, 30);
+        });
+        linesTex.center.set(0.5, 0.5); linesTex.repeat.x = -1;
+        return linesTex;
+    }
+    // A click on the screens in the driver's seat presses what is under it: a card on the home
+    // screen or a button on the climate panel (the owner: you could press all those buttons, Dec 2026)
+    let camUntil = 0, clickHooked = false;
+    const rayc = new THREE.Raycaster(), ndc = new THREE.Vector2();
+    const press = (id) => { const el = document.getElementById(id); if (el) el.click(); };
+    function homeCard(i) {
+        const pct = Math.max(1, 47 - (C.trip || 0) * 0.37);
+        if (i === 0) UI.toast('Battery ' + Math.round(pct) + '%, range ' + Math.round(pct * 2.74) + ' mi. ' + (C.trip || 0).toFixed(1) + ' mi on this trip.', 4000);
+        else if (i === 1 || i === 2) press('map-btn');
+        else if (i === 3) press('music-btn');
+        else if (i === 4) UI.toast('Setup: SETTINGS is on the start menu (Esc).', 3000);
+        else if (i === 5) { camUntil = camUntil > performance.now() ? 0 : performance.now() + 15000; UI.toast(camUntil ? 'Camera on for 15 seconds' : 'Camera off', 2000); }
+    }
+    function climateButton(i, x) {
+        if (x > 880) return;
+        if (i === 0 || i === 1) press('map-btn');
+        else if (i === 2 || i === 3 || i === 5 || i === 6) press('music-btn');
+        else if (i === 4 && window.Features && Features.setSignal) Features.setSignal('hazard');
+        else if (i === 7 || i === 8) UI.toast('SETTINGS is on the start menu (Esc).', 3000);
+    }
+    function cockpitClick(ev) {
+        const I = C.interior; if (C.view !== 'cockpit' || !I || !I.visible || !camera) return;
+        const r = ev.target.getBoundingClientRect();
+        ndc.set((ev.clientX - r.left) / r.width * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+        rayc.setFromCamera(ndc, camera);
+        const u = I.userData, hit = rayc.intersectObjects([u.homeScreen, u.climate].filter(Boolean), false)[0];
+        if (!hit || !hit.uv) return;
+        const x = (1 - hit.uv.x) * 1024, y = (1 - hit.uv.y);                 // (the screens are seen from behind: their pictures are flipped)
+        if (hit.object === u.homeScreen) { const i = Math.floor((x - 312) / 118); if (i >= 0 && i < 6 && x - 312 - i * 118 < 108 && y > 0.24) homeCard(i); }
+        else if (y > 0.68) climateButton(Math.round((x - 70) / 110), x);
+    }
     function mirrorTexture() {
         if (mirrorRT) return mirrorRT.texture;
         mirrorRT = new THREE.WebGLRenderTarget(256, 128);
@@ -286,6 +334,13 @@ window.Car = (function () {
         C.trip = (C.trip || 0) + C.mph * dt / 3600; C.tripTime = (C.tripTime || 0) + dt;     // (the cluster's Current Trip)
         const I = C.interior; if (!I || !I.visible) return;
         const u = I.userData, b = C.body;
+        if (!clickHooked && window.game && game.renderer) { clickHooked = true; game.renderer.domElement.addEventListener('pointerdown', cockpitClick); }
+        // the back-up camera on the home screen while reversing, or for a while after its card is pressed
+        if (u.homeScreen && mirrorRT && infoTex) {
+            const cam = C.reversing || camUntil > performance.now(), want = cam ? mirrorRT.texture : infoTex;
+            if (u.homeScreen.material.map !== want) { u.homeScreen.material.map = want; u.homeScreen.material.needsUpdate = true; }
+            if (u.camLines) u.camLines.visible = cam;
+        }
         if (u.crystal) { const want = (C.mph < 1 && !keys.fwd && !keys.back) ? 0 : Math.PI; u.crystal.rotation.x += (want - u.crystal.rotation.x) * Math.min(1, dt * 4); }
         if (u.boostBtn) u.boostBtn.material.color.setHex(C.boost.active > 0 ? (Math.floor(performance.now() / 150) % 2 ? 0xff5566 : 0x7a0010) : C.boost.cooldown > 0 ? 0x5a1a20 : 0x8fa3b8);
         if (u.steeringWheelSpin) u.steeringWheelSpin.rotation.z = steer * 2.5;
@@ -427,9 +482,9 @@ window.Car = (function () {
                 c.fillStyle = 'rgba(255,255,220,0.9)'; c.beginPath(); c.arc(x + w / 2, y + h * 0.45, 26, 0, Math.PI * 2); c.fill(); c.fillStyle = '#3c8a2a'; c.fillRect(x + w / 2 - 3, y + h * 0.4, 6, 22); }],
             ['Map', me && window.World ? World.areaAt(me) : '', (x, y, w, h) => { const m = document.getElementById('minimap'); c.fillStyle = '#1b2230'; c.fillRect(x, y, w, h); if (m) c.drawImage(m, 0, 0, m.width, m.height, x, y + (h - w) / 2, w, w); }],
             ['Destination', pin ? pin.label : '', (x, y, w, h) => { c.fillStyle = '#8a8f98'; c.fillRect(x, y, w, h); c.fillStyle = '#20242c'; c.fillRect(x + w / 2 - 3, y + 24, 6, 40); c.beginPath(); c.arc(x + w / 2, y + 24, 9, 0, Math.PI * 2); c.fill(); }],
-            ['Phone', '', (x, y, w, h) => { c.fillStyle = '#6b707a'; c.fillRect(x, y, w, h); c.strokeStyle = '#fff'; c.lineWidth = 4; roundRect(c, x + w / 2 - 22, y + h / 2 - 22, 44, 44, 10); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x + w / 2 - 6, y + h / 2 - 11); c.lineTo(x + w / 2 + 11, y + h / 2); c.lineTo(x + w / 2 - 6, y + h / 2 + 11); c.fill(); }],
+            ['Music', '', (x, y, w, h) => { c.fillStyle = '#6b707a'; c.fillRect(x, y, w, h); c.strokeStyle = '#fff'; c.lineWidth = 4; roundRect(c, x + w / 2 - 22, y + h / 2 - 22, 44, 44, 10); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x + w / 2 - 6, y + h / 2 - 11); c.lineTo(x + w / 2 + 11, y + h / 2); c.lineTo(x + w / 2 - 6, y + h / 2 + 11); c.fill(); }],
             ['Setup', '', (x, y, w, h) => { c.fillStyle = '#5a5e66'; c.fillRect(x, y, w, h); c.strokeStyle = '#d0d3d8'; c.lineWidth = 8; c.beginPath(); c.arc(x + w / 2, y + h / 2, 20, 0, Math.PI * 2); c.stroke(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; c.beginPath(); c.moveTo(x + w / 2 + Math.cos(a) * 20, y + h / 2 + Math.sin(a) * 20); c.lineTo(x + w / 2 + Math.cos(a) * 30, y + h / 2 + Math.sin(a) * 30); c.stroke(); } }],
-            ['3D Setup', '', (x, y, w, h) => { c.fillStyle = '#f4f4f7'; c.fillRect(x, y, w, h); c.fillStyle = '#ffffff'; c.strokeStyle = '#9aa0aa'; c.lineWidth = 2; roundRect(c, x + 18, y + h / 2 - 8, w - 36, 22, 8); c.fill(); c.stroke(); c.fillStyle = '#c03040'; c.fillRect(x + w - 26, y + h / 2, 6, 5); }]
+            ['Camera', '', (x, y, w, h) => { c.fillStyle = '#f4f4f7'; c.fillRect(x, y, w, h); c.fillStyle = '#ffffff'; c.strokeStyle = '#9aa0aa'; c.lineWidth = 2; roundRect(c, x + 18, y + h / 2 - 8, w - 36, 22, 8); c.fill(); c.stroke(); c.fillStyle = '#c03040'; c.fillRect(x + w - 26, y + h / 2, 6, 5); }]
         ];
         cards.forEach(([name, sub, art], i) => {
             const x = 312 + i * 118, y = 78, w = 108, h = 224, top = 116;
@@ -554,7 +609,14 @@ window.Car = (function () {
         let cap = d.maxSpeed * gear.speedFrac;
         // engine force, held to what the car's weight can put down: more than ~1.4 g lifts the
         // front wheels and the car somersaults off the line (Supercar, Legend X, LEC did)
-        let maxForce = Math.min(d.acceleration * 100, b.mass * 14);
+        // (both back wheels push and the gears multiply it by 1.8: at mass * 14 a car did 0 to 100 mph in
+        // 2 s, three times gravity. Now it is about 0 to 60 in 5 s, like a quick real car, Dec 2026)
+        let maxForce = Math.min(d.acceleration * 25, b.mass * 2.2);
+        // the pedal goes down over a second and a half and comes up at once, so the car pulls
+        // away smoothly instead of leaping (the owner: "the speed goes too fast", Dec 2026)
+        const pushing = keys.fwd || (C.cruise && C.mph < C.cruise) || C.assistReverse || keys.back;
+        C.pedal = pushing ? Math.min(1, (C.pedal || 0) + dt / 1.5) : 0;
+        const pedal = 0.15 + 0.85 * C.pedal * C.pedal * (3 - 2 * C.pedal);
         if (C.boost.active > 0) { cap *= 1.25; maxForce *= 1.7; }      // GV60 boost button: 10 s of extra power
 
         // Forward is the body's local +z
@@ -572,11 +634,13 @@ window.Car = (function () {
             if (C.mph < cap) { engine = -maxForce * gear.force; C.throttle = 1; }
         } else if (keys.back || C.assistReverse) {                     // (assistReverse: self-drive backing up in a three-point turn)
             if (forwardSpeed > 1.5) brake = 50;       // moving forward: brake
-            else { engine = maxForce * 0.3; C.throttle = 0.3; } // stopped: creep backwards
+            else if (C.mph < 18) { engine = maxForce * 0.6; C.throttle = 0.3; } // stopped: back up, no faster than 18 mph
         } else {
             brake = C.mph < 3 ? 12 : 0.6 + Math.min(C.mph, 150) / 150 * 2.5;   // coast / engine braking
         }
+        if (C.boost.active <= 0) engine *= pedal;                          // (boost is the pedal to the floor)
         if (C.drifting) engine *= 0.6;
+        C.reversing = forwardSpeed < -0.5 || C.gear === 0;               // (the back-up camera comes on)
         // front wheels in the air (a wheelie or a crest): ease off so it settles instead of flipping
         if (engine !== 0 && !(v.wheelInfos[0].raycastResult.hasHit || v.wheelInfos[1].raycastResult.hasHit)) engine *= 0.25;
         if (C.autoBrake && C.mph > 2) { engine = 0; brake = Math.max(brake, 35); C.throttle = 0; }
