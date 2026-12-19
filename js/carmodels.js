@@ -1635,19 +1635,46 @@
         const bezel = new THREE.Group(); bezel.position.set(-0.26, 0.615, 0.56);
         [[-0.46, 0.1, 0.12], [0, 0, 0], [0.46, 0.1, -0.12]].forEach(([x, dz, ry]) => { const b = _iv.box(bezel, 0.5, 0.2, 0.02, black, x, 0, dz); b.rotation.y = ry; });
         g.add(bezel);
-        _iv.plane(g, 0.34, 0.14, screenMat(dashTex), -0.46, 0.615, 0.54).userData.tier = 1.5;
-        _iv.plane(g, 0.36, 0.16, opts.mapTexture ? screenMat(opts.mapTexture) : _iv.mat(0x0a1a2a), -0.06, 0.615, 0.54).userData.tier = 1.5;
+        // (the screens are made like the owner's own car, from his photos, Dec 2026: one long
+        // panoramic glass, the cluster with its two round dials behind the wheel and the home
+        // screen with its cards beside it; car.js draws both)
+        _iv.plane(g, 0.5, 0.146, screenMat(dashTex), -0.42, 0.615, 0.54).userData.tier = 1.5;
+        _iv.plane(g, 0.46, 0.144, opts.mapTexture ? screenMat(opts.mapTexture) : _iv.mat(0x0a1a2a), 0.075, 0.615, 0.54).userData.tier = 1.5;
+        // the climate panel low in the middle of the dash: glossy black with its lit buttons
+        if (opts.climateTexture) _iv.plane(g, 0.34, 0.075, screenMat(opts.climateTexture), 0.075, 0.47, 0.405).userData.tier = 1.5;
+        // the little camera hump on top of the column, under the screen, with its two pink lights
+        const cm = (hex) => _iv.mat(new THREE.Color(hex).convertSRGBToLinear().getHex());
+        _iv.box(g, 0.075, 0.035, 0.04, cm(0x141518), -0.42, 0.53, 0.46).userData.tier = 1.8;
+        [-0.015, 0.015].forEach(x => { _iv.box(g, 0.008, 0.008, 0.004, cm(0xff4fa0), -0.42 + x, 0.535, 0.439).userData.tier = 1.9; });
         if (opts.hudTexture) _iv.plane(g, 0.36, 0.12, new THREE.MeshBasicMaterial({ map: opts.hudTexture, depthTest: false, transparent: true, side: THREE.DoubleSide, toneMapped: false }), -0.42, 0.83, 0.98).userData.tier = 4;
-        // two-spoke steering wheel with the round horn pad and the red BOOST button
+        // the steering wheel, as in the owner's car: a cream leather rim, a wide cream pad with
+        // stitching round it and a winged badge, black gloss button panels on the two side spokes
+        // with their little lit symbols, and the round DRIVE MODE button low on the left, which
+        // is the BOOST button here (it flashes red while boosting: car.js)
         const wheelGroup = new THREE.Group(); wheelGroup.position.set(-0.42, 0.45, 0.36); wheelGroup.rotation.x = Math.PI / 4;
         const spin = new THREE.Group(); wheelGroup.add(spin);
-        _iv.torus(spin, 0.17, 0.03, _iv.mat(0x55596a), 0, 0, 0);                     // rim (lighter than the dash so it reads)
-        _iv.box(spin, 0.3, 0.05, 0.03, _iv.mat(0x3a3d48), 0, -0.02, 0);                // the one wide spoke
-        _iv.box(spin, 0.04, 0.12, 0.03, _iv.mat(0x3a3d48), 0, -0.1, 0);                // lower stem
-        _iv.cyl(spin, 0.065, 0.065, 0.04, 20, _iv.mat(0x44475a), 0, 0, 0, Math.PI / 2); // round horn pad
-        _iv.torus(spin, 0.05, 0.006, chrome, 0, 0, 0.022);
-        g.userData.boostBtn = _iv.cyl(spin, 0.02, 0.02, 0.02, 12, _iv.mat(0xd11a2a), 0.11, -0.02, 0.02, Math.PI / 2);
-        _iv.cyl(spin, 0.02, 0.02, 0.02, 12, _iv.mat(0x3a3a44), -0.11, -0.02, 0.02, Math.PI / 2);
+        const cream = cm(0xd9ccb2), pad = cm(0xe6dcc8), stitch = cm(0xb3a280), gloss = cm(0x0e1013), silv = cm(0xb9bcc2);
+        const tier = (m, t) => { m.userData.tier = t; return m; };
+        tier(_iv.torus(spin, 0.17, 0.028, cream, 0, 0, 0), 2);                                  // the rim
+        [-1, 1].forEach(sd => {
+            tier(_iv.box(spin, 0.11, 0.075, 0.03, silv, sd * 0.11, -0.02, 0.004), 2);           // the side spoke
+            tier(_iv.box(spin, 0.085, 0.06, 0.03, gloss, sd * 0.105, -0.02, 0.008), 2.05);      // ...its black panel
+            [[-0.022, 0.012], [0.022, 0.012], [-0.022, -0.016], [0.022, -0.016]].forEach(([x, y], k) =>
+                tier(_iv.box(spin, 0.012, 0.009, 0.004, cm(k === 0 && sd > 0 ? 0x9fd8ff : 0xeaf4ff), sd * 0.105 + x, -0.02 + y, 0.026), 2.2));
+        });
+        tier(_iv.box(spin, 0.05, 0.11, 0.03, cream, 0, -0.11, 0), 2);                           // the lower spoke
+        const hub = tier(_iv.cyl(spin, 0.075, 0.075, 0.035, 28, pad, 0, -0.005, 0.006, Math.PI / 2), 2.1); hub.scale.x = 1.3;
+        const ring = tier(_iv.torus(spin, 0.063, 0.0018, stitch, 0, -0.005, 0.025), 2.15); ring.scale.x = 1.3;
+        // a winged badge: a small dark shield with three swept lines on each side (no maker's name)
+        tier(_iv.box(spin, 0.016, 0.014, 0.004, cm(0x2a2d33), 0, 0.006, 0.026), 2.2);
+        [-1, 1].forEach(sd => [0, 1, 2].forEach(k =>
+            tier(_iv.box(spin, 0.045 - k * 0.008, 0.0025, 0.003, silv, sd * (0.03 - k * 0.002), 0.011 - k * 0.0045, 0.027, 0, 0, sd * (0.08 + k * 0.05)), 2.2)));
+        g.userData.boostBtn = tier(_iv.cyl(spin, 0.016, 0.016, 0.012, 16, cm(0x8fa3b8), -0.1, -0.085, 0.02, Math.PI / 2), 2.2);   // DRIVE MODE
+        // the stalks behind the wheel: black, with knurled silver ends (they do not turn with it)
+        [-1, 1].forEach(sd => {
+            tier(_iv.box(wheelGroup, 0.12, 0.024, 0.03, gloss, sd * 0.205, 0.035, 0.05), 1.95);
+            tier(_iv.cyl(wheelGroup, 0.014, 0.014, 0.045, 12, silv, sd * 0.27, 0.035, 0.05, 0, 0, Math.PI / 2), 1.96);
+        });
         g.add(wheelGroup); steeringWheelSpin = spin;
         // floating centre console with the Crystal Sphere shifter (dome up when parked, dial up when driving)
         _iv.box(g, 0.3, 0.09, 0.62, dark, -0.1, 0.46, 0.32);
@@ -1661,7 +1688,7 @@
         g.add(crystal); g.userData.crystal = crystal;
         // draw order (no depth test in the cockpit): dash < screens < wheel < crystal < HUD
         bezel.traverse(o => { if (o.isMesh) o.userData.tier = 1; });
-        wheelGroup.traverse(o => { if (o.isMesh) o.userData.tier = 2; });
+        wheelGroup.traverse(o => { if (o.isMesh && o.userData.tier === undefined) o.userData.tier = 2; });
         crystal.traverse(o => { if (o.isMesh) o.userData.tier = 3; });
         // the driver's hands on the rim at 9 and 3 (in the spin group, so they turn with the
         // wheel) and a sleeve for each arm. A sleeve is a box one unit long from its near end;

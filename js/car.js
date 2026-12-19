@@ -172,7 +172,7 @@ window.Car = (function () {
     function cabin(data, who) {
         let interior = null;
         if (window.CarModels && CarModels.buildInterior) {
-            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: mapTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture(), passenger: who || false }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
+            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: infoTexture(), climateTexture: climateTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture(), passenger: who || false }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
             if (interior) { interior.visible = false; interior.renderOrder = 999; scene.add(interior); }
         }
         return interior;
@@ -209,7 +209,7 @@ window.Car = (function () {
     let dashCanvas, dashCtx, dashTex, dashFrame = 0;
     function dashTexture() {
         if (dashTex) return dashTex;
-        dashCanvas = document.createElement('canvas'); dashCanvas.width = 512; dashCanvas.height = 200;
+        dashCanvas = document.createElement('canvas'); dashCanvas.width = 1024; dashCanvas.height = 300;
         dashCtx = dashCanvas.getContext('2d');
         dashTex = new THREE.CanvasTexture(dashCanvas);
         dashTex.center.set(0.5, 0.5); dashTex.repeat.x = -1;      // the screen plane faces backwards
@@ -231,6 +231,41 @@ window.Car = (function () {
         mapTex = new THREE.CanvasTexture(c); mapTex.center.set(0.5, 0.5); mapTex.repeat.x = -1;
         return mapTex;
     }
+    // The home screen beside the cluster, as in the owner's car: the time and date along the top
+    // and a row of cards (EV range, the map, the destination, the phone, setup, 3D setup); the
+    // map card shows the game's own little map (Dec 2026)
+    let infoCanvas, infoCtx, infoTex, climateTex;
+    function infoTexture() {
+        if (infoTex) return infoTex;
+        infoCanvas = document.createElement('canvas'); infoCanvas.width = 1024; infoCanvas.height = 320;
+        infoCtx = infoCanvas.getContext('2d');
+        infoTex = new THREE.CanvasTexture(infoCanvas); infoTex.center.set(0.5, 0.5); infoTex.repeat.x = -1;
+        return infoTex;
+    }
+    // the climate panel: glossy black, AUTO / OFF, the fan, and the row of buttons under it (drawn once)
+    function climateTexture() {
+        if (climateTex) return climateTex;
+        climateTex = Tex.textCanvas(1024, 226, (c, w, h) => {
+            const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#1a1c20'); gr.addColorStop(1, '#07080a');
+            c.fillStyle = gr; c.fillRect(0, 0, w, h);
+            c.textAlign = 'center'; c.textBaseline = 'middle';
+            c.fillStyle = '#6fa8ff'; c.font = 'bold 30px Helvetica, Arial'; c.fillText('AUTO', 90, 50); c.fillText('OFF', 90, 100);
+            c.strokeStyle = '#4a4f58'; c.lineWidth = 3; c.strokeRect(190, 25, 560, 105);
+            c.fillStyle = '#d8dde4'; c.font = '600 44px Helvetica, Arial'; c.fillText('OFF', 470, 78);
+            c.font = '24px Helvetica, Arial'; c.fillText('A/C', 560, 105); c.fillText('\u2744', 400, 105);
+            c.fillStyle = '#6fa8ff'; c.font = 'bold 26px Helvetica, Arial';
+            ['MAP', 'NAV', 'RADIO', 'MEDIA', '', 'SEEK', 'TRACK', '\u2605', 'SETUP'].forEach((t, i) => {
+                const x = 70 + i * 110;
+                c.strokeStyle = '#2c3037'; c.strokeRect(x - 50, 160, 100, 50);
+                if (t) c.fillText(t, x, 186);
+                else { c.fillStyle = '#e0303a'; c.beginPath(); c.moveTo(x, 166); c.lineTo(x + 22, 204); c.lineTo(x - 22, 204); c.fill(); c.fillStyle = '#6fa8ff'; }   // the hazard triangle
+            });
+            c.fillStyle = '#e0303a'; c.beginPath(); c.arc(930, 60, 10, 0, Math.PI * 2); c.fill();
+            c.fillStyle = '#6fa8ff'; c.beginPath(); c.arc(930, 110, 10, 0, Math.PI * 2); c.fill();
+        });
+        climateTex.center.set(0.5, 0.5); climateTex.repeat.x = -1;
+        return climateTex;
+    }
     function mirrorTexture() {
         if (mirrorRT) return mirrorRT.texture;
         mirrorRT = new THREE.WebGLRenderTarget(256, 128);
@@ -248,10 +283,11 @@ window.Car = (function () {
     function updateCockpitExtras(dt) {
         if (C.boost.active > 0) C.boost.active = Math.max(0, C.boost.active - dt);
         if (C.boost.cooldown > 0) C.boost.cooldown = Math.max(0, C.boost.cooldown - dt);
+        C.trip = (C.trip || 0) + C.mph * dt / 3600; C.tripTime = (C.tripTime || 0) + dt;     // (the cluster's Current Trip)
         const I = C.interior; if (!I || !I.visible) return;
         const u = I.userData, b = C.body;
         if (u.crystal) { const want = (C.mph < 1 && !keys.fwd && !keys.back) ? 0 : Math.PI; u.crystal.rotation.x += (want - u.crystal.rotation.x) * Math.min(1, dt * 4); }
-        if (u.boostBtn) u.boostBtn.material.color.setHex(C.boost.active > 0 ? (Math.floor(performance.now() / 150) % 2 ? 0xff5566 : 0x7a0010) : C.boost.cooldown > 0 ? 0x5a1a20 : 0xd11a2a);
+        if (u.boostBtn) u.boostBtn.material.color.setHex(C.boost.active > 0 ? (Math.floor(performance.now() / 150) % 2 ? 0xff5566 : 0x7a0010) : C.boost.cooldown > 0 ? 0x5a1a20 : 0x8fa3b8);
         if (u.steeringWheelSpin) u.steeringWheelSpin.rotation.z = steer * 2.5;
         // the driver's arms: each sleeve runs from its elbow (low, either side of the wheel, just
         // in front of the eye) to its hand, wherever the wheel has turned it
@@ -291,17 +327,112 @@ window.Car = (function () {
             else { hc.fillStyle = 'rgba(120,230,255,0.7)'; hc.font = '600 18px Helvetica, Arial, sans-serif'; hc.fillText(CFG.GEARS[C.gear].name + '  ·  ' + (C.boost.cooldown > 0 ? 'boost ' + Math.ceil(C.boost.cooldown) + 's' : 'B = BOOST'), HW * 0.72, HH * 0.72); }
             hudTex.needsUpdate = true;
         }
-        const ctx = dashCtx, W = dashCanvas.width, H = dashCanvas.height;
-        const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0c0e14'); g.addColorStop(1, '#040507');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-        ctx.strokeStyle = 'rgba(200,155,108,0.35)'; ctx.lineWidth = 3; ctx.strokeRect(5, 5, W - 10, H - 10);
-        ctx.fillStyle = '#efe7d8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.font = 'bold 96px Helvetica, Arial, sans-serif'; ctx.fillText(Math.round(C.mph), W * 0.35, H * 0.5);
-        ctx.font = '600 22px Helvetica, Arial, sans-serif'; ctx.fillStyle = '#c89b6c'; ctx.fillText('MPH', W * 0.35, H * 0.82);
-        ctx.fillText((C.data ? C.data.name : '').toUpperCase(), W * 0.5, H * 0.14);
-        ctx.font = 'bold 64px Helvetica, Arial, sans-serif'; ctx.fillStyle = '#efe7d8'; ctx.fillText(CFG.GEARS[C.gear].name, W * 0.74, H * 0.5);
-        ctx.font = '600 20px Helvetica, Arial, sans-serif'; ctx.fillStyle = '#c89b6c'; ctx.fillText('GEAR', W * 0.74, H * 0.82);
+        drawCluster(dashCtx, dashCanvas.width, dashCanvas.height);
+        if (infoCtx) { drawHome(infoCtx, infoCanvas.width, infoCanvas.height); infoTex.needsUpdate = true; }
         dashTex.needsUpdate = true;
+    }
+
+    // ---- the cluster and the home screen, drawn like the owner's own car (his photos, Dec 2026) ----
+    const FONT = (w, px) => w + ' ' + px + 'px Helvetica, Arial, sans-serif';
+    // the sky and snowy hills behind everything
+    function backdrop(c, W, H, x0, x1) {
+        const sky = c.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#5f97d2'); sky.addColorStop(0.42, '#c3d4ef'); sky.addColorStop(1, '#ece7f6');
+        c.fillStyle = sky; c.fillRect(x0, 0, x1 - x0, H);
+        c.fillStyle = 'rgba(250,247,255,0.92)'; c.beginPath(); c.moveTo(x0, H);
+        for (let x = x0; x <= x1; x += 16) c.lineTo(x, H * (0.5 + 0.06 * Math.sin(x * 0.011) + 0.04 * Math.sin(x * 0.031 + 1)));
+        c.lineTo(x1, H); c.fill();
+    }
+    // a round dial: a pale glass disc, ticks, numbers and the teal needle at angle `a`
+    function dial(c, cx, cy, r, labels, a) {
+        c.fillStyle = 'rgba(255,255,255,0.34)'; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 3; c.stroke();
+        c.fillStyle = 'rgba(255,255,255,0.28)'; c.beginPath(); c.arc(cx, cy, r * 0.5, 0, Math.PI * 2); c.fill();
+        labels.forEach(([text, t]) => {
+            const an = Math.PI * 0.75 + t * Math.PI * 1.5;
+            c.strokeStyle = 'rgba(110,118,135,0.8)'; c.lineWidth = 3; c.beginPath();
+            c.moveTo(cx + Math.cos(an) * r * 0.92, cy + Math.sin(an) * r * 0.92); c.lineTo(cx + Math.cos(an) * r * 0.99, cy + Math.sin(an) * r * 0.99); c.stroke();
+            if (text) { c.fillStyle = '#6a7284'; c.font = FONT('500', 30); c.fillText(text, cx + Math.cos(an) * r * 0.76, cy + Math.sin(an) * r * 0.76); }
+        });
+        c.strokeStyle = 'rgba(63,217,192,0.35)'; c.lineWidth = 12; c.beginPath(); c.moveTo(cx - Math.cos(a) * r * 0.2, cy - Math.sin(a) * r * 0.2); c.lineTo(cx + Math.cos(a) * r * 0.8, cy + Math.sin(a) * r * 0.8); c.stroke();
+        c.strokeStyle = '#3fd9c0'; c.lineWidth = 5; c.stroke();
+    }
+    function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+    function drawCluster(c, W, H) {
+        backdrop(c, W, H, 0, W);
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        const mph = Math.min(160, Math.max(0, C.mph)), PI = Math.PI;
+        // the speedometer on the left, 0 to 160
+        const ticks = []; for (let v = 0; v <= 160; v += 20) ticks.push([String(v), v / 160]);
+        dial(c, 190, 160, 125, ticks, PI * 0.75 + mph / 160 * PI * 1.5);
+        c.fillStyle = '#7a8192'; c.font = FONT('500', 22); c.fillText('MPH', 190, 205);
+        // the battery and the range (it runs down as you drive, from the owner's 47% and 129 mi)
+        const pct = Math.max(1, 47 - (C.trip || 0) * 0.37), range = Math.round(pct * 2.74);
+        c.fillStyle = '#5c6476'; c.font = FONT('500', 40); c.fillText('\u26A1 ' + range, 190, 255); c.font = FONT('500', 20); c.fillText('mi', 190, 285);
+        c.fillStyle = '#9aa2b0'; c.fillRect(22, 272, 60, 20); c.fillStyle = '#21b56a'; c.fillRect(22, 272, 60 * pct / 100 * 2, 20);
+        c.textAlign = 'left'; c.fillStyle = '#4a5162'; c.font = FONT('500', 24); c.fillText(Math.round(pct) + '%', 88, 283); c.textAlign = 'center';
+        // the gear, the belts, the lights and the speed limit
+        const gearL = C.mph < 1 && !keys.fwd && !keys.back ? 'P' : keys.back && !keys.fwd ? 'R' : 'D';
+        c.fillStyle = '#ffffff'; roundRect(c, 312, 26, 50, 54, 8); c.fill();
+        c.fillStyle = '#1c2230'; c.font = FONT('bold', 42); c.fillText(gearL, 337, 55);
+        const night = window.Sky ? Sky.night > 0.5 : false;
+        c.fillStyle = night ? '#3fd94e' : 'rgba(63,217,78,0.55)'; c.font = FONT('bold', 30); c.fillText('\u2600  \u25D6\u2261', 512, 30);
+        c.fillStyle = '#ffffff'; c.fillRect(346, 128, 54, 70); c.strokeStyle = '#1c2230'; c.lineWidth = 2; c.strokeRect(349, 131, 48, 64);
+        c.fillStyle = '#1c2230'; c.font = FONT('bold', 11); c.fillText('SPEED', 373, 143); c.fillText('LIMIT', 373, 156);
+        c.font = FONT('bold', 24); c.fillText(window.UI && UI.limit ? UI.limit : '---', 373, 180);
+        // the Current Trip card in the middle
+        c.fillStyle = 'rgba(255,255,255,0.8)'; roundRect(c, 400, 62, 224, 214, 14); c.fill();
+        c.fillStyle = '#2a3040'; c.font = FONT('600', 26); c.fillText('Current Trip', 512, 92);
+        const t = C.tripTime || 0, mins = Math.floor(t / 60);
+        [['Trip', (C.trip || 0).toFixed(1), 'mi'], ['Timer', Math.floor(mins / 60) + ':' + String(mins % 60).padStart(2, '0'), 'h:m'], ['Avg.', C.trip > 0.05 ? (3.4 + 0.4 * Math.sin(t / 50)).toFixed(1) : '0.0', 'mi/kWh']].forEach(([k, v, u], i) => {
+            const y = 135 + i * 40;
+            c.textAlign = 'left'; c.fillStyle = '#4a5162'; c.font = FONT('500', 22); c.fillText(k, 418, y);
+            c.textAlign = 'right'; c.fillStyle = '#1c2230'; c.font = FONT('500', 30); c.fillText(v, 572, y); c.font = FONT('500', 14); c.fillText(u, 612, y + 4);
+        });
+        c.textAlign = 'center'; c.fillStyle = '#c5ccd8'; c.fillRect(424, 250, 176, 6); c.fillStyle = '#3fd9c0'; c.fillRect(424, 250, Math.min(176, 6 + mph * 1.1), 6);
+        // the power meter on the right: OFF, charging below the rest point, POWER above it
+        const p = C.boost && C.boost.active > 0 ? 1 : keys.fwd ? Math.min(0.85, 0.25 + C.mph / 220) : keys.back && C.mph > 2 ? -0.5 : 0;
+        dial(c, 834, 160, 125, [['', 0], ['', 0.25], ['', 0.5], ['', 0.75], ['', 1]], PI * 1.2 + p * PI * 0.85);
+        c.strokeStyle = 'rgba(90,98,115,0.7)'; c.lineWidth = 10; c.beginPath(); c.arc(834, 160, 104, PI * 0.8, PI * 2.2); c.stroke();
+        c.fillStyle = '#6a7284'; c.font = FONT('600', 20);
+        c.save(); c.translate(760, 205); c.rotate(PI * 0.3); c.fillText('OFF', 0, 0); c.restore();
+        c.save(); c.translate(905, 205); c.rotate(-PI * 0.3); c.fillText('POWER', 0, 0); c.restore();
+        // along the bottom: ECO, the temperature and the odometer
+        c.fillStyle = '#2f7fe0'; c.font = FONT('600', 22); c.fillText(C.boost && C.boost.active > 0 ? 'SPORT' : 'ECO', 330, 262);
+        const temp = Math.round(47 + 16 * (1 - (window.Sky ? Sky.night : 0)));
+        c.fillStyle = '#4a5162'; c.font = FONT('500', 24); c.fillText(temp + '\u00B0F', 380, 288);
+        c.fillText(Math.floor(12881 + (C.trip || 0)) + ' mi', 880, 285);
+    }
+    // the home screen: the time and date, and the cards
+    function drawHome(c, W, H) {
+        backdrop(c, W, H, 0, 300);
+        c.fillStyle = '#efedf6'; c.fillRect(300, 0, W - 300, H);
+        c.textAlign = 'left'; c.textBaseline = 'middle';
+        c.fillStyle = '#ffffff'; c.font = FONT('500', 44); c.fillText(window.Sky ? Sky.clockText().replace(' ', '') : '', 40, 40);
+        c.fillStyle = '#3a4050'; c.font = FONT('500', 24);
+        c.fillText(new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), 680, 32);
+        c.fillText('\u2302   \u2261', 330, 34);
+        const pin = window.SelfDrive && SelfDrive.pin, me = C.body ? C.body.position : null;
+        const range = Math.round(Math.max(1, 47 - (C.trip || 0) * 0.37) * 2.74);
+        const cards = [
+            ['EV', 'Range ' + range + ' mi', (x, y, w, h) => { const gr = c.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#9fd36a'); gr.addColorStop(1, '#4f8a2e'); c.fillStyle = gr; c.fillRect(x, y, w, h);
+                c.fillStyle = 'rgba(255,255,220,0.9)'; c.beginPath(); c.arc(x + w / 2, y + h * 0.45, 26, 0, Math.PI * 2); c.fill(); c.fillStyle = '#3c8a2a'; c.fillRect(x + w / 2 - 3, y + h * 0.4, 6, 22); }],
+            ['Map', me && window.World ? World.areaAt(me) : '', (x, y, w, h) => { const m = document.getElementById('minimap'); c.fillStyle = '#1b2230'; c.fillRect(x, y, w, h); if (m) c.drawImage(m, 0, 0, m.width, m.height, x, y + (h - w) / 2, w, w); }],
+            ['Destination', pin ? pin.label : '', (x, y, w, h) => { c.fillStyle = '#8a8f98'; c.fillRect(x, y, w, h); c.fillStyle = '#20242c'; c.fillRect(x + w / 2 - 3, y + 24, 6, 40); c.beginPath(); c.arc(x + w / 2, y + 24, 9, 0, Math.PI * 2); c.fill(); }],
+            ['Phone', '', (x, y, w, h) => { c.fillStyle = '#6b707a'; c.fillRect(x, y, w, h); c.strokeStyle = '#fff'; c.lineWidth = 4; roundRect(c, x + w / 2 - 22, y + h / 2 - 22, 44, 44, 10); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x + w / 2 - 6, y + h / 2 - 11); c.lineTo(x + w / 2 + 11, y + h / 2); c.lineTo(x + w / 2 - 6, y + h / 2 + 11); c.fill(); }],
+            ['Setup', '', (x, y, w, h) => { c.fillStyle = '#5a5e66'; c.fillRect(x, y, w, h); c.strokeStyle = '#d0d3d8'; c.lineWidth = 8; c.beginPath(); c.arc(x + w / 2, y + h / 2, 20, 0, Math.PI * 2); c.stroke(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; c.beginPath(); c.moveTo(x + w / 2 + Math.cos(a) * 20, y + h / 2 + Math.sin(a) * 20); c.lineTo(x + w / 2 + Math.cos(a) * 30, y + h / 2 + Math.sin(a) * 30); c.stroke(); } }],
+            ['3D Setup', '', (x, y, w, h) => { c.fillStyle = '#f4f4f7'; c.fillRect(x, y, w, h); c.fillStyle = '#ffffff'; c.strokeStyle = '#9aa0aa'; c.lineWidth = 2; roundRect(c, x + 18, y + h / 2 - 8, w - 36, 22, 8); c.fill(); c.stroke(); c.fillStyle = '#c03040'; c.fillRect(x + w - 26, y + h / 2, 6, 5); }]
+        ];
+        cards.forEach(([name, sub, art], i) => {
+            const x = 312 + i * 118, y = 78, w = 108, h = 224, top = 116;
+            c.save(); roundRect(c, x, y, w, h, 8); c.clip();
+            c.fillStyle = i === 0 ? '#e86a6a' : '#fbfbfd'; c.fillRect(x, y, w, h);
+            art(x, y, w, top);
+            c.fillStyle = i === 0 ? '#ffffff' : '#3a4050'; c.textAlign = 'left'; c.font = FONT('500', 20); c.fillText(name, x + 8, y + top + 26);
+            c.fillStyle = i === 0 ? '#ffffff' : '#7a8090'; c.font = FONT('500', 14);
+            String(sub).split(' ').reduce((lines, word) => { const l = lines[lines.length - 1]; if ((l + ' ' + word).length > 13) lines.push(word); else lines[lines.length - 1] = (l ? l + ' ' : '') + word; return lines; }, ['']).slice(0, 3)
+                .forEach((line, k) => c.fillText(line, x + 8, y + top + 62 + k * 18));
+            c.restore();
+        });
     }
 
     // Put the car back on the nearest built road, upright, facing along it (R key, and
