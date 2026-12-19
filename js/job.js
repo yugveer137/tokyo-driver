@@ -29,8 +29,8 @@ window.Job = (function () {
     const kindOf = (name) => KINDS.find(k => k.re.test(name || '')) || KINDS[KINDS.length - 1];
     J.kind = () => { load(); return kindOf(st && st.name); };
     let st = null, loaded = false, last = null, shift = null, restUntil = 0, saveClock = 0, away = 0;
-    const load = () => { if (loaded) return; loaded = true; try { st = JSON.parse(Save.get('job', 'null')); } catch (e) { st = null; } };
-    const store = () => Save.set('job', JSON.stringify(st));
+    const load = () => { if (loaded) return; loaded = true; const v = Save.get('job', null); st = v && typeof v === 'object' ? v : null; };
+    const store = () => Save.set('job', st);
     const keyOf = (pl) => pl.city.id + ':' + Math.round(pl.p.x) + ':' + Math.round(pl.p.z);
     // a day's rent: dearer in the big cities
     const rentIn = (city) => city.id === 'sf' || city.id === 'sanjose' ? 150 : city.town ? 40 : 80;
