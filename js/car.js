@@ -455,7 +455,11 @@ window.Car = (function () {
         });
         c.textAlign = 'center'; c.fillStyle = '#c5ccd8'; c.fillRect(424, 250, 176, 6); c.fillStyle = '#3fd9c0'; c.fillRect(424, 250, Math.min(176, 6 + mph * 1.1), 6);
         // the power meter on the right: OFF, charging below the rest point, POWER above it
-        const p = C.boost && C.boost.active > 0 ? 1 : keys.fwd ? Math.min(0.85, 0.25 + C.mph / 220) : keys.back && C.mph > 2 ? -0.5 : 0;
+        // (the needle follows the pedal: a little press, a little power; held down, it climbs as the pedal goes down;
+        // boost to the end; braking swings it back past the rest point, charging. It moves smoothly, never jumps)
+        const want = C.boost && C.boost.active > 0 ? 1 : C.throttle > 0 && C.gear !== 0 ? 0.1 + 0.75 * (C.pedal || 0) : keys.back && C.mph > 2 ? -0.5 : 0;
+        C.powerNeedle = (C.powerNeedle || 0) + (want - (C.powerNeedle || 0)) * 0.35;
+        const p = C.powerNeedle;
         dial(c, 834, 160, 125, [['', 0], ['', 0.25], ['', 0.5], ['', 0.75], ['', 1]], PI * 1.2 + p * PI * 0.85);
         c.strokeStyle = 'rgba(90,98,115,0.7)'; c.lineWidth = 10; c.beginPath(); c.arc(834, 160, 104, PI * 0.8, PI * 2.2); c.stroke();
         c.fillStyle = '#6a7284'; c.font = FONT('600', 20);
