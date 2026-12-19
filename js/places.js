@@ -881,6 +881,27 @@ window.Places = (function () {
         room.solid(1, 1.1, 4, 0x3b2a1d, -7.2, 0.55, -24); [-25.5, -24.5, -23.5, -22.5].forEach((z, k) => room.glow(0.1, 0.35, 0.1, [0x7ed957, 0xffb347, 0x9fd8ff, 0xff6b6b][k], -7.0, 1.28, z));
         [[-17, -25], [-13.5, -23]].forEach(([x, z]) => { room.solid(1.2, 0.75, 1.2, 0x8a5a34, x, 0.375, z); [-1, 1].forEach(s => room.box(0.5, 0.5, 0.5, 0x2a2a2a, x + s * 0.95, 0.25, z)); });
         [-15, -13, -11].forEach(x => room.glow(1, 0.15, 0.5, [0xff9a3c, 0x7ed957, 0xf2d16b][(x + 15) / 2], x, 1.08, -28.5));
+        // the shops past security, in a row along the right-hand wall: a counter, shelves of things
+        // behind it, a lit board over it and someone at the till. E at the counter buys something.
+        const city = place.airport.city.toUpperCase(), shopFolk = [];
+        [['COFFEE', 0x6b4a32, true, ['a hot chocolate', 'a latte', 'a blueberry muffin', 'a cookie']],
+         ['SNACKS', 0xb3541e, true, ['a bag of chips', 'a sandwich', 'a fruit cup', 'a candy bar']],
+         ['BOOKS & NEWS', 0x1e4f8a, false, ['a comic book', 'a magazine', 'a travel guide', 'a puzzle book']],
+         [city + ' GIFTS', 0x7a2d6b, false, ['a ' + place.airport.city + ' T-shirt', 'a ' + place.airport.city + ' mug', 'a toy plane', 'a snow globe']],
+         ['ELECTRONICS', 0x2a2e33, false, ['headphones', 'a phone charger', 'a travel pillow', 'a power bank']]].forEach(([name, color, food, goods], i) => {
+            const z = -4 - i * 5;
+            room.solid(1.2, 1.1, 3.6, color, 16.6, 0.55, z);
+            room.solid(0.6, 2.6, 4.2, 0xd8d4cc, 19.6, 1.3, z);
+            [0.7, 1.4, 2.1].forEach((y, k) => room.glow(0.1, 0.25, 3.6, [0xffd166, 0x7ed957, 0x9fd8ff][(i + k) % 3], 19.25, y, z));
+            const board = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.42), nameBoard(name, '#ffd166', 1024)); board.position.set(17.3, 3.4, z); board.rotation.y = -Math.PI / 2; room.group.add(board);
+            shopFolk.push([18.2, z, -Math.PI / 2, { shirt: color, pants: 0x1d2633 }], [14.9, z + 1.2 * (i % 2 ? 1 : -1), Math.PI / 2, Peds.lookFor('shopper ' + city + i)]);
+            room.actions.push({ x: 15.3, z, reach: 1.9, label: 'BUY AT ' + name, run: () => {
+                if (Game.state.coins < PRICE) { UI.toast('That costs ' + PRICE + ' coins and you have ' + Game.state.coins + '.', 2500); return; }
+                const item = pick(goods);
+                Game.addCoins(-PRICE); Shop.add(item, food);
+                UI.toast('You bought ' + item + ' for ' + PRICE + ' coins.' + (food ? ' SHOP lets you eat it.' : ' It is in your bag (SHOP).'), 3500);
+            } });
+        });
         // the ways to the gates: Boarding Area A at the back in the middle, G at the back on the right
         // (like the real International Terminal), each a long hall of its own (`concourse`)
         [['A', -1], ['G', 12]].forEach(([letter, x]) => {
@@ -917,10 +938,11 @@ window.Places = (function () {
             stander(room, 3, 9.3, 0, uniform(0x22303f));
             stander(room, 1.9, 0.6, 0, uniform(0x22303f));
             stander(room, -13, -29.3, 0, uniform(0x111111));
+            shopFolk.forEach(([x, z, yaw, look]) => stander(room, x, z, yaw, look));
             if (inLounge) stander(room, -17, -16.2, Math.PI, Peds.lookFor('lounge'), true);
             const wander = (pts) => () => pts.map(([x, z]) => ({ x, z, wait: 2 + Math.random() * 5 }));
             for (let i = 0; i < 4; i++) walker(room, wander([[-14 + i * 6, 24], [-4 + i * 3, 18], [10 - i * 4, 26]]), i * 3, { loop: true });
-            for (let i = 0; i < 4; i++) walker(room, wander([[2 + i * 3, -2], [16, -8 - i * 2], [4, -10]]), i * 3, { loop: true });
+            for (let i = 0; i < 4; i++) walker(room, wander([[2 + i * 3, -2], [12, -6 - i * 4], [4, -10]]), i * 3, { loop: true });
         });
     }
     // A boarding area: a hall 150 m long with twelve gates, odd numbers on the left and even on
