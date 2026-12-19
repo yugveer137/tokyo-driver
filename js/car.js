@@ -289,8 +289,8 @@ window.Car = (function () {
     const rayc = new THREE.Raycaster(), ndc = new THREE.Vector2();
     const press = (id) => { const el = document.getElementById(id); if (el) el.click(); };
     function homeCard(i) {
-        const pct = Math.max(1, 47 - (C.trip || 0) * 0.37);
-        if (i === 0) UI.toast('Battery ' + Math.round(pct) + '%, range ' + Math.round(pct * 2.74) + ' mi. ' + (C.trip || 0).toFixed(1) + ' mi on this trip.', 4000);
+        const pct = window.Battery ? Battery.level : 47;
+        if (i === 0) UI.toast('Battery ' + Math.floor(pct) + '%, range ' + (window.Battery ? Battery.range() : 129) + ' mi. ' + (window.Battery && Battery.charging ? 'Charging. ' : 'Charging stations are next to the police station in every city and town. ') + (C.trip || 0).toFixed(1) + ' mi on this trip.', 4000);
         else if (i === 1 || i === 2) press('map-btn');
         else if (i === 3) press('music-btn');
         else if (i === 4) UI.toast('Setup: SETTINGS is on the start menu (Esc).', 3000);
@@ -430,9 +430,10 @@ window.Car = (function () {
         dial(c, 190, 160, 125, ticks, PI * 0.75 + mph / 160 * PI * 1.5);
         c.fillStyle = '#7a8192'; c.font = FONT('500', 22); c.fillText('MPH', 190, 205);
         // the battery and the range (it runs down as you drive, from the owner's 47% and 129 mi)
-        const pct = Math.max(1, 47 - (C.trip || 0) * 0.37), range = Math.round(pct * 2.74);
+        const pct = window.Battery ? Battery.level : 47, range = window.Battery ? Battery.range() : 129;
         c.fillStyle = K.sub; c.font = FONT('500', 40); c.fillText('\u26A1 ' + range, 190, 255); c.font = FONT('500', 20); c.fillText('mi', 190, 285);
-        c.fillStyle = '#9aa2b0'; c.fillRect(22, 272, 60, 20); c.fillStyle = '#21b56a'; c.fillRect(22, 272, 60 * pct / 100 * 2, 20);
+        c.fillStyle = '#9aa2b0'; c.fillRect(22, 272, 60, 20); c.fillStyle = pct < 15 ? '#e0303a' : '#21b56a'; c.fillRect(22, 272, 60 * pct / 100, 20);
+        if (window.Battery && Battery.charging) { c.fillStyle = '#21b56a'; c.font = FONT('bold', 24); c.fillText('\u26A1 CHARGING', 512, 30); }
         c.textAlign = 'left'; c.fillStyle = K.sub; c.font = FONT('500', 24); c.fillText(Math.round(pct) + '%', 88, 283); c.textAlign = 'center';
         // the gear, the belts, the lights and the speed limit
         const gearL = C.mph < 1 && !keys.fwd && !keys.back ? 'P' : keys.back && !keys.fwd ? 'R' : 'D';
@@ -476,7 +477,7 @@ window.Car = (function () {
         c.fillText(new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }), 680, 32);
         c.fillText('\u2302   \u2261', 330, 34);
         const pin = window.SelfDrive && SelfDrive.pin, me = C.body ? C.body.position : null;
-        const range = Math.round(Math.max(1, 47 - (C.trip || 0) * 0.37) * 2.74);
+        const range = window.Battery ? Battery.range() : 129;
         const cards = [
             ['EV', 'Range ' + range + ' mi', (x, y, w, h) => { const gr = c.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#9fd36a'); gr.addColorStop(1, '#4f8a2e'); c.fillStyle = gr; c.fillRect(x, y, w, h);
                 c.fillStyle = 'rgba(255,255,220,0.9)'; c.beginPath(); c.arc(x + w / 2, y + h * 0.45, 26, 0, Math.PI * 2); c.fill(); c.fillStyle = '#3c8a2a'; c.fillRect(x + w / 2 - 3, y + h * 0.4, 6, 22); }],
@@ -646,7 +647,8 @@ window.Car = (function () {
         if (C.autoBrake && C.mph > 2) { engine = 0; brake = Math.max(brake, 35); C.throttle = 0; }
         // a damaged car: less power and a lower cap (Features.damage)
         const grip = C.damageGrip === undefined ? 1 : C.damageGrip;
-        if (grip < 1) { engine *= grip; if (C.mph > 45 + 60 * grip) engine = 0; }   // badly damaged: a softer car and a lower top speed, never a dead one
+        if (grip < 1) { engine *= grip; if (C.mph > 45 + 60 * grip) engine = 0; }
+        if (window.Battery && Battery.empty() && C.mph > 10) engine = 0;   // (an empty battery: the car crawls to a charger at 10 mph)   // badly damaged: a softer car and a lower top speed, never a dead one
         v.applyEngineForce(engine, 2); v.applyEngineForce(engine, 3);
         for (let i = 0; i < 4; i++) v.setBrake(brake, i);
 

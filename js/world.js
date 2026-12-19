@@ -842,6 +842,7 @@ window.World = (function () {
             }
         }
         loadFarRamps(city);
+        loadCharger(city);                                                   // (after every ramp, so it can keep clear of them)
         yield;
         if (window.Peds) Peds.spawnCity(city);
         if (city.satellite) { City.load(city.satellite); if (window.Peds) Peds.spawnCity(city.satellite); }
@@ -892,6 +893,46 @@ window.World = (function () {
     // The police station: level with the city centre, where the strip is free (the far-side
     // ramps cross it 60 m either side and beyond). Known without loading (the robbery picks it
     // as a target), built with the city.
+    // A charging station in the strip beside the frontage road (battery.js; the owner asked for one
+    // in every city and town, Dec 2026): a white canopy on four posts over two bays painted green,
+    // a charging post at the head of each bay with a lit screen and its cable, and a board. It
+    // takes the first spot along the road that is clear of every ramp and road already built
+    // (the police station stands at +12..+28, the far-side ramps land and leave near +60 and -100).
+    function loadCharger(city) {
+        const fw = city.fw, d = city.side;
+        const clear = (c) => Road.all.every(r => r === fw || r === city.collector || !Object.keys(r.chunks).length || Road.nearest(r, c).dist - r.width / 2 > 10)
+            && (W.connectors || []).every(k => k.points.every((q, i) => i === 0 || (() => { const a = k.points[i - 1], dx = q[0] - a[0], dz = q[2] - a[2]; const t = Math.max(0, Math.min(1, ((c.x - a[0]) * dx + (c.z - a[2]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(c.x - a[0] - dx * t, c.z - a[2] - dz * t) > 16; })()));
+        let s0 = null;
+        for (const off of [44, -66, -48, 95, -135, 150, -180]) { const c = Road.at(fw, city.s + d * off, d * 30).p; if (clear(c)) { s0 = city.s + d * off; break; } }
+        if (s0 === null) return;
+        const f = Road.at(fw, s0, d * 30), road = Road.at(fw, s0, d * COLLECTOR_LAT);
+        const center = f.p.clone(); center.y = Terrain.height(center.x, center.z);
+        const yaw = faceRoad(center, road.p);                                    // (local x toward the road, z along it)
+        const g = new THREE.Group(); g.position.copy(center); g.rotation.y = yaw;
+        const mat = (color, more) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.7 }, more));
+        const white = mat(0xf2f4f6), steel = mat(0x9aa3ad, { metalness: 0.5, roughness: 0.4 }), dark = mat(0x1c2026), green = mat(0x2fbf5a, { emissive: 0x1a8a3a, emissiveIntensity: 0.6 });
+        const add = (w, h, dd, x, y, z, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
+        add(9, 0.35, 13, 0, 4.4, 0, white);                                      // the canopy
+        add(9.1, 0.12, 13.1, 0, 4.2, 0, green);                                  // ...its lit green edge
+        [[-4, -6], [-4, 6], [4, -6], [4, 6]].forEach(([x, z]) => add(0.3, 4.2, 0.3, x, 2.1, z, steel));
+        const bays = [];
+        [-3.2, 3.2].forEach(z => {
+            add(0.7, 1.7, 0.45, -3.4, 0.85, z, white);                           // the charging post at the head of the bay
+            add(0.05, 0.45, 0.32, -3.04, 1.25, z, green);                        // ...its screen
+            add(0.08, 0.08, 1.4, -2.9, 0.6, z + 0.25, dark).rotation.x = 0.5;    // ...and its cable
+            bays.push([0.3, z]);
+        });
+        const sign = Tex.textCanvas(512, 128, (c, w, h) => { c.fillStyle = '#1a8a3a'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = 'bold 64px Helvetica, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('\u26A1 EV CHARGING', w / 2, h / 2 + 3); });
+        [1, -1].forEach(sd => { const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshBasicMaterial({ map: sign })); m.position.set(sd * 4.56, 5.3, 0); m.rotation.y = sd * Math.PI / 2; g.add(m); add(0.1, 1.5, 6, sd * 4.5, 5.3, 0, dark); });
+        game.scene.add(g); city.meshes.push(g); g.updateMatrixWorld(true);
+        // the bays, painted on the ground: green with a white outline
+        const paint = new THREE.MeshStandardMaterial({ color: 0x1f9a48, roughness: 0.9 });
+        const spots = bays.map(([x, z]) => g.localToWorld(new THREE.Vector3(x, 0, z)));
+        spots.forEach(w => city.meshes.push(Road.drapedQuad(w.x, w.z, 6.5, yaw, paint, Road.DRAPE + 0.03, 2, 3)));
+        [[-4, -6], [-4, 6], [4, -6], [4, 6]].forEach(([x, z]) => { const w = g.localToWorld(new THREE.Vector3(x, 0, z)); Solids.add(city, w.x, center.y, w.z, 0.2, 4); });
+        [-3.2, 3.2].forEach(z => { const w = g.localToWorld(new THREE.Vector3(-3.4, 0, z)); Solids.add(city, w.x, center.y, w.z, 0.4, 1.7); });
+        if (window.Battery) { Battery.chargers = Battery.chargers.filter(c => c.city !== city); Battery.chargers.push({ city, center, bays: spots }); }
+    }
     W.policeStationAt = function (city) {
         const fw = city.fw, d = city.side;
         const sAt = city.s + d * 20;

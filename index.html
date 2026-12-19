@@ -248,7 +248,7 @@
         <button id="trial-btn"></button>
         <button id="rental-btn"></button>
         <button id="hired-btn"></button>
-        <div class="box row"><span>Coins: <b id="hud-coins">0</b></span><span>Car: <b id="hud-car">—</b></span><span>Area: <b id="hud-area">—</b></span><span>Time: <b id="hud-clock">—</b></span></div>
+        <div class="box row"><span>Coins: <b id="hud-coins">0</b></span><span>Car: <b id="hud-car">—</b></span><span>Area: <b id="hud-area">—</b></span><span>Time: <b id="hud-clock">—</b></span><span>Battery: <b id="hud-battery">—</b></span></div>
     </div>
     <div id="gear"><small>GEAR</small><div id="hud-gear">1</div></div>
     <div id="hint"><kbd>W</kbd>/<kbd>S</kbd> drive &nbsp; <kbd>A</kbd>/<kbd>D</kbd> steer &nbsp; <kbd>Space</kbd> drift<br><kbd>Z</kbd>/<kbd>X</kbd> gears &nbsp; <kbd>C</kbd> view &nbsp; <kbd>Q</kbd>/<kbd>E</kbd>/<kbd>H</kbd> signals &nbsp; <kbd>K</kbd> cruise &nbsp; <kbd>R</kbd> reset &nbsp; <kbd>B</kbd> boost &nbsp; <kbd>G</kbd> walk &nbsp; <kbd>T</kbd> train &nbsp; <kbd>E</kbd> rob (on foot)</div>
@@ -515,7 +515,7 @@
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
     <script>
     // Load the game files with a cache-busting stamp so Safari never runs a stale mix of old and new files
-    (function () { const v = Date.now(); ['config','freeze','save','shaders','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','heist','tech','city','places','shop','cities','traffic','roadworks','world','carmodels','models','museum','airport','car','game','features','races','selfdrive','nav','uber','rental','driver','music','visits','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
+    (function () { const v = Date.now(); ['config','freeze','save','shaders','textures','batch','solids','sky','terrain','road','trees','signs','train','peds','walk','police','robbery','heist','tech','city','places','shop','cities','traffic','roadworks','world','carmodels','models','museum','airport','battery','car','game','features','races','selfdrive','nav','uber','rental','driver','music','visits','multiplayer','osm','ui','minimap','debug','main'].forEach(function (f) { document.write('<script src="js/' + f + '.js?v=' + v + '"><\/script>'); }); })();
     </script>
 </body>
 </html>
