@@ -205,6 +205,26 @@ window.Nav = (function () {
 
     // ---------- the plan ----------
     function plan(me, yaw, pin) {
+        // San Francisco Airport (airport.js): its road, Airport Blvd, is in no graph. On the road,
+        // follow it; anywhere else, the way is to where it starts on the west side of San
+        // Francisco, and then along it (the owner: the sat-nav did not lead to the airport, Dec 2026)
+        const ap = window.Airport && Airport.list.find(a => a.road && flat(pin.p, a) < 700);
+        if (ap && flat(me, ap) > 520) {
+            const r = ap.roadRec, last = ' to ' + ap.name;
+            if (r && built(r)) {
+                const n = Road.nearest(r, me);
+                if (n.dist < 14 && Math.abs(n.frame.p.y - me.y) < 4) {
+                    const pts = []; for (let i = 0; i <= 40; i++) pts.push(Road.at(r, n.s + (r.length - n.s) * i / 40, 0).p);
+                    pts.push(pin.p);
+                    return { pts, text: 'Follow Airport Blvd' + last + ' \u00b7 ' + far(r.length - n.s) };
+                }
+            }
+            const q = ap.points[0], start = { p: V(q[0], me.y, q[2]), label: 'Airport Blvd, on the west side of San Francisco' };
+            const res = plan(me, yaw, start);
+            res.text += ', then Airport Blvd' + last;
+            if (r && built(r)) whole(r).forEach(w => res.pts.push(w));
+            return res;
+        }
         const here = where(me, yaw), dist = flat(me, pin.p);
         // (an address on the freeway where it passes a city is on the freeway, not in the city's streets)
         const deck = World.freewayAt(pin.p), onDeck = deck.n.dist < deck.fw.halfW + 3;
