@@ -1790,6 +1790,8 @@
         return interiorGroup;
     }
 
+    // every car in the garage costs 1000 coins (the owner asked, Dec 2026); the Starter you own stays free
+    Object.keys(cars).forEach(id => { if (id !== 'starter' && cars[id].price > 0) cars[id].price = 1000; });
     window.CARS = cars;
     window.CarModels = { buildBody, buildWheel, buildInterior, wheelLayout, chassis, ids: () => Object.keys(cars) };
 })();
