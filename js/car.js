@@ -285,13 +285,18 @@ window.Car = (function () {
     }
     // A click on the screens in the driver's seat presses what is under it: a card on the home
     // screen or a button on the climate panel (the owner: you could press all those buttons, Dec 2026)
-    let camUntil = 0, clickHooked = false;
+    let camUntil = 0, clickHooked = false, homeMode = 'home';           // ('map': the map fills the home screen)
+    // Escape on the map screen goes back to the cards (and goes no further, so the menu does not open)
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && homeMode === 'map' && C.view === 'cockpit') { homeMode = 'home'; e.stopImmediatePropagation(); e.preventDefault(); }
+    }, true);
     const rayc = new THREE.Raycaster(), ndc = new THREE.Vector2();
     const press = (id) => { const el = document.getElementById(id); if (el) el.click(); };
     function homeCard(i) {
         const pct = window.Battery ? Battery.level : 47;
         if (i === 0) UI.toast('Battery ' + Math.floor(pct) + '%, range ' + (window.Battery ? Battery.range() : 129) + ' mi. ' + (window.Battery && Battery.charging ? 'Charging. ' : 'Charging stations are next to the police station in every city and town. ') + (C.trip || 0).toFixed(1) + ' mi on this trip.', 4000);
-        else if (i === 1 || i === 2) press('map-btn');
+        else if (i === 1) { homeMode = 'map'; UI.toast('The map is on the screen. HOME (or Esc) goes back.', 2500); }
+        else if (i === 2) press('map-btn');
         else if (i === 3) press('music-btn');
         else if (i === 4) UI.toast('Setup: SETTINGS is on the start menu (Esc).', 3000);
         else if (i === 5) { camUntil = camUntil > performance.now() ? 0 : performance.now() + 15000; UI.toast(camUntil ? 'Camera on for 15 seconds' : 'Camera off', 2000); }
@@ -311,7 +316,8 @@ window.Car = (function () {
         const u = I.userData, hit = rayc.intersectObjects([u.homeScreen, u.climate].filter(Boolean), false)[0];
         if (!hit || !hit.uv) return;
         const x = (1 - hit.uv.x) * 1024, y = (1 - hit.uv.y);                 // (the screens are seen from behind: their pictures are flipped)
-        if (hit.object === u.homeScreen) { const i = Math.floor((x - 312) / 118); if (i >= 0 && i < 6 && x - 312 - i * 118 < 108 && y > 0.24) homeCard(i); }
+        if (hit.object === u.homeScreen && homeMode === 'map') { if (x < 300) homeMode = 'home'; else press('map-btn'); }
+        else if (hit.object === u.homeScreen) { const i = Math.floor((x - 312) / 118); if (i >= 0 && i < 6 && x - 312 - i * 118 < 108 && y > 0.24) homeCard(i); }
         else if (y > 0.68) climateButton(Math.round((x - 70) / 110), x);
     }
     function mirrorTexture() {
@@ -473,7 +479,9 @@ window.Car = (function () {
     }
     // the home screen: the time and date, and the cards
     function drawHome(c, W, H) {
-        palette(); backdrop(c, W, H, 0, 300);
+        palette();
+        if (homeMode === 'map') { drawMapScreen(c, W, H); return; }
+        backdrop(c, W, H, 0, 300);
         c.fillStyle = K.page; c.fillRect(300, 0, W - 300, H);
         c.textAlign = 'left'; c.textBaseline = 'middle';
         c.fillStyle = '#ffffff'; c.font = FONT('500', 44); c.fillText(window.Sky ? Sky.clockText().replace(' ', '') : '', 40, 40);
@@ -502,6 +510,25 @@ window.Car = (function () {
                 .forEach((line, k) => c.fillText(line, x + 8, y + top + 62 + k * 18));
             c.restore();
         });
+    }
+
+    // the map screen: the game's map as big as the screen allows, and on the left the time, where
+    // you are, the sat-nav's next step and the HOME button
+    function drawMapScreen(c, W, H) {
+        c.fillStyle = K.page; c.fillRect(0, 0, W, H);
+        const m = document.getElementById('minimap');
+        c.fillStyle = '#1b2230'; c.fillRect(300, 0, W - 300, H);
+        if (m) c.drawImage(m, 0, 0, m.width, m.height, 300 + (W - 300 - H) / 2, 0, H, H);
+        c.textAlign = 'left'; c.textBaseline = 'middle';
+        c.fillStyle = K.title; c.font = FONT('500', 40); c.fillText(window.Sky ? Sky.clockText().replace(' ', '') : '', 24, 40);
+        const me = C.body ? C.body.position : null;
+        c.font = FONT('600', 22); c.fillText(me && window.World ? World.areaAt(me) : '', 24, 96);
+        const nav = window.Nav && Nav.route ? Nav.route.text : (window.SelfDrive && SelfDrive.pin ? SelfDrive.pin.label : 'No destination set');
+        c.fillStyle = K.sub; c.font = FONT('500', 17);
+        String(nav).split(' ').reduce((lines, w) => { const l = lines[lines.length - 1]; if ((l + ' ' + w).length > 26) lines.push(w); else lines[lines.length - 1] = (l ? l + ' ' : '') + w; return lines; }, ['']).slice(0, 4)
+            .forEach((line, k) => c.fillText(line, 24, 134 + k * 22));
+        c.fillStyle = '#2f7fe0'; roundRect(c, 24, 236, 250, 62, 12); c.fill();
+        c.fillStyle = '#ffffff'; c.font = FONT('bold', 30); c.textAlign = 'center'; c.fillText('\u2302 HOME', 149, 268);
     }
 
     // Put the car back on the nearest built road, upright, facing along it (R key, and
