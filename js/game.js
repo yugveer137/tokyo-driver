@@ -73,7 +73,11 @@ window.Game = (function () {
         Coins.items.push(m);
     }
     G.coinItems = () => Coins.items;
+    // (the owner had the coins lying on the roads taken out, Dec 2026: none are put down any more,
+    // and any left are cleared. Coins still come from deliveries, drifting, races, the robberies...)
+    G.roadCoins = false;
     G.updateCoins = function (dt, playerPos) {
+        if (!G.roadCoins) { Coins.items.forEach(m => scene.remove(m)); Coins.items.length = 0; return; }
         if (Coins.items.length < Coins.MAX && Math.random() < 0.4) spawnCoin(playerPos);
         for (let i = Coins.items.length - 1; i >= 0; i--) {
             const m = Coins.items[i];
