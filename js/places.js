@@ -1049,7 +1049,26 @@ window.Places = (function () {
     }
 
     // ---------- going in and out ----------
+    // your own workplace (job.js): the building you rent for your job. Your job's name on the back
+    // wall, a desk with a computer, two people who work for you, and WORK at the desk
+    function workplace(place) {
+        const room = startRoom(place, 9, 9, 3.4, 0xeef0f3, 0x8e959c);
+        room.work = true;
+        const title = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.56), nameBoard(Job.title(), '#3fd94e', 1024)); title.position.set(0, 2.6, -4.43); room.group.add(title);
+        room.solid(3, 0.8, 1, 0x6b4a32, 0, 0.4, -1.5);                        // the desk
+        room.box(0.6, 0.4, 0.05, 0x1c2026, 0, 1.05, -1.7); room.glow(0.54, 0.34, 0.02, 0x7fd0ff, 0, 1.05, -1.67);   // its computer
+        [-3, 3].forEach(x => { room.solid(1.6, 0.75, 0.8, 0x8a8f98, x, 0.375, -3.2); room.glow(0.4, 0.26, 0.02, 0x9fe8b0, x, 1.0, -3.45); });
+        room.solid(2.4, 0.45, 0.8, 0x2f5d8c, -2.8, 0.22, 2.6);                // a sofa for customers
+        room.actions.push({ x: 0, z: -0.6, reach: 1.6, get label() { return Job.working() ? '' : 'WORK'; }, run: () => UI.toast(Job.work(), 3000) });
+        room.hint = 'Your own ' + Job.title() + '. Press WORK at the desk for a shift. E at the door to leave.';
+        return finishRoom(room, () => {
+            stander(room, -3, -2.6, Math.PI, Peds.lookFor(place.name + ' worker 1'), true);
+            stander(room, 3, -2.6, Math.PI, Peds.lookFor(place.name + ' worker 2'), true);
+            stander(room, -2.8, 2.5, 0, Peds.lookFor(place.name + ' customer'), true);
+        });
+    }
     function enter(place) {
+        if (window.Job && Job.owns(place)) { const room = workplace(place); P.inside = { place, room }; Walk.enterRoom(room); UI.toast(room.hint, 5000); return; }
         if (place.kind === 'airport') { const room = terminal(place); P.inside = { place, room }; Walk.enterRoom(room); UI.toast(room.hint, 6000); return; }
         const room = place.kind === 'museum' ? museum(place, 0) : place.kind === 'hotel' ? hotel(place) : place.kind === 'apartment' ? apartment(place) : shop(place);
         P.inside = { place, room };
@@ -1090,7 +1109,7 @@ window.Places = (function () {
         const friend = window.Shop && Shop.friendHomeNear ? Shop.friendHomeNear(Walk.pos, REACH) : null;   // or of another player's
         if (friend) return { label: 'GO INTO ' + String(friend.name).toUpperCase() + "'S HOUSE", run: () => enterFriend(friend) };
         const pl = P.near(Walk.pos, REACH);
-        if (pl) return { label: 'GO INTO THE ' + (SAID[pl.name] || pl.name), run: () => enter(pl) };
+        if (pl) return { label: window.Job && Job.owns(pl) ? 'GO TO WORK: ' + Job.title() : 'GO INTO THE ' + (SAID[pl.name] || pl.name), run: () => enter(pl) };
         const c = Walk.rideOffer();                                         // another player's car right here: G rides along
         return c ? { label: 'RIDE WITH ' + c.label, run: () => Walk.toggle(), key: 'G' } : null;
     };

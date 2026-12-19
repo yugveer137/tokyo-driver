@@ -295,6 +295,7 @@
             Rental.update(dt);
             Driver.update(dt);
             if (window.Airport) Airport.update(dt, Walk.active ? Walk.pos : focus);                // (after Walk.update: a flight takes the camera)
+            Job.update(dt);                                                    // (your job: rent every game day, shifts, customers)
             Battery.update(dt);                                                // (the car's battery: used while driving, filled at a charging station)
             Tech.update(dt);                                                   // (the truck that brings ordered intense blood, and the box at the door)
             Multiplayer.update(dt);
