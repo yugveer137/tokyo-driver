@@ -16,6 +16,19 @@ window.Wheel = (function () {
     const KEY = 'td_wheel';
     let map = null;
     try { map = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { map = null; }
+    // `#wheel=<base64url of the td_wheel JSON>` puts a wheel set up elsewhere onto this device (the
+    // owner set his up on localhost and wanted it on the website as it was): it holds nothing but
+    // which axis and button is which, and is taken out of the address at once
+    (function fromLink() {
+        const m = /(?:^#|&)wheel=([A-Za-z0-9_-]+)/.exec(location.hash);
+        if (!m) return;
+        try {
+            const got = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
+            if (got && got.steer && typeof got.steer.axis === 'number') { map = got; localStorage.setItem(KEY, JSON.stringify(map)); }
+        } catch (e) { }
+        const rest = location.hash.replace(m[0], '').replace(/^#&/, '#');
+        history.replaceState(null, '', location.pathname + location.search + (rest.length > 1 ? rest : ''));
+    })();
     const rested = {};                                                   // (pedals seen at rest since the page opened)
 
     // Safari (looked up Dec 2026) shows a controller to a page only after one of its buttons has been
