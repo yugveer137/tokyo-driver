@@ -29,7 +29,8 @@ window.Wheel = (function () {
         const rest = location.hash.replace(m[0], '').replace(/^#&/, '#');
         history.replaceState(null, '', location.pathname + location.search + (rest.length > 1 ? rest : ''));
     })();
-    const rested = {};                                                   // (pedals seen at rest since the page opened)
+    const rested = {};
+    let resetDown = false;                                               // (the RESET button was down last frame)                                                   // (pedals seen at rest since the page opened)
 
     // Safari (looked up Dec 2026) shows a controller to a page only after one of its buttons has been
     // pressed while the page is in front, and may first ask to let the page use controllers
@@ -132,6 +133,12 @@ window.Wheel = (function () {
                 if (gp && gp.buttons[b.button] && gp.buttons[b.button].pressed) gear = g === 'R' ? 'R' : +g;
             });
         }
+        // the RESET button (the owner asked for Square, Dec 2026): pressed is the same as R or RESET
+        if (map.reset) {
+            const rp = padFor(map.reset), b = rp && rp.buttons[map.reset.button], on = !!(b && b.pressed);
+            if (on && !resetDown && step < 0 && window.Game && Game.started && window.Car) Car.reset();
+            resetDown = on;
+        }
         return { steer, gas: pedal('gas'), brake: pedal('brake'), clutch: pedal('clutch'), gear };
     };
     W.ready = () => !!(map && map.steer);
@@ -151,7 +158,8 @@ window.Wheel = (function () {
         { key: '4', say: 'Now 4th gear.', button: true, skip: true },
         { key: '5', say: 'Now 5th gear.', button: true, skip: true },
         { key: '6', say: 'Now 6th gear (or SKIP if it has no 6th).', button: true, skip: true },
-        { key: 'R', say: 'Now REVERSE (R). On a Logitech stick: push it down, then into the R slot.', button: true, skip: true }
+        { key: 'R', say: 'Now REVERSE (R). On a Logitech stick: push it down, then into the R slot.', button: true, skip: true },
+        { key: 'reset', say: 'Last: press the button you want for RESET, which puts the car back on the road (the owner uses Square). Or SKIP.', button: true, skip: true }
     ];
     let modal = null, step = -1, base = null, draft = null, peak = null, timer = null, wait = 0, padCount = 0;
     function snapshot() { return pads().map(p => ({ id: p.id, axes: p.axes.slice(), buttons: p.buttons.map(b => b.pressed) })); }
@@ -184,7 +192,7 @@ window.Wheel = (function () {
                               + ' This page will say FOUND as soon as it sees it.</p>'
                               + (/Mac/.test(navigator.platform || '') ? '<p style="color:#ffd21e"><b>On a Mac, Safari cannot see racing wheels at all.</b> Start the <b>Wheel Helper</b> first: double-click <b>Wheel Helper.command</b> in the game\'s <b>tools</b> folder and leave its window open while you play.</p>' : '');
         if (map && map.steer) {
-            h += '<p style="color:#7fe08a"><b>Your wheel is set up</b>' + (map.gears ? ', with the gearbox' : ', no gearbox') + '. Drive with it any time: gas, brake and wheel' + (map.gears ? ', and the gear stick (no gear = neutral, R = reverse)' : '; the car changes gear by itself') + '. The keyboard still works too.</p>';
+            h += '<p style="color:#7fe08a"><b>Your wheel is set up</b>' + (map.gears ? ', with the gearbox' : ', no gearbox') + '. Drive with it any time: gas, brake and wheel' + (map.gears ? ', and the gear stick (no gear = neutral, R = reverse)' : '; the car changes gear by itself') + (map.reset ? '. Button ' + map.reset.button + ' is RESET' : '') + '. The keyboard still works too.</p>';
             h += '<div id="wh-live" style="font:600 14px Menlo,monospace;color:#9fe0ff;margin:8px 0"></div>';
         } else h += '<p>Set it up once: you will turn the wheel, press each pedal and put the gear stick in each gear, and the game learns which is which.</p>';
         h += btn('wh-start', map ? 'SET IT UP AGAIN' : 'SET IT UP', '#1b6fd6') + (map ? btn('wh-forget', 'FORGET MY WHEEL') : '');
@@ -206,7 +214,7 @@ window.Wheel = (function () {
         const on = (id, f) => { const e = modal.querySelector('#' + id); if (e) e.onclick = f; };
         on('wh-next', () => go(i + 1));
         on('wh-skip', () => go(i + 1));
-        on('wh-skipall', () => go(STEPS.length));
+        on('wh-skipall', () => go(STEPS.findIndex(x => x.key === 'reset')));
         on('wh-cancel', () => home());
     }
     function done() {
@@ -251,7 +259,7 @@ window.Wheel = (function () {
             }); });
             if (peak) {
                 seen.textContent = 'Got it: button ' + peak.button + '.';
-                if ((wait += 0.05) > 0.4) { draft.gears[s.key] = peak; go(step + 1); }
+                if ((wait += 0.05) > 0.4) { if (s.key === 'reset') draft.reset = peak; else draft.gears[s.key] = peak; go(step + 1); }
             }
         }
     }
