@@ -131,11 +131,12 @@ def snapshot():
         return out
 
 # Safari will not let the https website fetch() from this Mac, but it does still load a picture from
-# 127.0.0.1 (WebKit's mixed content rule, 2025). So /img?k=n answers with a tiny GIF whose width and
-# height carry two numbers, 1..4096, each 12 bits of the first wheel's state:
-#   k=0           width 1 + how many axes, height 1 + how many buttons (1 x 1: no wheel)
-#   k=1, 2, ...   two axes each, -1..1 as 1 + 0..4095
-#   after those   24 buttons each, twelve in the width and twelve in the height
+# 127.0.0.1 (WebKit's mixed content rule, 2025). So /img?k=n answers with a tiny GIF whose size carries
+# twelve bits: width 1 + the low six, height 1 + the high six (never over 64 x 64, so a picture costs
+# Safari nothing to look at; at 4096 x 4096 it read the wheel three times a second):
+#   k=0           1 + how many axes and 1 + how many buttons, as width and height (1 x 1: no wheel)
+#   k=1, 2, ...   one axis each, -1..1 as 0..4095
+#   after those   12 buttons each
 def gif(w, h):
     # a 1 x 1 picture on a w x h screen: the screen size is what the browser reports as its size
     import struct
@@ -146,33 +147,44 @@ def numbers(k):
     pads = snapshot()
     if not pads: return 1, 1
     p = pads[0]; axes, buttons = p['axes'], p['buttons']
-    if k == 0: return 1 + len(axes), 1 + len(buttons)
-    na = (len(axes) + 1) // 2
-    if k <= na:
-        ax = lambda i: 1 + max(0, min(4095, round((axes[i] + 1) / 2 * 4095))) if i < len(axes) else 1
-        return ax(2 * (k - 1)), ax(2 * (k - 1) + 1)
-    first = (k - na - 1) * 24
-    bits = lambda a: 1 + sum(1 << j for j in range(12) if a + j < len(buttons) and buttons[a + j])
-    return bits(first), bits(first + 12)
+    if k == 0: return 1 + min(63, len(axes)), 1 + min(63, len(buttons))
+    if k <= len(axes): v = max(0, min(4095, round((axes[k - 1] + 1) / 2 * 4095)))
+    else:
+        first = (k - len(axes) - 1) * 12
+        v = sum(1 << j for j in range(12) if first + j < len(buttons) and buttons[first + j])
+    return 1 + (v & 63), 1 + (v >> 6)
+
+asked = {}   # who asked how, for the log every ten seconds: { 'Safari img': 120, ... }
+def tell_who_asked():
+    import time
+    while True:
+        time.sleep(10)
+        if asked: print('Asked by', ', '.join('%s %d' % kv for kv in sorted(asked.items())), flush=True); asked.clear()
 
 class Answer(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'      # (keeps the connection open between questions: far quicker)
     def do_GET(self):
+        ua = self.headers.get('User-Agent', '')
+        who = 'Chrome' if 'Chrome' in ua else 'Safari' if 'Safari' in ua else 'other'
+        way = 'img' if self.path.startswith('/img') else 'fetch'
+        asked[who + ' ' + way] = asked.get(who + ' ' + way, 0) + 1
         if self.path.startswith('/img'):
             from urllib.parse import urlparse, parse_qs
             try: k = int(parse_qs(urlparse(self.path).query).get('k', ['0'])[0])
             except ValueError: k = 0
             body = gif(*numbers(k))
-            self.send_response(200); self.send_header('Content-Type', 'image/gif')
+            self.send_response(200); self.send_header('Content-Type', 'image/gif'); self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body); return
         body = json.dumps({ 'pads': snapshot() }).encode() if self.path.startswith('/wheel') else b'{}'
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Private-Network', 'true')
-        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cache-Control', 'no-store'); self.send_header('Content-Length', str(len(body)))
         self.end_headers(); self.wfile.write(body)
     do_OPTIONS = do_GET
     def log_message(self, *a): pass
+    def log_error(self, *a): asked['bad request'] = asked.get('bad request', 0) + 1   # (an https knock lands here)
 
 def main():
     m = ManagerCreate(None, 0)
@@ -188,6 +200,7 @@ def main():
     ManagerOpen(m, 0)
     server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Answer)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=tell_who_asked, daemon=True).start()
     print('Wheel helper is on. Leave this window open while you play.', flush=True)
     CFRunLoopRun()
 

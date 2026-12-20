@@ -49,33 +49,54 @@ window.Wheel = (function () {
     function picture(k) {
         return new Promise((ok, no) => {
             const im = new Image();
-            im.onload = () => ok([im.naturalWidth - 1, im.naturalHeight - 1]);
+            im.onload = () => ok((im.naturalWidth - 1) + (im.naturalHeight - 1) * 64);   // (12 bits a picture)
             im.onerror = no;
             im.src = HELPER + 'img?k=' + k + '&r=' + Math.random();
         });
     }
+    let counts = null, countsAt = 0;                                         // (how many axes and buttons, asked every 2 s)
     async function byPictures() {
-        const [na, nb] = await picture(0);
+        if (!counts || performance.now() - countsAt > 2000) {
+            const c = await picture(0);
+            counts = [c & 63, c >> 6]; countsAt = performance.now();
+        }
+        const [na, nb] = counts;
         if (!na && !nb) return [];
-        const ka = Math.ceil(na / 2), kb = Math.ceil(nb / 24), asks = [];
-        for (let k = 1; k <= ka + kb; k++) asks.push(picture(k));
-        const got = await Promise.all(asks), axes = [], buttons = [];
-        for (let i = 0; i < na; i++) axes.push(got[i >> 1][i & 1] / 4095 * 2 - 1);
-        for (let i = 0; i < nb; i++) { const g = got[ka + Math.floor(i / 24)], b = i % 24;
-            const on = !!((b < 12 ? g[0] : g[1]) & (1 << (b % 12))); buttons.push(on); }
+        // every picture is a trip to the helper, so while driving only the axes and buttons the wheel
+        // was set up with are asked for (the rest read as 0 / up); the setup asks for everything
+        const all = modal && modal.classList.contains('open'), want = new Set();
+        if (all) for (let k = 1; k <= na + Math.ceil(nb / 12); k++) want.add(k);
+        else if (map) Object.values(Object.assign({}, map, map.gears)).forEach(c => {
+            if (!c || typeof c !== 'object') return;
+            if (typeof c.axis === 'number') want.add(1 + c.axis);
+            if (typeof c.button === 'number') want.add(1 + na + Math.floor(c.button / 12));
+        });
+        const ks = [...want].filter(k => k <= na + Math.ceil(nb / 12));
+        const got = {}, vals = await Promise.all(ks.map(k => picture(k)));
+        ks.forEach((k, i) => { got[k] = vals[i]; });
+        const axes = [], buttons = [];
+        for (let i = 0; i < na; i++) axes.push(got[1 + i] === undefined ? 0 : got[1 + i] / 4095 * 2 - 1);
+        for (let i = 0; i < nb; i++) { const g = got[1 + na + Math.floor(i / 12)]; buttons.push(!!(g && (g & (1 << (i % 12))))); }
         return [{ id: PICTURE_PAD, axes, buttons }];
     }
     function byFetch() { return fetch(HELPER + 'wheel', { cache: 'no-store' }).then(r => r.json()).then(j => j.pads || []); }
+    // By pictures two questions are kept going at once, since each waits for its pictures
+    // (`chains`): one alone read the wheel about 17 times a second.
+    let chains = 0;
     function askHelper() {
-        if (!wantHelper()) { helperAsking = false; helperPads = []; return; }
-        helperAsking = true;
+        if (!wantHelper()) { if (--chains <= 0) { chains = 0; helperAsking = false; helperPads = []; } return; }
         const ask = viaPictures ? byPictures() : byFetch().catch(() => byPictures().then(p => { viaPictures = true; return p; }));
         ask.then(list => {
             helperPads = list.map(p => ({ id: p.id, axes: p.axes, buttons: p.buttons.map(b => ({ pressed: b, value: b ? 1 : 0 })) }));
-            setTimeout(askHelper, 16);                                      // (about as often as a frame)
-        }).catch(() => { helperPads = []; viaPictures = false; setTimeout(askHelper, 3000); });
+            if (viaPictures && chains < 2) { chains++; setTimeout(askHelper, 8); }
+            setTimeout(askHelper, viaPictures ? 0 : 16);                      // (about as often as a frame)
+        }).catch(() => {
+            helperPads = []; viaPictures = false; counts = null;
+            if (chains > 1) { chains--; return; }                             // (one chain is enough to wait for it)
+            setTimeout(askHelper, 3000);
+        });
     }
-    function wakeHelper() { if (!helperAsking) askHelper(); }
+    function wakeHelper() { if (!helperAsking) { helperAsking = true; chains = 1; askHelper(); } }
     const pads = () => {
         let list = [];
         try { list = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean); } catch (e) { list = []; }
