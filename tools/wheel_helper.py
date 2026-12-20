@@ -131,17 +131,22 @@ def snapshot():
         return out
 
 # Safari will not let the https website fetch() from this Mac, but it does still load a picture from
-# 127.0.0.1 (WebKit's mixed content rule, 2025). So /img?k=n answers with a tiny GIF whose size carries
+# 127.0.0.1 (WebKit's mixed content rule, 2025). So /img?k=n answers with a tiny PNG whose size carries
 # twelve bits: width 1 + the low six, height 1 + the high six (never over 64 x 64, so a picture costs
 # Safari nothing to look at; at 4096 x 4096 it read the wheel three times a second):
 #   k=0           1 + how many axes and 1 + how many buttons, as width and height (1 x 1: no wheel)
 #   k=1, 2, ...   one axis each, -1..1 as 0..4095
 #   after those   12 buttons each
-def gif(w, h):
-    # a 1 x 1 picture on a w x h screen: the screen size is what the browser reports as its size
-    import struct
-    return (b'GIF89a' + struct.pack('<HH', w, h) + b'\x80\x00\x00' + b'\x00\x00\x00\xff\xff\xff'
-            + b'\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00\x3b')
+import functools, struct, zlib
+@functools.lru_cache(maxsize=None)
+def png(w, h):
+    # a plain black-and-white PNG of w x h. (It was a 1 x 1 GIF on a w x h screen: Chrome took the
+    # screen's size, but Safari the picture's own, so Safari always read 1 x 1, "no wheel".)
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data) & 0xffffffff)
+    rows = b''.join(b'\x00' + bytes((w + 7) // 8) for _ in range(h))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 1, 0, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 def numbers(k):
     pads = snapshot()
@@ -162,18 +167,18 @@ def tell_who_asked():
         if asked: print('Asked by', ', '.join('%s %d' % kv for kv in sorted(asked.items())), flush=True); asked.clear()
 
 class Answer(http.server.BaseHTTPRequestHandler):
-    protocol_version = 'HTTP/1.1'      # (keeps the connection open between questions: far quicker)
     def do_GET(self):
         ua = self.headers.get('User-Agent', '')
         who = 'Chrome' if 'Chrome' in ua else 'Safari' if 'Safari' in ua else 'other'
         way = 'img' if self.path.startswith('/img') else 'fetch'
+        if way == 'img' and who == 'Safari': way = 'img k' + self.path.split('k=')[-1].split('&')[0]
         asked[who + ' ' + way] = asked.get(who + ' ' + way, 0) + 1
         if self.path.startswith('/img'):
             from urllib.parse import urlparse, parse_qs
             try: k = int(parse_qs(urlparse(self.path).query).get('k', ['0'])[0])
             except ValueError: k = 0
-            body = gif(*numbers(k))
-            self.send_response(200); self.send_header('Content-Type', 'image/gif'); self.send_header('Content-Length', str(len(body)))
+            body = png(*numbers(k))
+            self.send_response(200); self.send_header('Content-Type', 'image/png'); self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body); return
         body = json.dumps({ 'pads': snapshot() }).encode() if self.path.startswith('/wheel') else b'{}'
         self.send_response(200)
