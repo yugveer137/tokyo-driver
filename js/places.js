@@ -1114,6 +1114,12 @@ window.Places = (function () {
         room.actions.push({ x: 0, z: -0.6, reach: 1.6, get label() { return Job.working() ? '' : kind.label; }, run: () => UI.toast(Job.work(), 3000) });
         jobLook(room, kind.kind);
         room.hint = 'Your own ' + Job.title() + '. Press ' + Job.kind().label + ' at the desk for a shift. E at the door to leave.';
+        if (kind.kind === 'pilot' && window.Pilot) {
+            // a pilot's Level 2, the cargo plane, at the simulator: open once a Level 1 lesson has landed (pilot.js)
+            room.actions.push({ x: 1.15, z: 1.2, reach: 1.1, get label() { return Job.working() ? '' : Pilot.level() >= 2 ? 'FLY LEVEL 2: CARGO PLANE' : 'LEVEL 2 IS LOCKED'; },
+                run: () => UI.toast(Pilot.level() >= 2 ? Job.work(2) : 'Level 2 is the cargo plane. Land a Level 1 lesson first (at the desk) to open it.', 4000) });
+            room.hint = 'Your flight school (pilot level ' + Pilot.level() + '). FLY LEVEL 1 at the desk; Level 2, the cargo plane, at the simulator. E at the door to leave.';
+        }
         return finishRoom(room, () => {
             stander(room, -3, -2.6, Math.PI, Peds.lookFor(place.name + ' worker 1'), true);
             stander(room, 3, -2.6, Math.PI, Peds.lookFor(place.name + ' worker 2'), true);

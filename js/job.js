@@ -19,7 +19,7 @@ window.Job = (function () {
     // rent: he gets houses to sell. Every other kind gets a building set up for it.
     const KINDS = [
         { kind: 'realtor', re: /realt|real estate|estate agent|property|house|home/i },
-        { kind: 'pilot', re: /pilot|\bfly|flight|aviat|airline|airplane|plane|\bjet/i, label: 'FLY A LESSON', pay: 40, what: 'Flight school' },
+        { kind: 'pilot', re: /pilot|\bfly|flight|aviat|airline|airplane|plane|\bjet/i, label: 'FLY LEVEL 1', pay: 40, what: 'Flight school' },
         { kind: 'engineer', re: /engineer|robot|tech|code|coder|program|software|scien|lab|invent|build/i, label: 'BUILD A ROBOT', pay: 35, what: 'Engineering lab' },
         { kind: 'chef', re: /chef|cook|pizza|restaurant|bak|cafe|coffee|food|burger|sushi|taco|kitchen/i, label: 'COOK AN ORDER', pay: 25, what: 'Kitchen' },
         { kind: 'doctor', re: /doctor|nurse|dentist|hospital|clinic|\bvet/i, label: 'SEE A PATIENT', pay: 40, what: 'Clinic' },
@@ -76,7 +76,9 @@ window.Job = (function () {
             const hours = Math.max(0, st.left * 24);
             h = '<p>Your job: <b>' + esc(st.name) + '</b>, in the old ' + esc(st.place.toLowerCase()) + ' building in <b>' + esc(st.cityName) + '</b>.</p>'
               + '<p>Rent: <b>' + st.rent + ' coins a day</b>, next paid in ' + Math.floor(hours) + ' h ' + Math.floor((hours % 1) * 60) + ' min (game time). Earned so far: <b>' + Math.floor(st.earned || 0) + ' coins</b>.</p>'
-              + '<p>' + kindOf(st.name).what + '. Go into your building and press <b>' + kindOf(st.name).label + '</b> at the desk: each shift pays ' + kindOf(st.name).pay + ' coins. Customers also pay a little while you are away.</p>'
+              + (kindOf(st.name).kind === 'pilot' && window.Pilot
+                  ? '<p>Flight school. Your pilot level: <b>' + Pilot.level() + ' of ' + Object.keys(Pilot.LEVELS).length + '</b> (' + Pilot.progress().landed + ' good landings). Go in: <b>FLY LEVEL 1</b> (passenger jet, ' + Pilot.LEVELS[1].pay + ' coins) at the desk, <b>FLY LEVEL 2</b> (cargo plane, ' + Pilot.LEVELS[2].pay + ' coins) at the simulator' + (Pilot.level() < 2 ? ', open once you land Level 1' : '') + '. Customers also pay a little while you are away.</p>'
+                  : '<p>' + kindOf(st.name).what + '. Go into your building and press <b>' + kindOf(st.name).label + '</b> at the desk: each shift pays ' + kindOf(st.name).pay + ' coins. Customers also pay a little while you are away.</p>')
               + '<p><button class="toggle-btn" id="job-go">SHOW ME THE WAY</button> <button class="toggle-btn" id="job-quit">GIVE UP THE BUILDING</button></p>';
         }
         body.innerHTML = h;
@@ -101,11 +103,11 @@ window.Job = (function () {
     }
 
     // WORK at the desk: a shift of 12 s, then the pay
-    J.work = function () {
+    J.work = function (level) {
         if (shift) return 'You are working already.';
         const wait = Math.ceil((restUntil - performance.now()) / 1000);
         if (wait > 0) return 'You need a rest first: the next shift in ' + Math.floor(wait / 60) + ':' + String(wait % 60).padStart(2, '0') + '.';
-        if (kindOf(st.name).kind === 'pilot' && window.Pilot) return Pilot.start(kindOf(st.name).pay);   // (a pilot flies a lesson at San Francisco Airport: pilot.js)
+        if (kindOf(st.name).kind === 'pilot' && window.Pilot) return Pilot.start(level || 1);   // (a pilot flies a lesson at San Francisco Airport: pilot.js)
         shift = { left: SHIFT, pay: kindOf(st.name).pay, stay: () => Walk.room && Walk.room.work };
         return 'Working at ' + st.name + '...';
     };

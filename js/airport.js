@@ -39,7 +39,9 @@ window.Airport = (function () {
         southwest: { name: 'Southwest', word: 'Southwest', body: 0x2a4bd0, tail: 0xf2b710, eng: 0x2a4bd0, belly: 0xc8102e, title: 0xffffff },
         jetblue: { name: 'JetBlue', word: 'jetBlue', body: 0xf4f6f8, tail: 0x0f4fbf, eng: 0x0f4fbf, belly: 0x0f2a5c },
         hawaiian: { name: 'Hawaiian', word: 'HAWAIIAN', body: 0xf4f6f8, tail: 0x6b2d8f, eng: 0x6b2d8f },
-        frontier: { name: 'Frontier', word: 'FRONTIER', body: 0xf4f6f8, tail: 0x1f7a3c, eng: 0x1f7a3c }
+        frontier: { name: 'Frontier', word: 'FRONTIER', body: 0xf4f6f8, tail: 0x1f7a3c, eng: 0x1f7a3c },
+        // the cargo plane of a pilot's Level 2 (pilot.js): no windows, a big cargo door, never at a gate
+        cargo: { name: 'Bay Area Cargo', word: 'BAY AREA CARGO', body: 0xf2f2f0, tail: 0xe8731a, eng: 0x8a9099, belly: 0x9aa0a8, title: 0x4a2a12, cargo: true }
     };
     // the airports. Only San Francisco's has a road; the rest stand far out east of the map,
     // 6 km and more apart so that only one is ever built.
@@ -273,13 +275,16 @@ window.Airport = (function () {
                 ctx.save(); ctx.translate(0, row * 192);
                 if (row === 1) { ctx.translate(w, 0); ctx.scale(-1, 1); }         // (the other side: nose at the right)
                 ctx.fillStyle = '#1a2230';
-                for (let z = 13.4; z > -8; z -= 0.51) {                            // the windows, rounded
+                if (k.cargo) {                                                     // (a cargo plane: no windows, the big door up front)
+                    ctx.strokeStyle = 'rgba(60,70,85,0.8)'; ctx.lineWidth = 3;
+                    ctx.strokeRect(along(12.4), round(0.72), along(8.8) - along(12.4), round(1.92) - round(0.72));
+                } else for (let z = 13.4; z > -8; z -= 0.51) {                            // the windows, rounded
                     const x = along(z), y = round(1.42);
                     ctx.beginPath(); ctx.ellipse(x, y, 9, 13, 0, 0, Math.PI * 2); ctx.fill();
                 }
                 ctx.strokeStyle = 'rgba(60,70,85,0.7)'; ctx.lineWidth = 2;        // the front door and the two over-wing exits
                 ctx.strokeRect(along(15.3), round(1.1), along(14.45) - along(15.3), 192 - round(1.1));
-                [-0.6, -1.4].forEach(z => ctx.strokeRect(along(z + 0.25), round(1.2), along(z - 0.25) - along(z + 0.25), round(1.82) - round(1.2)));
+                if (!k.cargo) [-0.6, -1.4].forEach(z => ctx.strokeRect(along(z + 0.25), round(1.2), along(z - 0.25) - along(z + 0.25), round(1.82) - round(1.2)));
                 ctx.restore();
                 if (k.big) continue;
                 // the name above the windows, toward the front, never mirrored
@@ -489,7 +494,7 @@ window.Airport = (function () {
         yield;
 
         // the piers of gates, a plane nose-in at every gate with a bridge out to its door
-        const fly = Object.keys(AIRLINES);
+        const fly = Object.keys(AIRLINES).filter(k => !AIRLINES[k].cargo);
         let n = 0;
         for (const deg of a.piers) {
             const ry = Math.PI - deg * RAD, c = polar(deg, 273), e = polar(deg, 352), big = deg === 180 ? 1.25 : 1;
@@ -722,7 +727,7 @@ window.Airport = (function () {
         btn.style.background = m !== null && m <= 8 ? 'linear-gradient(135deg, #ff6b6b, #b3141f)' : 'linear-gradient(135deg, #6fd3ff, #1b6fd6)';
     }
     // the pieces pilot.js borrows: the plane, the cuts to black, the line at the top, the car's hiding
-    A.kit = { jet: (air) => jet(air, 1, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 })), fade: (on) => fade(on), banner: (t) => banner(t), hideCar: (h) => hideCar(h), stream: (pos, now) => stream(pos, now) };
+    A.kit = { jet: (air, size) => jet(air, size || 1, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 })), fade: (on) => fade(on), banner: (t) => banner(t), hideCar: (h) => hideCar(h), stream: (pos, now) => stream(pos, now) };
     A.update = function (dt, pos) {
         if (!scene || !Car.body) return;
         const lesson = window.Pilot && Pilot.eye;                                  // (a pilot lesson: build round the plane you fly, pilot.js)
