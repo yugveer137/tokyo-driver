@@ -21,7 +21,28 @@ window.Wheel = (function () {
     // Safari (looked up Dec 2026) shows a controller to a page only after one of its buttons has been
     // pressed while the page is in front, and may first ask to let the page use controllers
     const SAFARI = /Apple/.test(navigator.vendor || '') && !/Chrome|CriOS/.test(navigator.userAgent);
-    const pads = () => { try { return Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean); } catch (e) { return []; } };
+    // Safari only hands a page the controllers Apple knows (Xbox, PlayStation pads): the owner's
+    // Logitech G923 never reached it. tools/wheel_helper.py reads the wheel on the Mac itself and
+    // answers on 127.0.0.1:8735; its pads are added to the browser's own (`helperPads`). It is asked
+    // only while the setup is open or the wheel set up is one of its pads, so nobody else's game
+    // knocks on that door.
+    const HELPER = 'http://127.0.0.1:8735/wheel';
+    let helperPads = [], helperAsking = false, helperUp = false;
+    function askHelper() {
+        const wanted = (modal && modal.classList.contains('open')) || (map && map.steer && /wheel helper/.test(map.steer.pad));
+        if (!wanted) { helperAsking = false; helperPads = []; return; }
+        helperAsking = true;
+        fetch(HELPER, { cache: 'no-store' }).then(r => r.json()).then(j => {
+            helperPads = (j.pads || []).map(p => ({ id: p.id, axes: p.axes, buttons: p.buttons.map(b => ({ pressed: b, value: b ? 1 : 0 })) }));
+            helperUp = true; setTimeout(askHelper, 16);                     // (about as often as a frame)
+        }).catch(() => { helperPads = []; helperUp = false; setTimeout(askHelper, 3000); });
+    }
+    function wakeHelper() { if (!helperAsking) askHelper(); }
+    const pads = () => {
+        let list = [];
+        try { list = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean); } catch (e) { list = []; }
+        return list.concat(helperPads);
+    };
     const padFor = (c) => { const list = pads(); return list.find(p => p.id === c.pad) || null; };
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -90,7 +111,7 @@ window.Wheel = (function () {
         if (!modal) build();
         if (window.UI) UI.closeModals();
         modal.classList.add('open');
-        padCount = pads().length; home();
+        padCount = pads().length; home(); wakeHelper();
         clearInterval(timer); timer = setInterval(tick, 50);
     };
     // the first page: what is plugged in, what is set up
@@ -100,7 +121,8 @@ window.Wheel = (function () {
         let h = list.length ? '<p>Found: <b>' + list.map(p => p.id.replace(/\(.*?\)/g, '').trim()).join(', ') + '</b></p>'
                             : '<p><b>No wheel found yet.</b> Plug it in with the USB cable, then <b>press a button on the wheel</b> (like X, A or the round PS / Xbox button) and turn it a little. '
                               + (SAFARI ? 'Safari only shows a wheel after one of its <b>buttons</b> is pressed, and it may ask you first: if a bar comes up at the top asking to let this page use controllers, say Allow.' : 'The browser only shows a controller after it has been used.')
-                              + ' This page will say FOUND as soon as it sees it.</p>';
+                              + ' This page will say FOUND as soon as it sees it.</p>'
+                              + (/Mac/.test(navigator.platform || '') ? '<p style="color:#ffd21e"><b>On a Mac, Safari cannot see racing wheels at all.</b> Start the <b>Wheel Helper</b> first: double-click <b>Wheel Helper.command</b> in the game\'s <b>tools</b> folder and leave its window open while you play.</p>' : '');
         if (map && map.steer) {
             h += '<p style="color:#7fe08a"><b>Your wheel is set up</b>' + (map.gears ? ', with the gearbox' : ', no gearbox') + '. Drive with it any time: gas, brake and wheel' + (map.gears ? ', and the gear stick (no gear = neutral, R = reverse)' : '; the car changes gear by itself') + '. The keyboard still works too.</p>';
             h += '<div id="wh-live" style="font:600 14px Menlo,monospace;color:#9fe0ff;margin:8px 0"></div>';
@@ -180,6 +202,6 @@ window.Wheel = (function () {
         if (modal && modal.classList.contains('open') && step < 0) { padCount = pads().length; home(); }
     });
     window.addEventListener('gamepaddisconnected', () => { if (modal && modal.classList.contains('open') && step < 0) { padCount = pads().length; home(); } });
-    window.addEventListener('load', () => { const b = document.getElementById('wheel-btn'); if (b) b.onclick = () => W.open(); });
+    window.addEventListener('load', () => { const b = document.getElementById('wheel-btn'); if (b) b.onclick = () => W.open(); wakeHelper(); });
     return W;
 })();
