@@ -263,7 +263,7 @@
         if (Car.body) Train.update(dt, Car.body.position);
         Car.update(dt);
         // (the world is built round the car; during a flight, round the camera that watches the plane)
-        const eye = window.Airport && Airport.flight && Airport.flight.eye;
+        const eye = (window.Pilot && Pilot.eye) || (window.Airport && Airport.flight && Airport.flight.eye);   // (or a pilot lesson's plane: pilot.js)
         const focus = eye || (Car.body ? Car.body.position : { x: 0, y: 0, z: 0 });
         Sky.update(dt, focus);
         Freeze.part('building the land');
@@ -295,6 +295,7 @@
             Rental.update(dt);
             Driver.update(dt);
             if (window.Airport) Airport.update(dt, Walk.active ? Walk.pos : focus);                // (after Walk.update: a flight takes the camera)
+            if (window.Pilot) Pilot.update(dt);                                // (a flying lesson: after the airport, it takes the camera)
             Job.update(dt);                                                    // (your job: rent every game day, shifts, customers)
             Battery.update(dt);                                                // (the car's battery: used while driving, filled at a charging station)
             Tech.update(dt);                                                   // (the truck that brings ordered intense blood, and the box at the door)

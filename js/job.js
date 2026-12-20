@@ -105,10 +105,13 @@ window.Job = (function () {
         if (shift) return 'You are working already.';
         const wait = Math.ceil((restUntil - performance.now()) / 1000);
         if (wait > 0) return 'You need a rest first: the next shift in ' + Math.floor(wait / 60) + ':' + String(wait % 60).padStart(2, '0') + '.';
+        if (kindOf(st.name).kind === 'pilot' && window.Pilot) return Pilot.start(kindOf(st.name).pay);   // (a pilot flies a lesson at San Francisco Airport: pilot.js)
         shift = { left: SHIFT, pay: kindOf(st.name).pay, stay: () => Walk.room && Walk.room.work };
         return 'Working at ' + st.name + '...';
     };
     J.working = () => !!shift;
+    // a flying lesson landed well (pilot.js): the pay, and the rest before the next one
+    J.lessonPaid = function (n) { Game.addCoins(n); if (st) { st.earned = (st.earned || 0) + n; store(); } restUntil = performance.now() + REST * 1000; };
 
     // ---------- a realtor: houses to sell instead of a building ----------
     // Three listings at a time, houses for sale in the city you were nearest when you looked

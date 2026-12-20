@@ -1159,7 +1159,7 @@ window.Places = (function () {
     const SAID = { 'CLOTHES': 'CLOTHES SHOP', 'BOOKS': 'BOOK SHOP' };
     // What E (or the big button) would do right here, if anything: { label, run }.
     P.prompt = function () {
-        if (!window.Walk || !Game.started) return null;
+        if (!window.Walk || !Game.started || (window.Pilot && Pilot.on)) return null;   // (flying a lesson: nothing to do here)
         if (!Walk.active) return window.Shop && Shop.garagePrompt && !(window.Train && Train.riding) ? Shop.garagePrompt() : null;   // (driving: your garage, if you are by it)
         if (P.inside) {
             const r = P.inside.room, me = Walk.pos;

@@ -451,7 +451,7 @@ window.Airport = (function () {
             const o = sheet(new THREE.PlaneGeometry(45, len), 0xffffff, tex, 0.07); o.position.x = x; o.position.z = z; if (across) o.rotation.y = Math.PI / 2;
         };
         runway(500, 0, 1100); runway(610, 0, 1100); runway(135, 480, 1130, true); runway(135, 580, 1130, true);
-        [[450, -300, 100, 24], [450, 300, 100, 24], [-200, 440, 24, 80], [200, 440, 24, 80], [555, 300, 110, 24]].forEach(([x, z, w, d]) => { const o = sheet(new THREE.PlaneGeometry(w, d), 0x6f7376, null, 0.06); o.position.x = x; o.position.z = z; });
+        [[450, -530, 100, 24], [450, -300, 100, 24], [450, 300, 100, 24], [-200, 440, 24, 80], [200, 440, 24, 80], [555, 300, 110, 24]].forEach(([x, z, w, d]) => { const o = sheet(new THREE.PlaneGeometry(w, d), 0x6f7376, null, 0.06); o.position.x = x; o.position.z = z; });
         yield;
 
         // the ring of terminals: 28 blocks from one side of the way in round to the other
@@ -702,7 +702,7 @@ window.Airport = (function () {
     function release() { A.left = null; Car.frozen = false; hideCar(false); }
     // G while the car is at another airport, or during a flight: true, and it says why not (walk.js asks)
     A.noCar = function () {
-        if (A.flight) return true;
+        if (A.flight || (window.Pilot && Pilot.on)) return true;
         if (!A.left) return false;
         UI.toast('Your car is at ' + byId(A.left.id).name + '. BOOK A FLIGHT back there to get it.', 3500);
         return true;
@@ -721,9 +721,12 @@ window.Airport = (function () {
         btn.textContent = m === null ? 'BOOK A FLIGHT' : 'GATE ' + A.ticket.gate + ' · BOARDING ENDS IN ' + m + ' MIN';
         btn.style.background = m !== null && m <= 8 ? 'linear-gradient(135deg, #ff6b6b, #b3141f)' : 'linear-gradient(135deg, #6fd3ff, #1b6fd6)';
     }
+    // the pieces pilot.js borrows: the plane, the cuts to black, the line at the top, the car's hiding
+    A.kit = { jet: (air) => jet(air, 1, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 })), fade: (on) => fade(on), banner: (t) => banner(t), hideCar: (h) => hideCar(h), stream: (pos, now) => stream(pos, now) };
     A.update = function (dt, pos) {
         if (!scene || !Car.body) return;
-        if (frame++ % 10 === 0) stream(A.flight ? (A.flight.eye || Car.body.position) : pos);   // (on a flight you sit in the cabin back at the airport you left: build round the plane, or the airport you fly to was taken down)
+        const lesson = window.Pilot && Pilot.eye;                                  // (a pilot lesson: build round the plane you fly, pilot.js)
+        if (frame++ % 10 === 0) stream(lesson || (A.flight ? (A.flight.eye || Car.body.position) : pos));   // (on a flight you sit in the cabin back at the airport you left: build round the plane, or the airport you fly to was taken down)
         A.list.forEach(a => { if (a.steps && a.steps.next().done) a.steps = null; });
         if (frame % 15 === 0) clockOnButton();
         if (A.flight) { fly(dt); return; }
