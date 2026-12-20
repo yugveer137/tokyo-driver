@@ -1,0 +1,174 @@
+// A real steering wheel, pedals and gearbox (the owner has a Logitech wheel, pedals and gear
+// stick on USB, Dec 2026). The browser hands them over as game controllers (the Gamepad API),
+// but every model numbers its axes and buttons its own way, so the STEERING WHEEL side button
+// opens a setup that asks you to move each thing once and remembers which axis or button it was
+// (`td_wheel` on the device: it is the device's hardware, not the player's).
+//
+// Steps: let go of everything; turn the wheel all the way left; press the gas pedal; the brake;
+// the clutch (or skip); then the gear stick into 1 to 6 and R (or skip the gearbox).
+//
+// `Wheel.read()` is what car.js asks every frame: null when nothing is set up or plugged in,
+// else { steer: -1..1 (left is +), gas, brake, clutch: 0..1, gear: 'R' | 1..6 | 'N' (in no gear)
+// | null (no gearbox set up) }. A pedal counts as 0 until it has once been seen at rest: some
+// browsers report a pedal nobody has touched yet as half pressed.
+window.Wheel = (function () {
+    const W = {};
+    const KEY = 'td_wheel';
+    let map = null;
+    try { map = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { map = null; }
+    const rested = {};                                                   // (pedals seen at rest since the page opened)
+
+    const pads = () => { try { return Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean); } catch (e) { return []; } };
+    const padFor = (c) => { const list = pads(); return list.find(p => p.id === c.pad) || null; };
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+    // a pedal: 0 at rest, 1 pressed all the way, whichever way its axis runs
+    function pedal(name) {
+        const c = map && map[name]; if (!c) return 0;
+        const p = padFor(c); if (!p || p.axes[c.axis] === undefined) return 0;
+        const v = p.axes[c.axis];
+        if (Math.abs(v - c.rest) < 0.1) rested[name] = true;
+        if (!rested[name]) return 0;
+        const x = clamp((v - c.rest) / (c.full - c.rest), 0, 1);
+        return x < 0.04 ? 0 : x;                                         // (a little dead zone at the top)
+    }
+    W.read = function () {
+        if (!map || !map.steer) return null;
+        const s = map.steer, p = padFor(s);
+        if (!p || p.axes[s.axis] === undefined) return null;
+        // the wheel: + to the left; full lock at two thirds of the way round, so you need not turn it all the way
+        let steer = (p.axes[s.axis] - s.center) / (s.left - s.center);
+        steer = clamp(steer * 1.5, -1, 1);
+        if (Math.abs(steer) < 0.02) steer = 0;
+        let gear = null;
+        if (map.gears) {
+            gear = 'N';
+            Object.keys(map.gears).forEach(g => {
+                const b = map.gears[g], gp = padFor(b);
+                if (gp && gp.buttons[b.button] && gp.buttons[b.button].pressed) gear = g === 'R' ? 'R' : +g;
+            });
+        }
+        return { steer, gas: pedal('gas'), brake: pedal('brake'), clutch: pedal('clutch'), gear };
+    };
+    W.ready = () => !!(map && map.steer);
+    // anything being pressed or turned (so the parked car's hand brake lets go)
+    W.busy = function () { const r = W.read(); return !!r && (Math.abs(r.steer) > 0.05 || r.gas > 0 || r.brake > 0); };
+
+    // ---------- the setup ----------
+    const STEPS = [
+        { key: 'rest', say: 'Let go of the wheel and all the pedals, then press NEXT.', manual: true },
+        { key: 'steer', say: 'Turn the wheel all the way to the LEFT, then back to the middle.', axis: true },
+        { key: 'gas', say: 'Press the GAS pedal (right) all the way down, then let it up.', axis: true },
+        { key: 'brake', say: 'Press the BRAKE pedal (middle) all the way down, then let it up.', axis: true },
+        { key: 'clutch', say: 'Press the CLUTCH pedal (left) all the way down, then let it up. No clutch? Press SKIP.', axis: true, skip: true },
+        { key: '1', say: 'Gearbox: put the gear stick in 1st. No gearbox? Press SKIP GEARBOX.', button: true, skip: true, skipAll: true },
+        { key: '2', say: 'Now 2nd gear.', button: true, skip: true },
+        { key: '3', say: 'Now 3rd gear.', button: true, skip: true },
+        { key: '4', say: 'Now 4th gear.', button: true, skip: true },
+        { key: '5', say: 'Now 5th gear.', button: true, skip: true },
+        { key: '6', say: 'Now 6th gear (or SKIP if it has no 6th).', button: true, skip: true },
+        { key: 'R', say: 'Now REVERSE (R). On a Logitech stick: push it down, then into the R slot.', button: true, skip: true }
+    ];
+    let modal = null, step = -1, base = null, draft = null, peak = null, timer = null, wait = 0, padCount = 0;
+    function snapshot() { return pads().map(p => ({ id: p.id, axes: p.axes.slice(), buttons: p.buttons.map(b => b.pressed) })); }
+    function build() {
+        modal = document.createElement('div');
+        modal.className = 'modal'; modal.id = 'wheel-modal';
+        modal.innerHTML = '<div class="modal-box" style="width:min(560px,96vw)"><div class="modal-head"><h2>STEERING WHEEL</h2><button class="toggle-btn" id="wh-close">CLOSE</button></div>'
+            + '<div id="wh-body" style="font-size:16px;line-height:1.45"></div></div>';
+        document.body.appendChild(modal);
+        modal.querySelector('#wh-close').onclick = () => close();
+    }
+    function close() { modal.classList.remove('open'); clearInterval(timer); timer = null; step = -1; }
+    function show(html) { modal.querySelector('#wh-body').innerHTML = html; }
+    function btn(id, text, color) { return '<button class="toggle-btn" id="' + id + '" style="margin:6px 6px 0 0' + (color ? ';background:' + color + ';color:#fff' : '') + '">' + text + '</button>'; }
+
+    W.open = function () {
+        if (!modal) build();
+        if (window.UI) UI.closeModals();
+        modal.classList.add('open');
+        padCount = pads().length; home();
+        clearInterval(timer); timer = setInterval(tick, 50);
+    };
+    // the first page: what is plugged in, what is set up
+    function home() {
+        step = -1;
+        const list = pads();
+        let h = list.length ? '<p>Found: <b>' + list.map(p => p.id.replace(/\(.*?\)/g, '').trim()).join(', ') + '</b></p>'
+                            : '<p><b>No wheel found yet.</b> Plug it in with the USB cable, then turn the wheel or press a pedal once: the browser only shows a controller after it has been used. (Chrome finds Logitech wheels best; Safari may not.)</p>';
+        if (map && map.steer) {
+            h += '<p style="color:#7fe08a"><b>Your wheel is set up</b>' + (map.gears ? ', with the gearbox' : ', no gearbox') + '. Drive with it any time: gas, brake and wheel' + (map.gears ? ', and the gear stick (no gear = neutral, R = reverse)' : '; the car changes gear by itself') + '. The keyboard still works too.</p>';
+            h += '<div id="wh-live" style="font:600 14px Menlo,monospace;color:#9fe0ff;margin:8px 0"></div>';
+        } else h += '<p>Set it up once: you will turn the wheel, press each pedal and put the gear stick in each gear, and the game learns which is which.</p>';
+        h += btn('wh-start', map ? 'SET IT UP AGAIN' : 'SET IT UP', '#1b6fd6') + (map ? btn('wh-forget', 'FORGET MY WHEEL') : '');
+        show(h);
+        modal.querySelector('#wh-start').onclick = () => begin();
+        const f = modal.querySelector('#wh-forget'); if (f) f.onclick = () => { map = null; localStorage.removeItem(KEY); home(); };
+    }
+    function begin() { draft = { gears: {} }; go(0); }
+    function go(i) {
+        step = i; base = snapshot(); peak = null; wait = 0;
+        if (i >= STEPS.length) return done();
+        const s = STEPS[i];
+        let h = '<p style="color:#9fb3c8">Step ' + (i + 1) + ' of ' + STEPS.length + '</p><p style="font-size:19px;font-weight:800">' + s.say + '</p><div id="wh-seen" style="min-height:22px;color:#ffd21e"></div>';
+        if (s.manual) h += btn('wh-next', 'NEXT', '#1b6fd6');
+        if (s.skip) h += btn('wh-skip', 'SKIP');
+        if (s.skipAll) h += btn('wh-skipall', 'SKIP GEARBOX');
+        h += btn('wh-cancel', 'CANCEL');
+        show(h);
+        const on = (id, f) => { const e = modal.querySelector('#' + id); if (e) e.onclick = f; };
+        on('wh-next', () => go(i + 1));
+        on('wh-skip', () => go(i + 1));
+        on('wh-skipall', () => go(STEPS.length));
+        on('wh-cancel', () => home());
+    }
+    function done() {
+        if (!draft.steer || !draft.gas || !draft.brake) { show('<p><b>That did not work:</b> the wheel, the gas and the brake are all needed. Try again.</p>' + btn('wh-again', 'TRY AGAIN', '#1b6fd6')); modal.querySelector('#wh-again').onclick = () => begin(); return; }
+        if (!Object.keys(draft.gears).length) delete draft.gears;
+        map = draft; localStorage.setItem(KEY, JSON.stringify(map));
+        Object.keys(rested).forEach(k => delete rested[k]);
+        home();
+        if (window.UI) UI.toast('Steering wheel set up! Drive with it now.', 4000);
+    }
+    // every 50 ms while the panel is open: watch for the movement the step asks for
+    function tick() {
+        if (!modal.classList.contains('open')) { clearInterval(timer); timer = null; return; }
+        const live = modal.querySelector('#wh-live');
+        if (live) { const r = W.read(); live.textContent = r ? 'WHEEL ' + (r.steer > 0 ? 'left ' : r.steer < 0 ? 'right ' : '') + Math.round(Math.abs(r.steer) * 100) + '%  GAS ' + Math.round(r.gas * 100) + '%  BRAKE ' + Math.round(r.brake * 100) + '%' + (r.gear !== null ? '  GEAR ' + r.gear : '') : 'Turn the wheel or press a pedal to wake it up.'; }
+        if (step < 0) { const n = pads().length; if (n !== padCount) { padCount = n; home(); } return; }   // (a wheel just woke up: say so)
+        const s = STEPS[step], now = snapshot();
+        if (s.manual) return;
+        const seen = modal.querySelector('#wh-seen');
+        if (s.axis) {
+            // the axis that has moved furthest from where it was at the start of the step
+            let best = null;
+            now.forEach((p, pi) => { const b = base.find(q => q.id === p.id) || base[pi]; if (!b) return; p.axes.forEach((v, ai) => {
+                if (s.key !== 'steer' && draft.steer && draft.steer.pad === p.id && draft.steer.axis === ai) return;   // (not the wheel again)
+                if (['gas', 'brake', 'clutch'].some(k => k !== s.key && draft[k] && draft[k].pad === p.id && draft[k].axis === ai)) return;
+                const d = Math.abs(v - b.axes[ai]); if (!best || d > best.d) best = { d, pad: p.id, axis: ai, from: b.axes[ai], v };
+            }); });
+            if (best && best.d > 0.5 && (!peak || best.d > peak.d)) peak = best;   // (the furthest it went)
+            if (peak) {
+                const p = now.find(q => q.id === peak.pad), v = p ? p.axes[peak.axis] : peak.v;
+                seen.textContent = 'Got it: axis ' + peak.axis + '. Now let it go back.';
+                if (Math.abs(v - peak.from) < 0.15) {
+                    draft[s.key] = s.key === 'steer' ? { pad: peak.pad, axis: peak.axis, center: peak.from, left: peak.v }
+                                                    : { pad: peak.pad, axis: peak.axis, rest: peak.from, full: peak.v };
+                    go(step + 1);
+                }
+            }
+        } else if (s.button) {
+            // a button that was up at the start of the step and is down now
+            now.forEach((p, pi) => { const b = base.find(q => q.id === p.id) || base[pi]; if (!b) return; p.buttons.forEach((on, bi) => {
+                if (on && !b.buttons[bi] && !peak) peak = { pad: p.id, button: bi };
+            }); });
+            if (peak) {
+                seen.textContent = 'Got it: button ' + peak.button + '.';
+                if ((wait += 0.05) > 0.4) { draft.gears[s.key] = peak; go(step + 1); }
+            }
+        }
+    }
+
+    window.addEventListener('load', () => { const b = document.getElementById('wheel-btn'); if (b) b.onclick = () => W.open(); });
+    return W;
+})();

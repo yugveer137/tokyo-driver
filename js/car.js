@@ -595,7 +595,7 @@ window.Car = (function () {
     }
 
     function resting(b, v) {
-        if (keys.fwd || keys.back || keys.left || keys.right || keys.drift || C.cruise || C.assistReverse || C.boost.active > 0) return false;
+        if (keys.fwd || keys.back || keys.left || keys.right || keys.drift || C.cruise || C.assistReverse || C.boost.active > 0 || (window.Wheel && Wheel.busy())) return false;
         const q = b.quaternion; if (1 - 2 * (q.x * q.x + q.z * q.z) < 0.7) return false;     // on its side or its roof: leave it to right itself
         let down = 0; for (let i = 0; i < 4; i++) if (v.wheelInfos[i].raycastResult.hasHit) down++;
         return down >= 3;
@@ -605,6 +605,9 @@ window.Car = (function () {
         const b = C.body, v = C.vehicle, d = C.data, t = C.tuning;
         if (!b) return;
         if (C.handsOff) keys.fwd = keys.back = keys.left = keys.right = keys.drift = false;   // a passenger in an Uber: the driving keys do nothing
+        // a real wheel, pedals and gear stick (wheel.js), on top of the keys
+        const wh = !C.handsOff && window.Wheel ? Wheel.read() : null;
+        const kFwd = keys.fwd || !!(wh && wh.gas > 0), kBack = keys.back || !!(wh && wh.brake > 0);
         if (C.frozen) {                              // riding the train: Train moves the body + camera
             for (let i = 0; i < 4; i++) { v.applyEngineForce(0, i); v.setBrake(50, i); }
             C.group.position.copy(b.position); C.group.quaternion.copy(b.quaternion);
@@ -632,6 +635,9 @@ window.Car = (function () {
         const vel = b.velocity;
         C.mph = Math.hypot(vel.x, vel.z) * CFG.MPH;
         C.manualTimer = Math.max(0, (C.manualTimer || 0) - dt);
+        // the gear stick: R is reverse, 1 to 6 the gears, out of gear is neutral (no power)
+        const neutral = !!(wh && wh.gear === 'N');
+        if (wh && wh.gear !== null && wh.gear !== 'N') { C.gear = wh.gear === 'R' ? 0 : Math.min(CFG.GEARS.length - 1, wh.gear); C.manualTimer = 4; }
         if (C.manualTimer === 0 && C.gear > 0) {
             const upCap = d.maxSpeed * CFG.GEARS[C.gear].speedFrac;
             if (C.mph > upCap * 0.92 && C.gear < CFG.GEARS.length - 1) C.gear++;
@@ -646,7 +652,7 @@ window.Car = (function () {
         let maxForce = Math.min(d.acceleration * 25, b.mass * 2.2);
         // the pedal goes down over a second and a half and comes up at once, so the car pulls
         // away smoothly instead of leaping (the owner: "the speed goes too fast", Dec 2026)
-        const pushing = keys.fwd || (C.cruise && C.mph < C.cruise) || C.assistReverse || keys.back;
+        const pushing = kFwd || (C.cruise && C.mph < C.cruise) || C.assistReverse || kBack;
         C.pedal = pushing ? Math.min(1, (C.pedal || 0) + dt / 1.5) : 0;
         const pedal = 0.15 + 0.85 * C.pedal * C.pedal * (3 - 2 * C.pedal);
         if (C.boost.active > 0) { cap *= 1.25; maxForce *= 1.7; }      // GV60 boost button: 10 s of extra power
@@ -657,20 +663,23 @@ window.Car = (function () {
 
         let engine = 0, brake = 0;
         C.throttle = 0;
-        if (keys.back && C.cruise) C.cruise = null;                  // braking cancels cruise
-        const fwd = keys.fwd || (C.cruise && C.mph < Math.min(C.cruise, C.cruiseCap != null ? C.cruiseCap : Infinity));   // (cruiseCap: front lock following a slower car, 0 behind a stopped one)
-        if (C.gear === 0) {                          // reverse gear
-            if (keys.fwd && C.mph < cap) { engine = maxForce * 0.5; C.throttle = 0.6; }
-            if (keys.back) brake = 50;
+        if (kBack && C.cruise) C.cruise = null;                  // braking cancels cruise
+        const fwd = kFwd || (C.cruise && C.mph < Math.min(C.cruise, C.cruiseCap != null ? C.cruiseCap : Infinity));   // (cruiseCap: front lock following a slower car, 0 behind a stopped one)
+        if (neutral) {                               // the gear stick out of gear: no power, the brake still works
+            brake = kBack ? 50 * (wh.brake || 1) : 0.6 + Math.min(C.mph, 150) / 150 * 2.5;
+        } else if (C.gear === 0) {                   // reverse gear
+            if (kFwd && C.mph < cap) { engine = maxForce * 0.5; C.throttle = 0.6; }
+            if (kBack) brake = 50;
         } else if (fwd) {
             if (C.mph < cap) { engine = -maxForce * gear.force; C.throttle = 1; }
-        } else if (keys.back || C.assistReverse) {                     // (assistReverse: self-drive backing up in a three-point turn)
-            if (forwardSpeed > 1.5) brake = 50;       // moving forward: brake
-            else if (C.mph < 18) { engine = maxForce * 0.6; C.throttle = 0.3; } // stopped: back up, no faster than 18 mph
+        } else if (kBack || C.assistReverse) {                     // (assistReverse: self-drive backing up in a three-point turn)
+            if (forwardSpeed > 1.5) brake = wh && wh.brake > 0 && !keys.back ? 50 * wh.brake : 50;   // moving forward: brake (as hard as the pedal is pressed)
+            else if (C.mph < 18 && !(wh && typeof wh.gear === 'number' && !keys.back)) { engine = maxForce * 0.6; C.throttle = 0.3; } // stopped: back up, no faster than 18 mph (with the gear stick in a forward gear the brake only holds the car: R is for backing up)
         } else {
             brake = C.mph < 3 ? 12 : 0.6 + Math.min(C.mph, 150) / 150 * 2.5;   // coast / engine braking
         }
-        if (C.boost.active <= 0) engine *= pedal;                          // (boost is the pedal to the floor)
+        if (C.boost.active <= 0) engine *= wh && wh.gas > 0 && !keys.fwd ? wh.gas : pedal;   // (boost is the pedal to the floor; a real gas pedal is as far down as it is)
+        if (wh && wh.clutch > 0.5) engine = 0;                             // (the clutch pressed: nothing reaches the wheels)
         if (C.drifting) engine *= 0.6;
         C.reversing = forwardSpeed < -0.5 || C.gear === 0;               // (the back-up camera comes on)
         // front wheels in the air (a wheelie or a crest): ease off so it settles instead of flipping
@@ -693,7 +702,8 @@ window.Car = (function () {
         let target = 0;
         if (keys.left) target = maxSteer;
         if (keys.right) target = -maxSteer;
-        if (C.assistSteer !== null && C.assistSteer !== undefined && !keys.left && !keys.right) target = Math.max(-maxSteer, Math.min(maxSteer, C.assistSteer));
+        if (wh && !keys.left && !keys.right) target = wh.steer * maxSteer;   // (a real wheel: as far as it is turned)
+        if (C.assistSteer !== null && C.assistSteer !== undefined && !keys.left && !keys.right && !(wh && wh.steer)) target = Math.max(-maxSteer, Math.min(maxSteer, C.assistSteer));
         const k = 1 - Math.exp(-dt * 8);
         steer += (target - steer) * k;
         v.setSteeringValue(steer, 0); v.setSteeringValue(steer, 1);
