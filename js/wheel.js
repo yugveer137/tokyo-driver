@@ -18,6 +18,9 @@ window.Wheel = (function () {
     try { map = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { map = null; }
     const rested = {};                                                   // (pedals seen at rest since the page opened)
 
+    // Safari (looked up Dec 2026) shows a controller to a page only after one of its buttons has been
+    // pressed while the page is in front, and may first ask to let the page use controllers
+    const SAFARI = /Apple/.test(navigator.vendor || '') && !/Chrome|CriOS/.test(navigator.userAgent);
     const pads = () => { try { return Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean); } catch (e) { return []; } };
     const padFor = (c) => { const list = pads(); return list.find(p => p.id === c.pad) || null; };
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -95,7 +98,9 @@ window.Wheel = (function () {
         step = -1;
         const list = pads();
         let h = list.length ? '<p>Found: <b>' + list.map(p => p.id.replace(/\(.*?\)/g, '').trim()).join(', ') + '</b></p>'
-                            : '<p><b>No wheel found yet.</b> Plug it in with the USB cable, then turn the wheel or press a pedal once: the browser only shows a controller after it has been used. (Chrome finds Logitech wheels best; Safari may not.)</p>';
+                            : '<p><b>No wheel found yet.</b> Plug it in with the USB cable, then <b>press a button on the wheel</b> (like X, A or the round PS / Xbox button) and turn it a little. '
+                              + (SAFARI ? 'Safari only shows a wheel after one of its <b>buttons</b> is pressed, and it may ask you first: if a bar comes up at the top asking to let this page use controllers, say Allow.' : 'The browser only shows a controller after it has been used.')
+                              + ' This page will say FOUND as soon as it sees it.</p>';
         if (map && map.steer) {
             h += '<p style="color:#7fe08a"><b>Your wheel is set up</b>' + (map.gears ? ', with the gearbox' : ', no gearbox') + '. Drive with it any time: gas, brake and wheel' + (map.gears ? ', and the gear stick (no gear = neutral, R = reverse)' : '; the car changes gear by itself') + '. The keyboard still works too.</p>';
             h += '<div id="wh-live" style="font:600 14px Menlo,monospace;color:#9fe0ff;margin:8px 0"></div>';
@@ -169,6 +174,12 @@ window.Wheel = (function () {
         }
     }
 
+    window.addEventListener('gamepadconnected', (e) => {
+        const name = (e.gamepad && e.gamepad.id || 'a controller').replace(/\(.*?\)/g, '').trim();
+        if (window.UI) UI.toast('Found ' + name + (map && map.steer ? '. Your wheel is ready: drive!' : '. Press STEERING WHEEL to set it up.'), 4000);
+        if (modal && modal.classList.contains('open') && step < 0) { padCount = pads().length; home(); }
+    });
+    window.addEventListener('gamepaddisconnected', () => { if (modal && modal.classList.contains('open') && step < 0) { padCount = pads().length; home(); } });
     window.addEventListener('load', () => { const b = document.getElementById('wheel-btn'); if (b) b.onclick = () => W.open(); });
     return W;
 })();
