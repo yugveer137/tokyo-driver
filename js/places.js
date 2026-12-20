@@ -1111,6 +1111,7 @@ window.Places = (function () {
         [-3, 3].forEach(x => { room.solid(1.6, 0.75, 0.8, 0x8a8f98, x, 0.375, -3.2); room.glow(0.4, 0.26, 0.02, 0x9fe8b0, x, 1.0, -3.45); });
         room.solid(2.4, 0.45, 0.8, 0x2f5d8c, -2.8, 0.22, 2.6);                // a sofa for customers
         const kind = Job.kind();
+        if (kind.kind === 'engineer' && window.Eng) { Eng.decorate(room); return finishWork(room, place); }   // (tech engineering: projects, parts, the 3D printer: engineer.js)
         room.actions.push({ x: 0, z: -0.6, reach: 1.6, get label() { return Job.working() ? '' : kind.label; }, run: () => UI.toast(Job.work(), 3000) });
         jobLook(room, kind.kind);
         room.hint = 'Your own ' + Job.title() + '. Press ' + Job.kind().label + ' at the desk for a shift. E at the door to leave.';
@@ -1120,6 +1121,10 @@ window.Places = (function () {
                 run: () => UI.toast(Pilot.level() >= 2 ? Job.work(2) : 'Level 2 is the cargo plane. Land a Level 1 lesson first (at the desk) to open it.', 4000) });
             room.hint = 'Your flight school (pilot level ' + Pilot.level() + '). FLY LEVEL 1 at the desk; Level 2, the cargo plane, at the simulator. E at the door to leave.';
         }
+        return finishWork(room, place);
+    }
+    // the room is furnished: put the two workers and a customer in it
+    function finishWork(room, place) {
         return finishRoom(room, () => {
             stander(room, -3, -2.6, Math.PI, Peds.lookFor(place.name + ' worker 1'), true);
             stander(room, 3, -2.6, Math.PI, Peds.lookFor(place.name + ' worker 2'), true);

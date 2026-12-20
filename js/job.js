@@ -76,7 +76,10 @@ window.Job = (function () {
             const hours = Math.max(0, st.left * 24);
             h = '<p>Your job: <b>' + esc(st.name) + '</b>, in the old ' + esc(st.place.toLowerCase()) + ' building in <b>' + esc(st.cityName) + '</b>.</p>'
               + '<p>Rent: <b>' + st.rent + ' coins a day</b>, next paid in ' + Math.floor(hours) + ' h ' + Math.floor((hours % 1) * 60) + ' min (game time). Earned so far: <b>' + Math.floor(st.earned || 0) + ' coins</b>.</p>'
-              + (kindOf(st.name).kind === 'pilot' && window.Pilot
+              + (kindOf(st.name).kind === 'engineer' && window.Eng
+                  ? '<p>Engineering lab. Go in and start a project at the desk: type what you will build, order the parts (Arduino boards, cables, motors, sensors, plastic rolls), 3D print the parts at the printer, build it at the workbench and sell it. ' + (Eng.state().project ? 'Now building: <b>' + esc(Eng.state().project.name) + '</b>.' : '') + ' Built so far: ' + Eng.state().built + '.</p>'
+                  : '')
+              + (kindOf(st.name).kind === 'engineer' && window.Eng ? '' : kindOf(st.name).kind === 'pilot' && window.Pilot
                   ? '<p>Flight school. Your pilot level: <b>' + Pilot.level() + ' of ' + Object.keys(Pilot.LEVELS).length + '</b> (' + Pilot.progress().landed + ' good landings). Go in: <b>FLY LEVEL 1</b> (passenger jet, ' + Pilot.LEVELS[1].pay + ' coins) at the desk, <b>FLY LEVEL 2</b> (cargo plane, ' + Pilot.LEVELS[2].pay + ' coins) at the simulator' + (Pilot.level() < 2 ? ', open once you land Level 1' : '') + '. Customers also pay a little while you are away.</p>'
                   : '<p>' + kindOf(st.name).what + '. Go into your building and press <b>' + kindOf(st.name).label + '</b> at the desk: each shift pays ' + kindOf(st.name).pay + ' coins. Customers also pay a little while you are away.</p>')
               + '<p><button class="toggle-btn" id="job-go">SHOW ME THE WAY</button> <button class="toggle-btn" id="job-quit">GIVE UP THE BUILDING</button></p>';
