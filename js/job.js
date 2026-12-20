@@ -19,6 +19,7 @@ window.Job = (function () {
     // rent: he gets houses to sell. Every other kind gets a building set up for it.
     const KINDS = [
         { kind: 'realtor', re: /realt|real estate|estate agent|property|house|home/i },
+        { kind: 'pilot', re: /pilot|\bfly|flight|aviat|airline|airplane|plane|\bjet/i, label: 'FLY A LESSON', pay: 40, what: 'Flight school' },
         { kind: 'engineer', re: /engineer|robot|tech|code|coder|program|software|scien|lab|invent|build/i, label: 'BUILD A ROBOT', pay: 35, what: 'Engineering lab' },
         { kind: 'chef', re: /chef|cook|pizza|restaurant|bak|cafe|coffee|food|burger|sushi|taco|kitchen/i, label: 'COOK AN ORDER', pay: 25, what: 'Kitchen' },
         { kind: 'doctor', re: /doctor|nurse|dentist|hospital|clinic|\bvet/i, label: 'SEE A PATIENT', pay: 40, what: 'Clinic' },

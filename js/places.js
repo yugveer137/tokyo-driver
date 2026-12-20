@@ -1126,6 +1126,16 @@ window.Places = (function () {
         else if (kind === 'chef') { room.solid(2.4, 0.9, 0.8, 0xb9bcc2, 2.6, 0.45, 1); [2.0, 2.6, 3.2].forEach(x => room.glow(0.4, 0.04, 0.4, 0xff5a2a, x, 0.92, 1)); room.box(0.4, 0.25, 0.4, 0x8a8f98, 2.6, 1.05, 1); }
         else if (kind === 'doctor') { room.solid(1.0, 0.6, 2.2, 0xf2f4f6, 2.8, 0.3, 1); room.box(0.9, 0.15, 0.5, 0xbfe3ff, 2.8, 0.7, 0.2); room.glow(0.5, 0.5, 0.04, 0xe0303a, 0, 2.2, -4.42); }
         else if (kind === 'teacher') { room.box(4, 1.4, 0.05, 0x1f4d2e, 0, 1.6, -4.42); [-1.5, 0, 1.5].forEach(x => room.solid(0.9, 0.7, 0.6, 0xc9a26b, x, 0.35, 2)); }
+        else if (kind === 'pilot') {
+            // a flight school: the simulator (a cockpit with its windows lit), a map of the routes and a model plane
+            room.solid(1.9, 1.5, 2.0, 0x4a5262, 2.6, 0.75, 1.2);
+            room.glow(0.04, 0.5, 1.3, 0x8fd0ff, 1.63, 1.05, 1.2); room.box(0.05, 0.08, 1.9, 0xd8dce2, 1.63, 1.42, 1.2);   // (a side window of the cockpit, lit, under a white stripe)
+            room.box(0.03, 0.3, 0.9, 0x02255a, 1.635, 0.45, 1.2);
+            room.glow(1.6, 0.55, 0.04, 0x8fd0ff, 2.6, 1.15, 0.18);                           // (the windscreen showing the sky)
+            room.box(1.5, 0.12, 0.3, 0x15191f, 2.6, 0.82, 0.05); [2.2, 3.0].forEach(x => room.glow(0.28, 0.16, 0.02, 0x4ade80, x, 0.9, -0.12));   // (the dials)
+            room.box(2.6, 1.3, 0.04, 0x1b2a5e, -1.8, 1.7, -4.42); room.glow(2.3, 0.04, 0.02, 0xffd21e, -1.8, 1.7, -4.4);   // (the route map)
+            room.box(0.08, 1.0, 0.08, 0x9aa0a8, -3.2, 0.5, 2.6); room.box(1.2, 0.18, 0.18, 0xf2f4f6, -3.2, 1.08, 2.6); room.box(0.12, 0.05, 1.1, 0xf2f4f6, -3.2, 1.1, 2.6); room.box(0.12, 0.35, 0.2, 0x02255a, -3.75, 1.25, 2.6);   // (a model plane on a stand)
+        }
         else if (kind === 'mechanic') { room.solid(1.8, 1.0, 3.6, 0x2f6fd0, 2.6, 0.5, 1.2); [0.2, 2.2].forEach(z => room.box(0.3, 0.6, 0.6, 0x1c1e22, 1.7, 0.3, z)); }
     }
     function enter(place) {
