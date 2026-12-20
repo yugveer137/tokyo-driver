@@ -130,8 +130,40 @@ def snapshot():
                          'buttons': [bool(pad['buttons'].get(n)) for n in range(1, nb + 1)] })
         return out
 
+# Safari will not let the https website fetch() from this Mac, but it does still load a picture from
+# 127.0.0.1 (WebKit's mixed content rule, 2025). So /img?k=n answers with a tiny GIF whose width and
+# height carry two numbers, 1..4096, each 12 bits of the first wheel's state:
+#   k=0           width 1 + how many axes, height 1 + how many buttons (1 x 1: no wheel)
+#   k=1, 2, ...   two axes each, -1..1 as 1 + 0..4095
+#   after those   24 buttons each, twelve in the width and twelve in the height
+def gif(w, h):
+    # a 1 x 1 picture on a w x h screen: the screen size is what the browser reports as its size
+    import struct
+    return (b'GIF89a' + struct.pack('<HH', w, h) + b'\x80\x00\x00' + b'\x00\x00\x00\xff\xff\xff'
+            + b'\x2c\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02\x44\x01\x00\x3b')
+
+def numbers(k):
+    pads = snapshot()
+    if not pads: return 1, 1
+    p = pads[0]; axes, buttons = p['axes'], p['buttons']
+    if k == 0: return 1 + len(axes), 1 + len(buttons)
+    na = (len(axes) + 1) // 2
+    if k <= na:
+        ax = lambda i: 1 + max(0, min(4095, round((axes[i] + 1) / 2 * 4095))) if i < len(axes) else 1
+        return ax(2 * (k - 1)), ax(2 * (k - 1) + 1)
+    first = (k - na - 1) * 24
+    bits = lambda a: 1 + sum(1 << j for j in range(12) if a + j < len(buttons) and buttons[a + j])
+    return bits(first), bits(first + 12)
+
 class Answer(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith('/img'):
+            from urllib.parse import urlparse, parse_qs
+            try: k = int(parse_qs(urlparse(self.path).query).get('k', ['0'])[0])
+            except ValueError: k = 0
+            body = gif(*numbers(k))
+            self.send_response(200); self.send_header('Content-Type', 'image/gif')
+            self.send_header('Cache-Control', 'no-store'); self.end_headers(); self.wfile.write(body); return
         body = json.dumps({ 'pads': snapshot() }).encode() if self.path.startswith('/wheel') else b'{}'
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')

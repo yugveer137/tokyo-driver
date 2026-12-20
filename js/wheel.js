@@ -26,16 +26,41 @@ window.Wheel = (function () {
     // answers on 127.0.0.1:8735; its pads are added to the browser's own (`helperPads`). It is asked
     // only while the setup is open or the wheel set up is one of its pads, so nobody else's game
     // knocks on that door.
-    const HELPER = 'http://127.0.0.1:8735/wheel';
-    let helperPads = [], helperAsking = false, helperUp = false;
+    // Safari will not let the https website fetch() from the Mac itself, but it does still load a
+    // picture from there: then the helper's numbers come as the width and height of tiny pictures
+    // (`byPictures`; the helper's file says how they are packed), and the pad is named the same.
+    const HELPER = 'http://127.0.0.1:8735/';
+    const PICTURE_PAD = 'Racing wheel (wheel helper)';
+    let helperPads = [], helperAsking = false, viaPictures = false;
+    const wantHelper = () => (modal && modal.classList.contains('open')) || !!(map && map.steer && /wheel helper/.test(map.steer.pad));
+    function picture(k) {
+        return new Promise((ok, no) => {
+            const im = new Image();
+            im.onload = () => ok([im.naturalWidth - 1, im.naturalHeight - 1]);
+            im.onerror = no;
+            im.src = HELPER + 'img?k=' + k + '&r=' + Math.random();
+        });
+    }
+    async function byPictures() {
+        const [na, nb] = await picture(0);
+        if (!na && !nb) return [];
+        const ka = Math.ceil(na / 2), kb = Math.ceil(nb / 24), asks = [];
+        for (let k = 1; k <= ka + kb; k++) asks.push(picture(k));
+        const got = await Promise.all(asks), axes = [], buttons = [];
+        for (let i = 0; i < na; i++) axes.push(got[i >> 1][i & 1] / 4095 * 2 - 1);
+        for (let i = 0; i < nb; i++) { const g = got[ka + Math.floor(i / 24)], b = i % 24;
+            const on = !!((b < 12 ? g[0] : g[1]) & (1 << (b % 12))); buttons.push(on); }
+        return [{ id: PICTURE_PAD, axes, buttons }];
+    }
+    function byFetch() { return fetch(HELPER + 'wheel', { cache: 'no-store' }).then(r => r.json()).then(j => j.pads || []); }
     function askHelper() {
-        const wanted = (modal && modal.classList.contains('open')) || (map && map.steer && /wheel helper/.test(map.steer.pad));
-        if (!wanted) { helperAsking = false; helperPads = []; return; }
+        if (!wantHelper()) { helperAsking = false; helperPads = []; return; }
         helperAsking = true;
-        fetch(HELPER, { cache: 'no-store' }).then(r => r.json()).then(j => {
-            helperPads = (j.pads || []).map(p => ({ id: p.id, axes: p.axes, buttons: p.buttons.map(b => ({ pressed: b, value: b ? 1 : 0 })) }));
-            helperUp = true; setTimeout(askHelper, 16);                     // (about as often as a frame)
-        }).catch(() => { helperPads = []; helperUp = false; setTimeout(askHelper, 3000); });
+        const ask = viaPictures ? byPictures() : byFetch().catch(() => byPictures().then(p => { viaPictures = true; return p; }));
+        ask.then(list => {
+            helperPads = list.map(p => ({ id: p.id, axes: p.axes, buttons: p.buttons.map(b => ({ pressed: b, value: b ? 1 : 0 })) }));
+            setTimeout(askHelper, 16);                                      // (about as often as a frame)
+        }).catch(() => { helperPads = []; viaPictures = false; setTimeout(askHelper, 3000); });
     }
     function wakeHelper() { if (!helperAsking) askHelper(); }
     const pads = () => {
@@ -43,7 +68,8 @@ window.Wheel = (function () {
         try { list = Array.from(navigator.getGamepads ? navigator.getGamepads() : []).filter(Boolean); } catch (e) { list = []; }
         return list.concat(helperPads);
     };
-    const padFor = (c) => { const list = pads(); return list.find(p => p.id === c.pad) || null; };
+    // (a wheel set up through the helper is the helper's pad whichever way it is asked)
+    const padFor = (c) => { const list = pads(); return list.find(p => p.id === c.pad) || (/wheel helper/.test(c.pad) && helperPads[0]) || null; };
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
     // a pedal: 0 at rest, 1 pressed all the way, whichever way its axis runs
