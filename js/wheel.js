@@ -14,8 +14,33 @@
 window.Wheel = (function () {
     const W = {};
     const KEY = 'td_wheel';
+    // A setup is only ever names and numbers. One that comes from outside (a `#wheel=` link, the
+    // device's storage) is built again from just those (`clean`): the panel writes parts of it onto
+    // the page, and a link made by somebody else could otherwise carry a script in with it.
+    const num = (v) => (typeof v === 'number' && isFinite(v)) ? v : null;
+    function cleanOne(c, fields) {
+        if (!c || typeof c !== 'object' || typeof c.pad !== 'string') return null;
+        const out = { pad: c.pad.slice(0, 200) };
+        for (const f of fields) { const v = num(c[f]); if (v === null) return null; out[f] = v; }
+        return out;
+    }
+    function clean(got) {
+        if (!got || typeof got !== 'object') return null;
+        const out = {}, steer = cleanOne(got.steer, ['axis', 'center', 'left']);
+        if (!steer) return null;
+        out.steer = steer;
+        ['gas', 'brake', 'clutch'].forEach(k => { const c = cleanOne(got[k], ['axis', 'rest', 'full']); if (c) out[k] = c; });
+        ['reset', 'view'].forEach(k => { const c = cleanOne(got[k], ['button']); if (c) out[k] = c; });
+        if (got.gears && typeof got.gears === 'object') {
+            const gears = {};
+            ['1', '2', '3', '4', '5', '6', 'R'].forEach(g => { const c = cleanOne(got.gears[g], ['button']); if (c) gears[g] = c; });
+            if (Object.keys(gears).length) out.gears = gears;
+        }
+        return out;
+    }
+    const esc = (t) => String(t).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');   // (a name written onto the page)
     let map = null;
-    try { map = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { map = null; }
+    try { map = clean(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) { map = null; }
     // `#wheel=<base64url of the td_wheel JSON>` puts a wheel set up elsewhere onto this device (the
     // owner set his up on localhost and wanted it on the website as it was): it holds nothing but
     // which axis and button is which, and is taken out of the address at once
@@ -23,19 +48,19 @@ window.Wheel = (function () {
         const m = /(?:^#|&)wheel=([A-Za-z0-9_-]+)/.exec(location.hash);
         if (!m) return;
         try {
-            const got = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')));
-            if (got && got.steer && typeof got.steer.axis === 'number') { map = got; localStorage.setItem(KEY, JSON.stringify(map)); }
+            const got = clean(JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))));
+            if (got) { map = got; localStorage.setItem(KEY, JSON.stringify(map)); }
         } catch (e) { }
-        const rest = location.hash.replace(m[0], '').replace(/^#&/, '#');
+        const rest = location.hash.replace(m[0], '').replace(/^#?&/, '#');
         history.replaceState(null, '', location.pathname + location.search + (rest.length > 1 ? rest : ''));
     })();
-    const rested = {};
+    const rested = {};                                                   // (pedals seen at rest since the page opened)
     // what a wheel button can be set up to do, as the keys R and C do
     const PRESS = {
         reset: () => Car.reset(),
         view: () => { if (window.Train && Train.riding) Train.toggleView(); else Car.toggleView(); }
     };
-    const wasDown = {};                                                  // (those buttons that were down last frame)                                                   // (pedals seen at rest since the page opened)
+    const wasDown = {};                                                  // (those buttons that were down last frame)
 
     // Safari (looked up Dec 2026) shows a controller to a page only after one of its buttons has been
     // pressed while the page is in front, and may first ask to let the page use controllers
@@ -51,7 +76,10 @@ window.Wheel = (function () {
     const HELPER = 'http://127.0.0.1:8735/';
     const PICTURE_PAD = 'Racing wheel (wheel helper)';
     let helperPads = [], helperAsking = false, viaPictures = false;
-    const wantHelper = () => (modal && modal.classList.contains('open')) || !!(map && map.steer && /wheel helper/.test(map.steer.pad));
+    // (the helper is a Mac program, so only a Mac is ever asked: Chrome asks its user for leave
+    // before a website may talk to the computer it runs on, and a Windows player has no helper)
+    const MAC = /Mac/.test(navigator.platform || '');
+    const wantHelper = () => MAC && ((modal && modal.classList.contains('open')) || !!(map && map.steer && /wheel helper/.test(map.steer.pad)));
     function picture(k) {
         return new Promise((ok, no) => {
             const im = new Image();
@@ -193,11 +221,11 @@ window.Wheel = (function () {
     function home() {
         step = -1;
         const list = pads();
-        let h = list.length ? '<p>Found: <b>' + list.map(p => p.id.replace(/\(.*?\)/g, '').trim()).join(', ') + '</b></p>'
+        let h = list.length ? '<p>Found: <b>' + list.map(p => esc(p.id.replace(/\(.*?\)/g, '').trim())).join(', ') + '</b></p>'
                             : '<p><b>No wheel found yet.</b> Plug it in with the USB cable, then <b>press a button on the wheel</b> (like X, A or the round PS / Xbox button) and turn it a little. '
                               + (SAFARI ? 'Safari only shows a wheel after one of its <b>buttons</b> is pressed, and it may ask you first: if a bar comes up at the top asking to let this page use controllers, say Allow.' : 'The browser only shows a controller after it has been used.')
                               + ' This page will say FOUND as soon as it sees it.</p>'
-                              + (/Mac/.test(navigator.platform || '') ? '<p style="color:#ffd21e"><b>On a Mac, Safari cannot see racing wheels at all.</b> Start the <b>Wheel Helper</b> first: double-click <b>Wheel Helper.command</b> in the game\'s <b>tools</b> folder and leave its window open while you play.</p>' : '');
+                              + (MAC ? '<p style="color:#ffd21e"><b>On a Mac, Safari cannot see racing wheels at all.</b> It needs the <b>Wheel Helper</b>, a small program in the game\'s <b>tools</b> folder (the game\'s files are on GitHub: yugveer137/tokyo-driver). Double-click <b>Wheel Helper.command</b> there and leave its window open while you play.</p>' : '');
         if (map && map.steer) {
             h += '<p style="color:#7fe08a"><b>Your wheel is set up</b>' + (map.gears ? ', with the gearbox' : ', no gearbox') + '. Drive with it any time: gas, brake and wheel' + (map.gears ? ', and the gear stick (no gear = neutral, R = reverse)' : '; the car changes gear by itself') + (map.reset ? '. Button ' + map.reset.button + ' is RESET' : '') + (map.view ? '. Button ' + map.view.button + ' changes the view' : '') + '. The keyboard still works too.</p>';
             h += '<div id="wh-live" style="font:600 14px Menlo,monospace;color:#9fe0ff;margin:8px 0"></div>';

@@ -159,20 +159,27 @@ def numbers(k):
         v = sum(1 << j for j in range(12) if first + j < len(buttons) and buttons[first + j])
     return 1 + (v & 63), 1 + (v >> 6)
 
-asked = {}   # who asked how, for the log every ten seconds: { 'Safari img': 120, ... }
+# Who asks, and how, for the log: { 'Safari pictures': 120, ... } in the last ten seconds. A line is
+# written only when the askers change (a game opened, a game shut), so the log stays small.
+asked = {}
+asked_lock = threading.Lock()
+def count(who):
+    with asked_lock: asked[who] = asked.get(who, 0) + 1
 def tell_who_asked():
     import time
+    before = None
     while True:
         time.sleep(10)
-        if asked: print('Asked by', ', '.join('%s %d' % kv for kv in sorted(asked.items())), flush=True); asked.clear()
+        with asked_lock: now = dict(asked); asked.clear()
+        if sorted(now) != before:
+            before = sorted(now)
+            print('Asked by', ', '.join('%s (%d in 10 s)' % kv for kv in sorted(now.items())) or 'nobody', flush=True)
 
 class Answer(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         ua = self.headers.get('User-Agent', '')
         who = 'Chrome' if 'Chrome' in ua else 'Safari' if 'Safari' in ua else 'other'
-        way = 'img' if self.path.startswith('/img') else 'fetch'
-        if way == 'img' and who == 'Safari': way = 'img k' + self.path.split('k=')[-1].split('&')[0]
-        asked[who + ' ' + way] = asked.get(who + ' ' + way, 0) + 1
+        count(who + (' pictures' if self.path.startswith('/img') else ' fetch'))
         if self.path.startswith('/img'):
             from urllib.parse import urlparse, parse_qs
             try: k = int(parse_qs(urlparse(self.path).query).get('k', ['0'])[0])
@@ -189,7 +196,7 @@ class Answer(http.server.BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
     do_OPTIONS = do_GET
     def log_message(self, *a): pass
-    def log_error(self, *a): asked['bad request'] = asked.get('bad request', 0) + 1   # (an https knock lands here)
+    def log_error(self, *a): count('bad request')   # (an https knock lands here)
 
 def main():
     m = ManagerCreate(None, 0)
@@ -203,7 +210,10 @@ def main():
     ManagerOnMatch(m, on_match, None); ManagerOnRemove(m, on_remove, None); ManagerOnValue(m, on_value, None)
     ManagerSchedule(m, CFRunLoopGetCurrent(), kMode)
     ManagerOpen(m, 0)
-    server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Answer)
+    try: server = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Answer)
+    except OSError:
+        print('The wheel helper is already on (it may start by itself when the Mac starts). You can close this window.')
+        return
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=tell_who_asked, daemon=True).start()
     print('Wheel helper is on. Leave this window open while you play.', flush=True)
