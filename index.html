@@ -237,9 +237,20 @@
             #next-city, #getmoney-big, #escape-big { bottom: 36% !important; }
             #place-btn { bottom: 27% !important; font-size: 0.9rem; padding: 10px 18px; }
         }
+        /* (words for readers that do not run the game: screen readers, search engines, AI helpers) */
+        #about { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     </style>
 </head>
 <body>
+    <!-- What the game is, in plain words. The page is otherwise all game: Gemini read only the
+         buttons' labels and said it could not see the game (the owner asked, Dec 2026). -->
+    <section id="about">
+        <h1>Bay Area Driver 1</h1>
+        <p>Bay Area Driver 1 is a free-to-try 3D driving game that you play right in your web browser, with nothing to download. It runs at https://yugveer137.github.io/tokyo-driver/.</p>
+        <p>You drive around the whole San Francisco Bay Area: San Francisco, Oakland, San Mateo, Palo Alto, San Jose, Napa and many towns, on US-101, I-880, I-280, Highway 1 and more, over the Golden Gate Bridge, the Bay Bridge and the Carquinez Bridge. There is day and night, rain, traffic, traffic lights and people on the sidewalks.</p>
+        <p>In the game you can buy 32 cars and houses with garages, rent cars, call an Uber, hire a driver, ride trains, take flights from San Francisco Airport, get a job (pilot, tech engineer, chef, realtor and more), visit the Tech Museum, race, play a robbery mode, and drive with friends in multiplayer. It works with the keyboard, a touch screen, or a real steering wheel and pedals.</p>
+        <p>Controls: W and S to drive, A and D to steer, Space to drift, C to change the view, B to boost, G to walk, M for the map, R to reset the car.</p>
+    </section>
     <div id="game"></div>
 
     <div id="music-box"></div>
