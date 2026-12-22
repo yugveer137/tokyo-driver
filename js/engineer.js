@@ -31,12 +31,16 @@ window.Eng = (function () {
     };
     const ORDER = ['arduino', 'cable', 'battery', 'motor', 'sensor', 'roll'];
     const PRINT_TIME = 120, WAIT = 45, TRUCK_FEE = 5;
+    const ANY_PRICE = 5, TOP_PRICE = 1e15;      // anything you type in to order costs 5 coins; the most you can ask for a thing
+    const ANY = 'any:';                         // an order's key for a thing typed in: 'any:' + its name
+    const nameOf = (k) => k.indexOf(ANY) === 0 ? k.slice(ANY.length) : PARTS[k].name.toLowerCase();
+    const priceOf = (k) => k.indexOf(ANY) === 0 ? ANY_PRICE : PARTS[k].price;
     let state = null, modal = null, run = null, crate = null, crateAt = null, saveClock = 0, dirty = false;
 
     function load() {
         if (state) return state;
         const v = Save.get('eng', null);
-        state = Object.assign({ project: null, stock: {}, orders: [], parcel: null, printing: null, built: 0, earned: 0 }, v && typeof v === 'object' ? v : {});
+        state = Object.assign({ project: null, stock: {}, orders: [], parcel: null, printing: null, built: 0, earned: 0, made: [] }, v && typeof v === 'object' ? v : {});
         return state;
     }
     const store = () => { Save.set('eng', state); dirty = false; };
@@ -114,7 +118,10 @@ window.Eng = (function () {
     }
     function pickUp() {
         const got = state.parcel.items, words = [];
-        Object.keys(got).forEach(k => { state.stock[k] = (state.stock[k] || 0) + got[k]; words.push(got[k] + ' ' + PARTS[k].name.toLowerCase() + (got[k] > 1 && k !== 'roll' ? 's' : '')); });
+        Object.keys(got).forEach(k => {
+            if (k.indexOf(ANY) === 0) { for (let i = 0; i < got[k]; i++) state.made.push({ name: nameOf(k), how: 'ordered' }); words.push(got[k] + ' ' + nameOf(k)); return; }
+            state.stock[k] = (state.stock[k] || 0) + got[k]; words.push(got[k] + ' ' + nameOf(k) + (got[k] > 1 && k !== 'roll' ? 's' : ''));
+        });
         state.parcel = null; store(); hideCrate();
         UI.toast('You picked up the parts box: ' + words.join(', ') + '.', 5000);
     }
@@ -210,7 +217,7 @@ window.Eng = (function () {
         // the printer runs on while you are away
         if (state.printing && state.printing.left > 0) {
             state.printing.left -= dt; dirty = true;
-            if (state.printing.left <= 0) { state.printing.left = 0; UI.toast('The 3D printer has finished a part. Take it out at the printer.', 5000); store(); }
+            if (state.printing.left <= 0) { state.printing.left = 0; UI.toast('The 3D printer has finished ' + (state.printing.name ? 'your ' + state.printing.name : 'a part') + '. Take it out at the printer.', 5000); store(); }
         }
         // orders: the clock, then the truck or the box at the door
         const pl = place();
@@ -276,6 +283,24 @@ window.Eng = (function () {
             if (readyToBuild()) h += '<p style="color:#7fe08a"><b>Everything is here: BUILD IT at the workbench!</b></p>';
             h += '<p><button class="toggle-btn" id="eng-quit">GIVE UP THIS PROJECT</button></p>';
         }
+        // print anything, order anything, and sell what you made for the price you say
+        const box = 'padding:8px;font-size:16px;border-radius:8px;border:1px solid #556;background:#0f1520;color:#fff';
+        const pr = state.printing;
+        h += '<hr style="border-color:#334"><p><b>3D PRINT ANYTHING</b> (no project needed). One plastic roll and 2 minutes. You have <b>' + has('roll') + '</b> plastic roll' + (has('roll') === 1 ? '' : 's') + (coming('roll') ? ', ' + coming('roll') + ' coming' : '') + '.</p>';
+        if (pr) h += '<p style="color:#ffd21e">The printer is ' + (pr.left > 0 ? 'printing ' + (pr.name ? 'your ' + esc(pr.name) : 'a part') + ': ' + Math.ceil(pr.left) + ' s left.' : 'done: take ' + (pr.name ? 'your ' + esc(pr.name) : 'the part') + ' out at the printer.') + '</p>';
+        else h += '<p><input id="eng-print-name" maxlength="30" placeholder="What to print: a dragon, a phone stand..." style="width:62%;' + box + '"> '
+                + (has('roll') ? '<button class="toggle-btn" id="eng-print" style="background:#ff7a1a;color:#fff">PRINT IT</button>' : '<button class="toggle-btn" id="eng-roll" style="background:#1b6fd6;color:#fff">ORDER A PLASTIC ROLL: ' + (PARTS.roll.price + TRUCK_FEE) + '</button>') + '</p>';
+        h += '<p><b>ORDER ANYTHING</b>: type it and the truck brings it (' + ANY_PRICE + ' coins + ' + TRUCK_FEE + ' for the truck).</p>'
+           + '<p><input id="eng-any-name" maxlength="30" placeholder="What to order: a computer, a camera..." style="width:62%;' + box + '"> <button class="toggle-btn" id="eng-any" style="background:#1b6fd6;color:#fff">ORDER IT</button></p>';
+        if (!p) {                                            // (with a project its own lines above say this)
+            const o = state.orders[0];
+            if (run) h += '<p>The parts truck is in your street.</p>'; else if (o) h += '<p>The parts truck comes in ' + Math.max(0, Math.ceil(o.left)) + ' s.</p>';
+            if (state.parcel) h += '<p style="color:#ffd21e">A parts box is waiting at your building\'s door: walk up to it.</p>';
+        }
+        if (state.made.length) {
+            h += '<p><b>MY THINGS</b>: type the price you want and sell.</p>';
+            state.made.forEach((m, i) => { h += '<p>' + esc(m.name) + ' <span style="color:#9fb3c8">(' + (m.how === 'ordered' ? 'ordered' : '3D printed') + ')</span> <input data-price="' + i + '" inputmode="numeric" maxlength="16" placeholder="coins" style="width:110px;' + box + '"> <button class="toggle-btn" data-sell="' + i + '" style="background:#1f9d55;color:#fff">SELL</button></p>'; });
+        }
         if (!Job.state().key) h += '<p style="color:#ffb35a">You have no building: rent one from the JOB button first, so the truck knows where to bring the parts.</p>';
         body.innerHTML = h;
         const on = (id, f) => { const e = body.querySelector('#' + id); if (e) e.onclick = f; };
@@ -286,12 +311,29 @@ window.Eng = (function () {
             UI.toast('A new project: ' + n + '! Order the parts on the list.', 4000);
         });
         on('eng-all', () => order(ORDER.reduce((m, k) => { if (wanted(k)) m[k] = wanted(k); return m; }, {})));
-        on('eng-quit', () => { state.project = null; if (state.printing) state.printing = null; store(); render(); UI.toast('Project given up. The parts you have stay in your building.', 3500); });
+        on('eng-quit', () => { state.project = null; if (state.printing && !state.printing.name) state.printing = null; store(); render(); UI.toast('Project given up. The parts you have stay in your building.', 3500); });
         body.querySelectorAll('[data-one]').forEach(b => b.onclick = () => order({ [b.dataset.one]: 1 }));
+        const typed = (id) => { const e = body.querySelector('#' + id); return e ? e.value.trim().replace(/[<>]/g, '') : ''; };
+        on('eng-print', () => {
+            const n = typed('eng-print-name');
+            if (!n) { UI.toast('Type what to print first.', 2500); return; }
+            if (state.printing || !has('roll')) return;
+            state.stock.roll--; state.printing = { left: PRINT_TIME, name: n }; store(); render();
+            UI.toast('The 3D printer is printing your ' + n + ': 2 minutes. It goes on while you are away.', 4500);
+        });
+        on('eng-roll', () => order({ roll: 1 }));
+        on('eng-any', () => { const n = typed('eng-any-name'); if (!n) { UI.toast('Type what to order first.', 2500); return; } order({ [ANY + n]: 1 }); });
+        body.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => {
+            const i = +b.dataset.sell, m = state.made[i], text = body.querySelector('[data-price="' + i + '"]').value.replace(/[, ]/g, ''), pay = Math.floor(Number(text));
+            if (!m) return;
+            if (!text || !(pay >= 0) || pay > TOP_PRICE) { UI.toast('Type the price in coins: a number, up to a thousand trillion.', 3500); return; }
+            state.made.splice(i, 1); Game.addCoins(pay); state.earned += pay; store(); render();
+            UI.toast('A buyer paid ' + pay.toLocaleString() + ' coins for your ' + m.name + '!', 5000);
+        });
     }
     function order(items) {
         if (!Job.state().key) { UI.toast('Rent a building first (JOB button): the truck needs somewhere to bring the parts.', 4000); return; }
-        const cost = Object.keys(items).reduce((s, k) => s + items[k] * PARTS[k].price, 0) + TRUCK_FEE;
+        const cost = Object.keys(items).reduce((s, k) => s + items[k] * priceOf(k), 0) + TRUCK_FEE;
         if (!Object.keys(items).length) return;
         if (Game.state.coins < cost) { UI.toast('That costs ' + cost + ' coins. You have ' + Math.floor(Game.state.coins) + '.', 3500); return; }
         Game.addCoins(-cost);
@@ -327,15 +369,18 @@ window.Eng = (function () {
         // the printer
         room.actions.push({ x: 1.6, z: 1.0, reach: 1.2, get label() {
             const pr = state.printing;
-            if (pr) return pr.left > 0 ? 'PRINTING: ' + Math.floor(pr.left / 60) + ':' + String(Math.ceil(pr.left) % 60).padStart(2, '0') + ' LEFT' : 'TAKE THE PART OUT';
-            if (!p() || p().built || p().printed >= p().need.printed) return '3D PRINTER';
+            if (pr) return pr.left > 0 ? 'PRINTING: ' + Math.floor(pr.left / 60) + ':' + String(Math.ceil(pr.left) % 60).padStart(2, '0') + ' LEFT' : pr.name ? 'TAKE OUT YOUR ' + pr.name.toUpperCase().slice(0, 16) : 'TAKE THE PART OUT';
+            if (!p() || p().built || p().printed >= p().need.printed) return '3D PRINT ANYTHING';
             return has('roll') ? 'PRINT A PART (2 MIN)' : 'NEED A PLASTIC ROLL';
         }, run: () => {
             const pr = state.printing;
             if (pr && pr.left > 0) { UI.toast('Printing, layer by layer... ' + Math.ceil(pr.left) + ' s left. You can go and come back.', 3000); return; }
+            if (pr && pr.name) {                                   // a thing of your own: it goes to MY THINGS, to sell at your price
+                state.printing = null; state.made.push({ name: pr.name, how: 'printed' }); store();
+                UI.toast('You took your ' + pr.name + ' out of the printer. Sell it at the printer or the desk, for the price you want.', 5000); return;
+            }
             if (pr) { state.printing = null; if (p()) p().printed++; store(); UI.toast('You took the part out: ' + (p() ? p().printed + ' of ' + p().need.printed + ' printed parts.' : 'it goes on the shelf.'), 4000); return; }
-            if (!p()) { UI.toast('Start a project at the desk first.', 3000); return; }
-            if (p().built || p().printed >= p().need.printed) { UI.toast('All the printed parts for this project are made.', 3000); return; }
+            if (!p() || p().built || p().printed >= p().need.printed) { E.open(); return; }     // no project's part to print: type in anything
             if (!has('roll')) { UI.toast('No plastic roll: order some at the desk (MY PROJECT).', 3500); return; }
             state.stock.roll--; state.printing = { left: PRINT_TIME }; store();
             UI.toast('The 3D printer is printing a part for ' + p().name + ': 2 minutes. It goes on while you are away.', 4500);
