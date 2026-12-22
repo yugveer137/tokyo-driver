@@ -1715,6 +1715,19 @@
         const roofY = opts.passenger ? 1.3 : 1.12;                           // (from the back seat a roof this low left a slit of a windscreen)
         _iv.box(g, 1.9, 0.04, 0.8, _iv.mat(0x1c1e22), 0, roofY, 0.15);       // headliner
         _iv.box(g, 1.9, 0.08, 0.1, _iv.mat(0x1c1e22), 0, roofY - 0.02, 0.5); // windscreen header
+        // windscreen wipers (the owner asked, Dec 2026): two arms lying along the foot of the glass,
+        // which car.js sweeps across it when it rains. Each foot leans back with the glass, so its
+        // arm turns in the plane of the windscreen. They are beyond everything else in the cabin,
+        // so they are drawn first (tier -1) and the dash and the screens cover them.
+        const rubber = _iv.mat(0x08090a);
+        g.userData.wipers = [-0.72, 0.02].map(x => {                          // (the driver's side and the middle)
+            const foot = new THREE.Group(); foot.position.set(x, 0.55, 0.93); foot.rotation.x = -0.5;
+            const arm = new THREE.Group(); foot.add(arm);
+            _iv.box(arm, 0.014, 0.5, 0.012, rubber, 0, 0.25, 0).userData.tier = -1;    // the arm
+            _iv.box(arm, 0.032, 0.42, 0.01, rubber, 0, 0.31, 0).userData.tier = -1;    // the blade
+            arm.rotation.z = 1.5;                                               // (at rest: lying toward the passenger's side)
+            g.add(foot); return arm;
+        });
         if (opts.passenger) backSeatView(g, dark, leather, opts.passenger, roofY);
     }
     // An Uber is seen from the back seat (the owner: "you're not driving the Uber, the person
