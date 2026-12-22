@@ -335,6 +335,14 @@ window.Car = (function () {
         UI.toast('BOOST! Ten seconds of extra power', 2000);
     };
     let wipe = 0;                         // where the wipers are in their sweep, 0..1
+    const WIPE_TIME = [1.2, 2.0, 1.2, 0.65];   // seconds a sweep: by themselves in rain, then speeds 1, 2, 3
+    C.wipers = 0;                         // 0 = by themselves when it rains, 1..3 = on at that speed
+    // the WIPERS side button: AUTO, 1, 2, 3 and round again
+    C.nextWipers = function () {
+        C.wipers = (C.wipers + 1) % 4;
+        const b = document.getElementById('wipers-btn'); if (b) b.textContent = C.wipers ? 'WIPERS: ' + C.wipers : 'WIPERS: AUTO';
+        UI.toast(C.wipers ? 'Wipers on, speed ' + C.wipers + (C.view === 'cockpit' ? '' : ' (press C to see them from inside)') : 'Wipers go by themselves when it rains', 2200);
+    };
     function updateCockpitExtras(dt) {
         if (C.boost.active > 0) C.boost.active = Math.max(0, C.boost.active - dt);
         if (C.boost.cooldown > 0) C.boost.cooldown = Math.max(0, C.boost.cooldown - dt);
@@ -351,11 +359,12 @@ window.Car = (function () {
         if (u.crystal) { const want = (C.mph < 1 && !keys.fwd && !keys.back) ? 0 : Math.PI; u.crystal.rotation.x += (want - u.crystal.rotation.x) * Math.min(1, dt * 4); }
         if (u.boostBtn) u.boostBtn.material.color.setHex(C.boost.active > 0 ? (Math.floor(performance.now() / 150) % 2 ? 0xff5566 : 0x7a0010) : C.boost.cooldown > 0 ? 0x5a1a20 : 0x8fa3b8);
         if (u.steeringWheelSpin) u.steeringWheelSpin.rotation.z = steer * 2.5;
-        // the wipers go while it rains: up the glass and back every 1.2 s, and when the rain
-        // stops they finish the sweep they are on and lie down
+        // the wipers: by themselves (C.wipers 0) they go while it rains, up the glass and back
+        // every 1.2 s; the WIPERS button sets them going at speed 1, 2 or 3 whatever the weather.
+        // Turned off, or when the rain stops, they finish the sweep they are on and lie down
         if (u.wipers) {
-            const wet = !!window.Sky && Sky.rain > 0.1;
-            if (wet || wipe > 0) { wipe += dt / 1.2; if (wipe >= 1) wipe = wet ? wipe - 1 : 0; }
+            const wet = C.wipers > 0 || (!!window.Sky && Sky.rain > 0.1);
+            if (wet || wipe > 0) { wipe += dt / WIPE_TIME[C.wipers || 0]; if (wipe >= 1) wipe = wet ? wipe - 1 : 0; }
             const up = 0.5 - 0.5 * Math.cos(wipe * Math.PI * 2);                // 0 lying down .. 1 upright
             u.wipers.forEach(w => { w.rotation.z = 1.5 - 1.62 * up; });
         }
