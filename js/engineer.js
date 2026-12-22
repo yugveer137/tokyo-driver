@@ -298,8 +298,13 @@ window.Eng = (function () {
             if (state.parcel) h += '<p style="color:#ffd21e">A parts box is waiting at your building\'s door: walk up to it.</p>';
         }
         if (state.made.length) {
-            h += '<p><b>MY THINGS</b>: type the price you want and sell.</p>';
-            state.made.forEach((m, i) => { h += '<p>' + esc(m.name) + ' <span style="color:#9fb3c8">(' + (m.how === 'ordered' ? 'ordered' : '3D printed') + ')</span> <input data-price="' + i + '" inputmode="numeric" maxlength="16" placeholder="coins" style="width:110px;' + box + '"> <button class="toggle-btn" data-sell="' + i + '" style="background:#1f9d55;color:#fff">SELL</button></p>'; });
+            h += '<p><b>MY THINGS</b>: type the price you want and sell. With two things or more you can attach one to another first: pick it in the list and press ATTACH.</p>';
+            state.made.forEach((m, i) => {
+                // attaching: the other things you have, to fix onto this one
+                const others = state.made.map((o, j) => j === i ? '' : '<option value="' + j + '">' + esc(o.name) + '</option>').join('');
+                const join = others ? ' <select data-pick="' + i + '" style="max-width:150px;' + box + '">' + others + '</select> <button class="toggle-btn" data-join="' + i + '" style="background:#8a5ad6;color:#fff">ATTACH</button>' : '';
+                h += '<p>' + esc(m.name) + ' <span style="color:#9fb3c8">(' + (m.how === 'ordered' ? 'ordered' : m.how === 'built' ? 'your build' : '3D printed') + ')</span>' + join + '<br><input data-price="' + i + '" inputmode="numeric" maxlength="16" placeholder="coins" style="width:110px;' + box + '"> <button class="toggle-btn" data-sell="' + i + '" style="background:#1f9d55;color:#fff">SELL</button></p>';
+            });
         }
         if (!Job.state().key) h += '<p style="color:#ffb35a">You have no building: rent one from the JOB button first, so the truck knows where to bring the parts.</p>';
         body.innerHTML = h;
@@ -323,6 +328,14 @@ window.Eng = (function () {
         });
         on('eng-roll', () => order({ roll: 1 }));
         on('eng-any', () => { const n = typed('eng-any-name'); if (!n) { UI.toast('Type what to order first.', 2500); return; } order({ [ANY + n]: 1 }); });
+        // ATTACH: the thing picked in the list is fixed onto this one, and the two are one thing to sell
+        body.querySelectorAll('[data-join]').forEach(b => b.onclick = () => {
+            const i = +b.dataset.join, j = +body.querySelector('[data-pick="' + i + '"]').value, m = state.made[i], o = state.made[j];
+            if (!m || !o || i === j) return;
+            m.name = (m.name + (m.how === 'built' ? ' and ' : ' with ') + o.name).slice(0, 120); m.how = 'built';
+            state.made.splice(j, 1); store(); render();
+            UI.toast('Attached! You now have a ' + m.name + '.', 4500);
+        });
         body.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => {
             const i = +b.dataset.sell, m = state.made[i], text = body.querySelector('[data-price="' + i + '"]').value.replace(/[, ]/g, ''), pay = Math.floor(Number(text));
             if (!m) return;
