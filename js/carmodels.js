@@ -1723,8 +1723,9 @@
         g.userData.wipers = [-0.72, 0.02].map(x => {                          // (the driver's side and the middle)
             const foot = new THREE.Group(); foot.position.set(x, 0.55, 0.93); foot.rotation.x = -0.5;
             const arm = new THREE.Group(); foot.add(arm);
-            _iv.box(arm, 0.014, 0.5, 0.012, rubber, 0, 0.25, 0).userData.tier = -1;    // the arm
-            _iv.box(arm, 0.032, 0.42, 0.01, rubber, 0, 0.31, 0).userData.tier = -1;    // the blade
+            _iv.box(arm, 0.012, 0.52, 0.012, rubber, 0, 0.26, 0).userData.tier = -1;   // the thin arm from the pivot
+            _iv.box(arm, 0.03, 0.05, 0.014, rubber, 0, 0.52, 0).userData.tier = -1;     // where it holds the blade
+            _iv.box(arm, 0.02, 0.7, 0.01, rubber, 0.012, 0.52, 0).userData.tier = -1;   // the long blade, held at its middle: it reaches right across the glass
             arm.rotation.z = 1.5;                                               // (at rest: lying toward the passenger's side)
             g.add(foot); return arm;
         });
