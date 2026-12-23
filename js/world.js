@@ -10,7 +10,7 @@ window.World = (function () {
     const CHUNK = 400, LOAD_DIST = 1400, DROP_DIST = 2400;
     const MUSEUM_LAT = 136;           // the middle of the Tech Museum's building, this far out from Highway 236
     const COLLECTOR_LAT = 48;         // collector avenue runs this far beside the freeway centreline
-    const LANE_R = () => Road.types.freeway.median / 2 + Road.types.freeway.laneW * 2.5;   // rightmost lane
+    const LANE_R = () => Road.types.freeway.median / 2 + Road.types.freeway.laneW * (Road.types.freeway.lanes - 0.5);   // rightmost lane
     const UP = new THREE.Vector3(0, 1, 0);
     const bridgeTargets = new Set(CITIES.filter(c => c.bridge).map(c => c.bridge.to));   // east-bay cities a bridge lands in
     // How far past a city its forward U-turn loop leaves the freeway. 1300, so that its merge

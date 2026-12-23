@@ -12,7 +12,7 @@ window.Sky = (function () {
 
     const C = (hex) => new THREE.Color(hex);
     const col = {
-        topDay: C(0x2f6fd6), topNight: C(0x05081a),
+        topDay: C(0x1f5ed0), topNight: C(0x05081a),
         horDay: C(0xcfe6ff), horNight: C(0x121833), dusk: C(0xff8a3a),
         botDay: C(0x8fb3d9), botNight: C(0x05060c),
         sunHigh: C(0xfff6e0), sunLow: C(0xffb060),

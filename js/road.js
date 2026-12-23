@@ -12,9 +12,12 @@ window.Road = (function () {
     let scene, world;
     const UP = new THREE.Vector3(0, 1, 0);
 
-    // Cross-section presets (widths in world units; a lane is 3.6)
+    // Cross-section presets (widths in world units; a lane is 3.6). The freeway has four lanes
+    // each way, like the one in the Unreal game (the owner asked, Dec 2026; it had three of 3.6 m
+    // and a 2.4 m shoulder): narrower lanes and shoulder, so the deck is as wide as it was
+    // (28.4 m) and nothing beside a freeway had to move.
     R.types = {
-        freeway: { lanes: 3, laneW: 3.6, shoulder: 2.4, median: 2.0, twoWay: true, barriers: true, deck: true },
+        freeway: { lanes: 4, laneW: 3.15, shoulder: 0.6, median: 2.0, twoWay: true, barriers: true, deck: true },
         ramp:    { lanes: 1, laneW: 5.6, shoulder: 2.1, median: 0,   twoWay: false, barriers: true, deck: true },
         street:  { lanes: 1, laneW: 3.6, shoulder: 0.4, median: 0,   twoWay: true, barriers: false, deck: false },
         avenue:  { lanes: 2, laneW: 3.5, shoulder: 0.5, median: 1.2, twoWay: true, barriers: false, deck: false }
@@ -38,10 +41,11 @@ window.Road = (function () {
         // Asphalt the way it really looks: a mid-grey base, large soft tonal patches, fine
         // aggregate speckle, tar-filled cracks, and darker worn tracks where the wheels run.
         if (window.Tex && Tex.photo && Tex.photo.asphalt) {
-            // real asphalt photo (CC0) tiled at about 8 units per tile, darkened a little
+            // real asphalt photo (CC0) tiled at about 8 units per tile, darkened a little: more on
+            // the freeways and ramps, which are dark new asphalt like the freeway in the Unreal game
             const pat = ctx.createPattern(Tex.photo.asphalt, 'repeat');
             ctx.save(); ctx.scale(8 * pxPerUnit / 1024, 8 * pxPerUnit / 1024); ctx.fillStyle = pat; ctx.fillRect(0, 0, w / (8 * pxPerUnit / 1024), h / (8 * pxPerUnit / 1024)); ctx.restore();
-            ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = t.deck ? 'rgba(0,0,0,0.62)' : 'rgba(0,0,0,0.42)'; ctx.fillRect(0, 0, w, h);
             const bpat = bctx.createPattern(Tex.photo.asphalt, 'repeat');
             bctx.save(); bctx.scale(8 * pxPerUnit / 1024, 8 * pxPerUnit / 1024); bctx.fillStyle = bpat; bctx.fillRect(0, 0, w / (8 * pxPerUnit / 1024), h / (8 * pxPerUnit / 1024)); bctx.restore();
         } else {
@@ -591,10 +595,15 @@ window.Road = (function () {
     // freeway: +1 = toward increasing s (northbound), -1 = the other carriageway. Lateral
     // offsets are measured from the freeway's edge (hw); the freeway is on the ramp's left.
     // The peel-off profile stays near deck height until lateral 32 so it clears the railway.
-    const PEEL = [[-40, 'rw0.6', 0.03], [40, 'rw1.4', 0.03], [100, 0.6, 0.03], [160, 5.0, -0.3], [220, 20.0, -0.9], [280, 32.0, -1.6]];
+    // (the first two points are by the freeway's outer lane, wherever that is: 'lane' + metres)
+    const PEEL = [[-40, 'lane-0.1', 0.03], [40, 'lane+0.7', 0.03], [100, 0.6, 0.03], [160, 5.0, -0.3], [220, 20.0, -0.9], [280, 32.0, -1.6]];
+    // how far along a ramp its wall on the freeway's side is left out: to where that wall stands
+    // clear of the outer lane (it was 170 when the freeway had a 2.4 m shoulder for it to start in)
+    const OPEN = 200;
     function peelPoint(fw, sBase, dir, k, lat, dy) {
-        const rw = widthOf(R.types.ramp) / 2, hw = fw.width / 2;
-        const l = lat === 'rw0.6' ? -rw + 0.6 : lat === 'rw1.4' ? -rw + 1.4 : lat;
+        const hw = fw.width / 2, t = fw.typeDef;
+        const outer = t.median / 2 + t.laneW * (t.lanes - 0.5) - hw;          // the outer lane's middle, from the edge
+        const l = lat === 'lane-0.1' ? outer - 0.1 : lat === 'lane+0.7' ? outer + 0.7 : lat;
         const f = R.at(fw, sBase + dir * k, dir * (hw + l), 0); f.p.y += dy; return f.p;
     }
 
@@ -620,7 +629,7 @@ window.Road = (function () {
         pts.push(end); pts.push(tail);
         if (!opts.keepY) clearTerrain(pts, 3, pts.length - 2);
         const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
-        const rec = R.build({ type: 'ramp', curve, name: name || 'exit', segLen: 6, hugTerrain: true, gapsLeft: [[0, 170]], openEnd: 45, flushEnd: !opts.keepY });
+        const rec = R.build({ type: 'ramp', curve, name: name || 'exit', segLen: 6, hugTerrain: true, gapsLeft: [[0, OPEN]], openEnd: 45, flushEnd: !opts.keepY });
         rec.isExit = true; rec.from = fw; rec.s0 = s0; rec.dir = dir;
         return rec;
     };
@@ -646,7 +655,7 @@ window.Road = (function () {
         if (!opts.keepY) clearTerrain(pts, 2, pts.length - 5);
         const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
         const len = curve.getLength();
-        const rec = R.build({ type: 'ramp', curve, name: name || 'onramp', segLen: 6, hugTerrain: true, gapsLeft: [[len - 170, len]], openStart: 45, flushStart: !opts.keepY });
+        const rec = R.build({ type: 'ramp', curve, name: name || 'onramp', segLen: 6, hugTerrain: true, gapsLeft: [[len - OPEN, len]], openStart: 45, flushStart: !opts.keepY });
         rec.isOnramp = true; rec.from = fw; rec.s1 = s1; rec.dir = dir;
         return rec;
     };
@@ -668,7 +677,7 @@ window.Road = (function () {
         clearTerrain(pts, 3, pts.length - 4);
         const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
         const len = curve.getLength();
-        const rec = R.build({ type: 'ramp', curve, name: name || 'U-turn', segLen: 6, hugTerrain: true, gapsLeft: [[0, 170], [len - 170, len]] });
+        const rec = R.build({ type: 'ramp', curve, name: name || 'U-turn', segLen: 6, hugTerrain: true, gapsLeft: [[0, OPEN], [len - OPEN, len]] });
         rec.isExit = true; rec.isOnramp = true; rec.isUturn = true; rec.from = fw; rec.s0 = sU; rec.s1 = sU; rec.dir = dir; rec.mergeDir = -dir;
         R.removePiersNear(fw, rec);
         return rec;
