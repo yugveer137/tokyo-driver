@@ -18,6 +18,7 @@ window.Job = (function () {
     // houses, if you say engineer it gives you a building). A realtor needs no building and pays no
     // rent: he gets houses to sell. Every other kind gets a building set up for it.
     const KINDS = [
+        { kind: 'police', re: /police|\bcop|officer|sheriff|detective|trooper/i },
         { kind: 'realtor', re: /realt|real estate|estate agent|property|house|home/i },
         { kind: 'pilot', re: /pilot|\bfly|flight|aviat|airline|airplane|plane|\bjet/i, label: 'FLY LEVEL 1', pay: 40, what: 'Flight school' },
         { kind: 'engineer', re: /engineer|robot|tech|code|coder|program|software|scien|lab|invent|build/i, label: 'BUILD A ROBOT', pay: 35, what: 'Engineering lab' },
@@ -76,6 +77,7 @@ window.Job = (function () {
         if (!body) return;
         coins.textContent = Math.floor(Game.state.coins) + ' coins';
         let h = '';
+        if (st && st.name && kindOf(st.name).kind === 'police') { policePanel(body); wireTabs(body); return; }
         if (st && st.name && kindOf(st.name).kind === 'realtor') { realtorPanel(body); wireTabs(body); return; }
         if (!st || !st.name) {
             h = '<p>What is your job? Type anything: a pizza shop, a car wash, a tech company...</p>'
@@ -105,7 +107,7 @@ window.Job = (function () {
         body.innerHTML = tabs() + h;
         wireTabs(body);
         const $ = (id) => document.getElementById(id);
-        if ($('job-save')) $('job-save').onclick = () => { const n = $('job-name').value.trim().replace(/[<>]/g, ''); if (!n) { UI.toast('Type your job first', 2000); return; } st = { name: n }; store(); const k = kindOf(n); UI.toast(k.kind === 'realtor' ? 'A realtor! You need no building: here are houses to sell.' : 'A job as ' + n + ': you get a ' + k.what.toLowerCase() + '. Now rent a building for it.', 4500); J.render(); };
+        if ($('job-save')) $('job-save').onclick = () => { const n = $('job-name').value.trim().replace(/[<>]/g, ''); if (!n) { UI.toast('Type your job first', 2000); return; } st = { name: n }; store(); const k = kindOf(n); UI.toast(k.kind === 'police' ? 'A police officer! You need no building: get your car at a police station.' : k.kind === 'realtor' ? 'A realtor! You need no building: here are houses to sell.' : 'A job as ' + n + ': you get a ' + k.what.toLowerCase() + '. Now rent a building for it.', 4500); J.render(); };
         if ($('job-rename')) $('job-rename').onclick = () => { st = null; store(); J.render(); };
         body.querySelectorAll('[data-see]').forEach(b => b.onclick = () => { const o = offered[+b.dataset.see]; UI.closeModals(); SelfDrive.setPin(o.pl.p.clone(), 'The ' + o.pl.name.toLowerCase() + ' building for rent'); UI.toast('It is on your map. Its door has the ' + o.pl.name + ' board over it.', 4000); });
         body.querySelectorAll('[data-rent]').forEach(b => b.onclick = () => rent(offered[+b.dataset.rent]));
@@ -147,6 +149,25 @@ window.Job = (function () {
     J.working = () => !!shift;
     // a flying lesson landed well (pilot.js): the pay, and the rest before the next one
     J.lessonPaid = function (n) { Game.addCoins(n); const p = J.find('pilot') || st; if (p) { p.earned = (p.earned || 0) + n; store(); } restUntil = performance.now() + REST * 1000; };
+
+    // ---------- a police officer: a car from the station instead of a building (officer.js) ----------
+    function policePanel(body) {
+        const duty = window.Officer && Officer.onDuty();
+        let h = '<p>You are a <b>police officer</b> (' + esc(st.name) + '): no building and no rent.</p>'
+          + '<p>' + (duty ? 'You have a <b>police car</b>. Drive up to any car or anybody walking and press the blue <b>CATCH</b> button, then stop beside the red arrow until the ticket is written: 30 coins for a car, 20 for a person. Give the car back at any police station door.'
+                          : 'Go to a <b>police station</b> (every city and town has one, beside the road that runs along the freeway), walk up to its door and press <b>GET A POLICE CAR</b>. Then you can catch anybody you want.') + '</p>'
+          + '<p>Caught so far: ' + (st.count || 0) + ' · Earned: <b>' + Math.floor(st.earned || 0) + ' coins</b></p>'
+          + '<p><button class="toggle-btn" id="job-station">SHOW ME THE NEAREST POLICE STATION</button> <button class="toggle-btn" id="job-rename">CHANGE MY JOB</button></p>';
+        body.innerHTML = tabs() + h;
+        document.getElementById('job-station').onclick = () => {
+            const s = window.Officer && Officer.nearestStation(); if (!s) return;
+            UI.closeModals(); SelfDrive.setPin(s.at.clone(), 'The police station in ' + s.city.name);
+            UI.toast('The police station in ' + s.city.name + ' is on your map. It has POLICE on the wall.', 4500);
+        };
+        document.getElementById('job-rename').onclick = () => { if (window.Officer && Officer.onDuty()) Officer.giveBack(); st = null; store(); J.render(); };
+    }
+    // pay for a piece of work done outside a building (a caught car: officer.js)
+    J.paid = function (kind, n) { const s = J.find(kind); Game.addCoins(n); if (s) { s.earned = (s.earned || 0) + n; s.count = (s.count || 0) + 1; store(); } };
 
     // ---------- a realtor: houses to sell instead of a building ----------
     // Three listings at a time, houses for sale in the city you were nearest when you looked

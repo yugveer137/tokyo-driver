@@ -220,7 +220,7 @@ window.Police = (function () {
             let want = limit / CFG.MPH;
             if (gap > -4 && gap < 70) want = Math.min(want, Math.max(0, Car.mph / CFG.MPH + (gap - 14) * 0.6));
             c.speed += (want - c.speed) * Math.min(1, dt * (want < c.speed ? 3 : 1));
-            if (Car.mph > limit + OVER && Math.abs(gap) < 220 && !(window.SelfDrive && SelfDrive.active)) { /* (the self-driving Waymo's 200 mph is the robot's, not yours) */ P.state = 'chase'; c.t = 0; UI.toast('POLICE! You were doing ' + Math.round(Car.mph) + ' in a ' + limit + '. Pull over or outrun them.', 3500); }
+            if (Car.mph > limit + OVER && Math.abs(gap) < 220 && !(Car.data && Car.data.isPoliceCar) && !(window.SelfDrive && SelfDrive.active)) { /* (the self-driving Waymo's 200 mph is the robot's, not yours) */ P.state = 'chase'; c.t = 0; UI.toast('POLICE! You were doing ' + Math.round(Car.mph) + ' in a ' + limit + '. Pull over or outrun them.', 3500); }
             if (Math.abs(gap) > 600) remove();                                   // drifted out of sight: off duty
         } else if (P.state === 'chase') {
             // close in fast from far back, ease off close behind, and back up if it overshoots

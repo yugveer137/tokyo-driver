@@ -137,7 +137,7 @@ window.Car = (function () {
         if (window.Models && Models.ready) {
             const ch = CarModels.chassis(data.id);
             const lift = t.points[0][1] - t.rest - t.radius;                             // the wheel contact line, below the chassis origin
-            group = Models.car(Models.nameFor(data), data.bodyColor || data.color, ch.half[2] * 2 + 0.5, { lift, width: t.half.x * 2 + 0.3 });
+            group = Models.car(Models.nameFor(data), data.bodyColor || data.color, ch.half[2] * 2 + 0.5, { lift, width: t.half.x * 2 + 0.3, keepColors: data.keepColors });
         } else group = (window.CarModels && CarModels.buildBody) ? CarModels.buildBody(data.id) : placeholderBody(data);
         if (data.isWaymo) {                                                  // the roof dome with the spinning lidar, and the fender sensors
             const black = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.5 });

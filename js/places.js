@@ -1192,6 +1192,8 @@ window.Places = (function () {
         if (friend) return { label: 'GO INTO ' + String(friend.name).toUpperCase() + "'S HOUSE", run: () => enterFriend(friend) };
         const listing = window.Job && Job.listingNear(Walk.pos);              // (a realtor at one of his listings' doors: job.js)
         if (listing) return { label: 'SHOW THE HOUSE TO A BUYER', run: () => UI.toast(Job.show(listing), 3500) };
+        const station = window.Officer && Officer.prompt(Walk.pos);           // (a police officer at a station's door: officer.js)
+        if (station) return station;
         const pl = P.near(Walk.pos, REACH);
         if (pl) return { label: window.Job && Job.owns(pl) ? 'GO TO WORK: ' + Job.title() : 'GO INTO THE ' + (SAID[pl.name] || pl.name), run: () => enter(pl) };
         const c = Walk.rideOffer();                                         // another player's car right here: G rides along
