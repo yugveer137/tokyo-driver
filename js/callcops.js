@@ -15,6 +15,7 @@
 window.Call = (function () {
     const C = {};
     const REACH_CAR = 150, REACH_PED = 120, BEHIND = 9, TICKET = 5;
+    const PAY_CAR = 25, PAY_PED = 15;           // what you get when the police catch who you called them on
     const WHY_CAR = ['speeding', 'a broken tail light', 'not signalling', 'driving too close', 'a dirty number plate'];
     const WHY_PED = ['crossing on red', 'dropping litter', 'being too loud', 'walking in the road'];
     let job = null, modal = null, flash = 0;
@@ -152,7 +153,8 @@ window.Call = (function () {
                 game.scene.remove(job.man); Peds.dispose(job.man); job.man = null;
                 if (job.kind === 'car') t.hold = false; else Peds.release(t);
                 job.phase = 'leave'; job.t = 0;
-                UI.toast(job.kind === 'car' ? 'Ticket given. The driver may go.' : 'The officer let them go with a warning.', 3500);
+                const pay = job.kind === 'car' ? PAY_CAR : PAY_PED; Game.addCoins(pay);
+                UI.toast((job.kind === 'car' ? 'Ticket given. ' : 'The officer gave them a warning. ') + 'The police thank you for the call: +' + pay + ' coins.', 4500);
             }
         } else {
             // the police car waits a moment for the car in front to go, then drives off
@@ -188,7 +190,7 @@ window.Call = (function () {
         const body = modal.querySelector('#cops-body'), car = nearestCar(), ped = nearestPed();
         const people = window.Multiplayer && Multiplayer.people ? Multiplayer.people() : [];
         const row = (id, text, ok) => '<p><button class="toggle-btn" id="' + id + '" style="background:' + (ok ? '#1b4fd6' : '#39404d') + ';color:#fff;width:100%;text-align:left"' + (ok ? '' : ' disabled') + '>' + text + '</button></p>';
-        let h = '<p>Who do you want to call the police on? They get pulled over and a ticket.</p>';
+        let h = '<p>Who do you want to call the police on? They get pulled over, and you get coins when the police catch them: ' + PAY_CAR + ' for a car, ' + PAY_PED + ' for a person, and a player\'s ticket money.</p>';
         if (job) h += '<p style="color:#ffd21e">The police are on a call right now. Wait for them to finish.</p>';
         h += row('cops-car', car ? 'THE NEAREST CAR (' + Math.round(car.dist) + ' m away)' : 'NO CAR NEAR YOU', car && !job);
         h += row('cops-ped', ped ? 'THE NEAREST PERSON WALKING (' + Math.round(ped.dist) + ' m away)' : 'NOBODY WALKING NEAR YOU', ped && !job);

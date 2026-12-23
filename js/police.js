@@ -174,7 +174,7 @@ window.Police = (function () {
     // on any road. Stop and it is a ticket; get 500 m clear and you have lost them. Not more than
     // once a minute, so a friend cannot empty your pockets.
     let calledAt = -1e9;
-    P.calledBy = function (who) {
+    P.calledBy = function (who, from) {
         if (!Car.body || !Game.started || P.wanted || P.state === 'chase' || P.state === 'arrest' || performance.now() - calledAt < 60000) return;
         if ((window.Walk && Walk.active) || Car.handsOff || Car.towed || (window.Train && Train.riding)) { UI.toast(who + ' called the police on you, but you are not driving.', 4000); return; }
         calledAt = performance.now();
@@ -185,7 +185,7 @@ window.Police = (function () {
             const d = dirOnRoad(best.r, best.n);
             spawn(best.r, Math.max(0, Math.min(best.r.length, best.n.s - d * 140)), d);
         }
-        P.summoned = true; P.state = 'chase'; P.car.t = 0;
+        P.summoned = true; P.caller = from; P.state = 'chase'; P.car.t = 0;
         UI.toast(who + ' called the police on you! Pull over for a ticket, or outrun them.', 5000);
     };
     P.update = function (dt) {
@@ -232,7 +232,7 @@ window.Police = (function () {
             want = Math.max(-6, Math.min(140 / CFG.MPH, want));
             c.speed += (want - c.speed) * Math.min(1, dt * 2.5);
             const near = Math.abs(gap) < CATCH_DIST;
-            if (near && Car.mph < 12) { c.t += dt; if (c.t > 2) { if (P.wanted && window.Robbery) Robbery.onCaught(); else { const fine = Math.min(P.fine, Math.max(0, Game.state.coins)); Game.addCoins(-fine); UI.toast(P.summoned ? 'Pulled over. Your ticket: ' + fine + ' coins.' : 'Pulled over. Fine: ' + fine + ' coins. Keep it under the limit.', 4000); } remove(); return; } } else c.t = 0;
+            if (near && Car.mph < 12) { c.t += dt; if (c.t > 2) { if (P.wanted && window.Robbery) Robbery.onCaught(); else { const fine = Math.min(P.fine, Math.max(0, Game.state.coins)); Game.addCoins(-fine); if (P.summoned && fine >= 1 && window.Multiplayer) Multiplayer.payCaller(P.caller, fine); /* (the ticket money goes to whoever called) */ UI.toast(P.summoned ? 'Pulled over. Your ticket: ' + fine + ' coins.' : 'Pulled over. Fine: ' + fine + ' coins. Keep it under the limit.', 4000); } remove(); return; } } else c.t = 0;
             if (gap > LOSE_DIST) { if (P.wanted && window.Robbery) Robbery.onEscaped(); else { UI.toast('You outran the police!', 2500); if (!(window.SelfDrive && SelfDrive.active)) Game.addCoins(50); } remove(); return; }
         }
         if (!P.car) return;

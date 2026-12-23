@@ -308,6 +308,8 @@ window.Multiplayer = (function () {
     // callcops.js: who is in the room, and calling the police on one of them ({ t: 'cops', to })
     M.people = () => M.role ? people() : [];
     M.callCops = function (id) { if (!M.role || !cars[id]) return false; post({ t: 'cops', to: id }); return true; };
+    // the ticket you paid goes to the player who called the police on you (an ordinary gift of coins)
+    M.payCaller = function (id, amount) { if (M.role && (id === 'host' || cars[id])) post({ t: 'coins', to: id, amount: Math.floor(amount) }); };
     M.tell = function (id, text) { if (M.role && cars[id]) post({ t: 'msg', to: id, text }); };
     // what to call a player: the name they picked, else HOST or PLAYER 2, 3...
     const labelOf = (d) => cleanName(d.name) || (d.n === 1 ? 'HOST' : 'PLAYER ' + d.n);
@@ -478,7 +480,7 @@ window.Multiplayer = (function () {
     let unread = 0;
     function receive(note) {
         const who = cleanName(note.name) || 'A player';
-        if (note.t === 'cops') { if (window.Police) Police.calledBy(who); return; }   // (somebody called the police on you: callcops.js)
+        if (note.t === 'cops') { if (window.Police) Police.calledBy(who, note.from); return; }   // (somebody called the police on you: callcops.js)
         if (note.t === 'coins') {
             const n = Math.floor(Number(note.amount)); if (!(n >= 1 && n <= 1000000)) return;
             Game.addCoins(n);
