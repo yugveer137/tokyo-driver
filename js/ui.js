@@ -6,10 +6,11 @@ window.UI = (function () {
 
     const keyMap = { KeyW: 'fwd', ArrowUp: 'fwd', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'drift' };
 
-    // ---------- the free trial: a button that tells how long is left, and the end of it ----------
-    // Only someone playing on a free trial sees the button. When the time is up the game stops
-    // for them: their coins and cars are saved, a notice covers the screen, and the page loads
-    // again, where Save's money screen is waiting.
+    // ---------- the end of a new player's seven days ----------
+    // A new player's first seven days are free and nothing says so (the owner asked, Dec 2026:
+    // the button that told how long was left is never shown now). When the time is up the game
+    // stops for them: their coins and cars are saved, a notice covers the screen, and the page
+    // loads again, where Save's money screen is waiting.
     function timeLeft(ms) {
         const s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
         const n = (count, word) => count + ' ' + word + (count === 1 ? '' : 's');
@@ -22,7 +23,7 @@ window.UI = (function () {
         let showing = 0, ended = false;
         function refresh() {
             const t = Save.trial();
-            btn.style.display = t && Game.started ? 'block' : 'none';
+            btn.style.display = 'none';
             if (!t || ended) return;
             if (t.leftMs <= 0) {
                 ended = true;

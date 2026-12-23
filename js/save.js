@@ -239,6 +239,7 @@
         #pay-plans .plan b { display: block; font-size: 1.5rem; color: #00ff88; }
         #pay-plans .plan span { display: block; font-size: 0.72rem; color: #8aa; margin: 4px 0 8px; }
         #pay-plans .plan a { display: inline-block; font-size: 0.7rem; padding: 6px 8px; border-radius: 8px; background: #00e5ff22; color: #00e5ff; text-decoration: none; border: 1px solid #00e5ff55; }
+        #pay-other { width: 100%; margin-top: 14px; padding: 9px; border: 1px solid #35486a; border-radius: 10px; background: none; color: #8aa; font-family: monospace; font-size: 0.72rem; letter-spacing: 1px; cursor: pointer; }
         #trial7 { width: 100%; margin-top: 10px; padding: 12px; border: 1px solid #ffb34766; border-radius: 10px; font-family: monospace; font-weight: bold; letter-spacing: 1px; cursor: pointer; background: #2a2010; color: #ffb347; }
         #pay-after { display: none; margin-top: 18px; }
         #pay-after .pay-sub { margin: 0 0 10px; }
@@ -314,6 +315,17 @@
                 <div class="lg-yesno"><button id="lg-yes">YES</button><button id="lg-no">NO</button></div>
             </div>
         </div>
+        <div id="creator-side">
+            <button id="creator-btn">I AM CREATOR</button>
+            <div id="creator-box">
+                <label for="creator-input">Owner email</label>
+                <input id="creator-input" type="email" placeholder="owner email" autocomplete="off" />
+                <label for="creator-pass" style="margin-top:8px">Password</label>
+                <input id="creator-pass" type="password" placeholder="creator password" autocomplete="off" />
+                <button id="creator-go">ENTER</button>
+                <div id="creator-err"></div>
+            </div>
+        </div>
     `;
 
     const SPLASH_HTML = `
@@ -341,19 +353,8 @@
                    The owner writes back and sets the game up for you.</p>
                 <button id="copy-owner" class="toggle-btn">COPY THE OWNER'S EMAIL ADDRESS</button>
             </div>
-            <button id="trial7">HAVE A 7-DAY FREE TRIAL</button>
             <div id="pay-note"></div>
-        </div>
-        <div id="creator-side">
-            <button id="creator-btn">I AM CREATOR</button>
-            <div id="creator-box">
-                <label for="creator-input">Owner email</label>
-                <input id="creator-input" type="email" placeholder="owner email" autocomplete="off" />
-                <label for="creator-pass" style="margin-top:8px">Password</label>
-                <input id="creator-pass" type="password" placeholder="creator password" autocomplete="off" />
-                <button id="creator-go">ENTER</button>
-                <div id="creator-err"></div>
-            </div>
+            <button id="pay-other">SIGN IN AS SOMEBODY ELSE</button>
         </div>
     `;
 
@@ -559,6 +560,36 @@
             emailEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') codeEl.focus(); });
             codeEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') submit(); });
             setTimeout(function () { emailEl.focus(); }, 50);
+
+            // (the I AM CREATOR box is on this first screen now, not on the money screen: the owner asked, Dec 2026)
+            // Creator sign-in: the owner email plus the creator password, both checked by hash.
+            const box = gate.querySelector('#creator-box');
+            const input = gate.querySelector('#creator-input');
+            const passInput = gate.querySelector('#creator-pass');
+            const err = gate.querySelector('#creator-err');
+            gate.querySelector('#creator-btn').addEventListener('click', function () {
+                box.style.display = (box.style.display === 'block') ? 'none' : 'block';
+                if (box.style.display === 'block') input.focus();
+            });
+            // Be forgiving: only the letters and digits count, so capitals, spaces, the dots
+            // Gmail ignores anyway and even a missing @ (autofill drops it) all still sign in.
+            function norm(s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+            async function tryCreator() {
+                const emailOk = await sha256HexOf(norm(input.value)) === CREATOR_EMAIL_HASH;
+                const passOk = await sha256HexOf(passInput.value.replace(/\s+/g, '')) === CREATOR_PASS_HASH;
+                if (emailOk && passOk) {
+                    session.set({ type: 'creator', ts: Date.now() });
+                    try { localStorage.setItem(CREATOR_PASS_KEY, passInput.value.replace(/\s+/g, '')); } catch (e) {}   // (so the owner can look it up on this device: loginInfo)
+                    gate.remove();
+                    resolve();
+                } else {
+                    err.textContent = emailOk ? 'That password isn\'t right.' : 'That is not the owner email.';
+                    (emailOk ? passInput : input).select();
+                }
+            }
+            gate.querySelector('#creator-go').addEventListener('click', tryCreator);
+            input.addEventListener('keydown', function (e) { if (e.key === 'Enter') passInput.focus(); });
+            passInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryCreator(); });
         });
     }
 
@@ -572,6 +603,17 @@
     function trial() {
         if (isCreator() || readRaw(nsKey('paid2'), null) === 'yes' || readRaw(nsKey('trialUsed'), null) !== 'yes') return null;
         return { days: Number(readRaw(nsKey('trialDays'), 0)) || 0, leftMs: trialLeftMs() };
+    }
+
+    // A new player's seven days (the owner asked, Dec 2026: no money screen at the start, you
+    // sign in and drive, "but don't tell anybody"): they start by themselves the first time an
+    // account gets past the sign-in, nothing on the screen says so, and when they are over the
+    // money screen comes, with no trial to take. One lot per account, as the old trial was.
+    function startQuietDays() {
+        if (isCreator() || readRaw(nsKey('paid2'), null) === 'yes' || readRaw(nsKey('trialUsed'), null) === 'yes') return;
+        writeRaw(nsKey('trialUsed'), 'yes');
+        writeRaw(nsKey('trialUntil'), String(Date.now() + 7 * 86400000));
+        writeRaw(nsKey('trialDays'), '7');
     }
 
     // $25 pay gate. Payment happens on the payment company's own secure site --
@@ -609,51 +651,14 @@
                 if (link) window.open(link, '_blank', 'noopener');
                 noteEl.textContent = plans.classList.contains('on') ? 'Email ' + OWNER_EMAIL + ' to pay your $25. The owner sets the game up for you.' : '';
             });
-            // the free trial: seven days, one per account; the gate comes back when the days are up
-            // (there was a 3-day one too, under a small arrow by the PAY button: the owner had it taken out, Dec 2026)
-            function startTrial(days) {
-                if (readRaw(nsKey('trialUsed'), null) === 'yes') { noteEl.textContent = 'You already had your free trial. Email ' + OWNER_EMAIL + ' to get the game.'; return; }
-                writeRaw(nsKey('trialUsed'), 'yes');
-                writeRaw(nsKey('trialUntil'), String(Date.now() + days * 86400000));
-                writeRaw(nsKey('trialDays'), String(days));
-                gate.remove(); resolve();
-            }
-            gate.querySelector('#trial7').addEventListener('click', function () { startTrial(7); });
-            if (readRaw(nsKey('trialUsed'), null) === 'yes') {                    // one trial per account: the button goes grey
-                const b = gate.querySelector('#trial7'); b.disabled = true; b.style.opacity = '0.45'; b.textContent = 'FREE TRIAL ALREADY USED';
-                if (trialLeftMs() <= 0) noteEl.textContent = 'Your free trial has ended. $25, once, keeps you driving for good.';
-            }
-
-            const sha256Hex = sha256HexOf;
-
-            // Creator sign-in: the owner email plus the creator password, both checked by hash.
-            const box = gate.querySelector('#creator-box');
-            const input = gate.querySelector('#creator-input');
-            const passInput = gate.querySelector('#creator-pass');
-            const err = gate.querySelector('#creator-err');
-            gate.querySelector('#creator-btn').addEventListener('click', function () {
-                box.style.display = (box.style.display === 'block') ? 'none' : 'block';
-                if (box.style.display === 'block') input.focus();
+            // There is no trial button here any more (the owner had it taken out, Dec 2026: a new
+            // player's seven days start by themselves at sign-in, see startQuietDays, and this
+            // screen is what comes after them). Do not add one back unasked.
+            // Somebody else's turn on this device (the owner's, say): back to the sign-in screen.
+            gate.querySelector('#pay-other').addEventListener('click', function () {
+                session.clear(); try { localStorage.removeItem(REMEMBER_KEY); } catch (e) {}
+                location.reload();
             });
-            // Be forgiving: only the letters and digits count, so capitals, spaces, the dots
-            // Gmail ignores anyway and even a missing @ (autofill drops it) all still sign in.
-            function norm(s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ''); }
-            async function tryCreator() {
-                const emailOk = await sha256Hex(norm(input.value)) === CREATOR_EMAIL_HASH;
-                const passOk = await sha256Hex(passInput.value.replace(/\s+/g, '')) === CREATOR_PASS_HASH;
-                if (emailOk && passOk) {
-                    session.set({ type: 'creator', ts: Date.now() });
-                    try { localStorage.setItem(CREATOR_PASS_KEY, passInput.value.replace(/\s+/g, '')); } catch (e) {}   // (so the owner can look it up on this device: loginInfo)
-                    gate.remove();
-                    resolve();
-                } else {
-                    err.textContent = emailOk ? 'That password isn\'t right.' : 'That is not the owner email.';
-                    (emailOk ? passInput : input).select();
-                }
-            }
-            gate.querySelector('#creator-go').addEventListener('click', tryCreator);
-            input.addEventListener('keydown', function (e) { if (e.key === 'Enter') passInput.focus(); });
-            passInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryCreator(); });
         });
     }
 
@@ -809,6 +814,7 @@
             migrateOldKeys();
             if (!isCreator()) await showSplash();
             if (!session.get()) await showLoginGate();
+            startQuietDays();
             if (!isCreator() && !isPaid()) await showPayGate();
             if (carryOut && isCreator() && carryLink()) { location.href = carryLink(); return new Promise(function () {}); }   // (off to the website: this page never starts)
             await applyBringLink();
