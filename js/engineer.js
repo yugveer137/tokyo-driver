@@ -44,7 +44,8 @@ window.Eng = (function () {
         return state;
     }
     const store = () => { Save.set('eng', state); dirty = false; };
-    const isEngineer = () => window.Job && Job.state() && Job.kind().kind === 'engineer';
+    const ej = () => (window.Job && Job.find('engineer')) || null;      // the engineer's job, whichever of your two jobs it is
+    const isEngineer = () => !!ej();
     const has = (k) => load().stock[k] || 0;
 
     // ---------- what a project needs ----------
@@ -77,9 +78,9 @@ window.Eng = (function () {
     // ---------- your building ----------
     // the door of your engineering building, if its city is built
     function place() {
-        if (!isEngineer() || !Job.state().key) return null;
-        const c = City.all.find(q => q.id === Job.state().city);
-        return c && c.loaded && c.places ? c.places.find(pl => Job.owns(pl)) || null : null;
+        const j = ej(); if (!j || !j.key) return null;
+        const c = City.all.find(q => q.id === j.city);
+        return c && c.loaded && c.places ? c.places.find(pl => Job.keyOf(pl) === j.key) || null : null;
     }
     function streetFor(pl) {
         // the street in front of the door: the truck's lane on the door's side, and the way along it
@@ -223,7 +224,7 @@ window.Eng = (function () {
         const pl = place();
         state.orders.forEach(o => { if (o.left > 0) { o.left -= dt; dirty = true; } });
         const due = state.orders.find(o => o.left <= 0);
-        if (due && !run && isEngineer() && Job.state().key) {
+        if (due && !run && isEngineer() && ej().key) {
             const me = Walk.active ? Walk.pos : Car.body.position;
             const items = {}; state.orders.filter(o => o.left <= 15).forEach(o => Object.keys(o.items).forEach(k => { items[k] = (items[k] || 0) + o.items[k]; }));
             state.orders = state.orders.filter(o => o.left > 15);
@@ -306,7 +307,7 @@ window.Eng = (function () {
                 h += '<p>' + esc(m.name) + ' <span style="color:#9fb3c8">(' + (m.how === 'ordered' ? 'ordered' : m.how === 'built' ? 'your build' : '3D printed') + ')</span>' + join + '<br><input data-price="' + i + '" inputmode="numeric" maxlength="16" placeholder="coins" style="width:110px;' + box + '"> <button class="toggle-btn" data-sell="' + i + '" style="background:#1f9d55;color:#fff">SELL</button></p>';
             });
         }
-        if (!Job.state().key) h += '<p style="color:#ffb35a">You have no building: rent one from the JOB button first, so the truck knows where to bring the parts.</p>';
+        if (!(ej() || {}).key) h += '<p style="color:#ffb35a">You have no building: rent one from the JOB button first, so the truck knows where to bring the parts.</p>';
         body.innerHTML = h;
         const on = (id, f) => { const e = body.querySelector('#' + id); if (e) e.onclick = f; };
         on('eng-start', () => {
@@ -345,7 +346,7 @@ window.Eng = (function () {
         });
     }
     function order(items) {
-        if (!Job.state().key) { UI.toast('Rent a building first (JOB button): the truck needs somewhere to bring the parts.', 4000); return; }
+        if (!(ej() || {}).key) { UI.toast('Rent a building first (JOB button): the truck needs somewhere to bring the parts.', 4000); return; }
         const cost = Object.keys(items).reduce((s, k) => s + items[k] * priceOf(k), 0) + TRUCK_FEE;
         if (!Object.keys(items).length) return;
         if (Game.state.coins < cost) { UI.toast('That costs ' + cost + ' coins. You have ' + Math.floor(Game.state.coins) + '.', 3500); return; }

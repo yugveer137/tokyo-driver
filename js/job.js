@@ -29,14 +29,32 @@ window.Job = (function () {
     ];
     const kindOf = (name) => KINDS.find(k => k.re.test(name || '')) || KINDS[KINDS.length - 1];
     J.kind = () => { load(); return kindOf(st && st.name); };
-    let st = null, loaded = false, last = null, shift = null, restUntil = 0, saveClock = 0, away = 0;
-    const load = () => { if (loaded) return; loaded = true; const v = Save.get('job', null); st = v && typeof v === 'object' ? v : null; };
-    const store = () => Save.set('job', st);
+    // Two jobs (the owner asked, Dec 2026: "so that I can have two jobs"). `slots` holds both, kept
+    // in the save keys `job` and `job2`; `st` is the one in hand (`cur`): the one the JOB panel
+    // shows, or the one whose building you are at (`J.owns` takes it in hand). Rent is taken
+    // for both, and one shift at a time is worked.
+    let st = null, loaded = false, last = null, shift = null, restUntil = 0, saveClock = 0;
+    const slots = [null, null], away = [0, 0]; let cur = 0;
+    const read = (k) => { const v = Save.get(k, null); return v && typeof v === 'object' ? v : null; };
+    const load = () => { if (loaded) return; loaded = true; slots[0] = read('job'); slots[1] = read('job2'); st = slots[cur]; };
+    const store = () => { slots[cur] = st; Save.set('job', slots[0]); Save.set('job2', slots[1]); };
+    const pick = (i) => { slots[cur] = st; cur = i; st = slots[cur]; };
+    // the job of a kind ('engineer', 'pilot'...), whichever of the two it is; one with a building first
+    J.find = (kind) => { load(); slots[cur] = st; const of = slots.filter(s => s && s.name && kindOf(s.name).kind === kind); return of.find(s => s.key) || of[0] || null; };
+    J.keyOf = (pl) => keyOf(pl);
     const keyOf = (pl) => pl.city.id + ':' + Math.round(pl.p.x) + ':' + Math.round(pl.p.z);
     // a day's rent: dearer in the big cities
     const rentIn = (city) => city.id === 'sf' || city.id === 'sanjose' ? 150 : city.town ? 40 : 80;
     J.state = () => { load(); return st; };
-    J.owns = (pl) => { load(); return !!(st && st.key && pl && pl.city && keyOf(pl) === st.key); };
+    J.owns = (pl) => {
+        load();
+        if (!pl || !pl.city) return false;
+        slots[cur] = st;
+        const i = slots.findIndex(s => s && s.key && keyOf(pl) === s.key);
+        if (i < 0) return false;
+        if (i !== cur && !shift) pick(i);                                 // (at this building, this is the job in hand)
+        return true;
+    };
     J.title = () => (st && st.name ? st.name.toUpperCase() : 'MY JOB');
 
     // the shop buildings of the city you are in, nearest first
@@ -45,7 +63,7 @@ window.Job = (function () {
         const city = City.all.filter(c => c.loaded && c.places && c.places.length)
             .sort((a, b) => Math.hypot(me.x - a.center.x, me.z - a.center.z) - Math.hypot(me.x - b.center.x, me.z - b.center.z))[0];
         if (!city || Math.hypot(me.x - city.center.x, me.z - city.center.z) > city.radius + 600) return { city: null, list: [] };
-        const list = city.places.filter(pl => pl.kind === 'shop')
+        const list = city.places.filter(pl => pl.kind === 'shop' && !slots.some(s => s && s.key === keyOf(pl)))
             .map(pl => ({ pl, d: Math.hypot(me.x - pl.p.x, me.z - pl.p.z) })).sort((a, b) => a.d - b.d).slice(0, 6);
         return { city, list };
     }
@@ -58,7 +76,7 @@ window.Job = (function () {
         if (!body) return;
         coins.textContent = Math.floor(Game.state.coins) + ' coins';
         let h = '';
-        if (st && st.name && kindOf(st.name).kind === 'realtor') { realtorPanel(body); return; }
+        if (st && st.name && kindOf(st.name).kind === 'realtor') { realtorPanel(body); wireTabs(body); return; }
         if (!st || !st.name) {
             h = '<p>What is your job? Type anything: a pizza shop, a car wash, a tech company...</p>'
               + '<input id="job-name" maxlength="28" placeholder="My job" style="width:100%;padding:10px;font-size:18px;border-radius:8px;border:1px solid #556;background:#0f1520;color:#fff">'
@@ -84,7 +102,8 @@ window.Job = (function () {
                   : '<p>' + kindOf(st.name).what + '. Go into your building and press <b>' + kindOf(st.name).label + '</b> at the desk: each shift pays ' + kindOf(st.name).pay + ' coins. Customers also pay a little while you are away.</p>')
               + '<p><button class="toggle-btn" id="job-go">SHOW ME THE WAY</button> <button class="toggle-btn" id="job-quit">GIVE UP THE BUILDING</button></p>';
         }
-        body.innerHTML = h;
+        body.innerHTML = tabs() + h;
+        wireTabs(body);
         const $ = (id) => document.getElementById(id);
         if ($('job-save')) $('job-save').onclick = () => { const n = $('job-name').value.trim().replace(/[<>]/g, ''); if (!n) { UI.toast('Type your job first', 2000); return; } st = { name: n }; store(); const k = kindOf(n); UI.toast(k.kind === 'realtor' ? 'A realtor! You need no building: here are houses to sell.' : 'A job as ' + n + ': you get a ' + k.what.toLowerCase() + '. Now rent a building for it.', 4500); J.render(); };
         if ($('job-rename')) $('job-rename').onclick = () => { st = null; store(); J.render(); };
@@ -94,6 +113,17 @@ window.Job = (function () {
         if ($('job-quit')) $('job-quit').onclick = () => { st = { name: st.name }; store(); UI.toast('You gave up the building. RENT another one from the JOB button.', 4000); J.render(); };
     };
     const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    // the two jobs as two tabs at the top of the panel: a click shows that one
+    function tabs() {
+        slots[cur] = st;
+        return '<p style="display:flex;gap:8px">' + slots.map((s, i) => '<button class="toggle-btn" data-job="' + i + '" style="flex:1;' + (i === cur ? 'background:#1f9d55;color:#fff' : '') + '">JOB ' + (i + 1) + ': ' + (s && s.name ? esc(s.name.toUpperCase().slice(0, 18)) : 'NONE YET') + '</button>').join('') + '</p>';
+    }
+    function wireTabs(body) {
+        body.querySelectorAll('[data-job]').forEach(b => b.onclick = () => {
+            if (shift) { UI.toast('Finish what you are doing first.', 2500); return; }
+            pick(+b.dataset.job); J.render();
+        });
+    }
     function rent(o) {
         if (!o) return;
         const city = o.pl.city, cost = rentIn(city);
@@ -116,7 +146,7 @@ window.Job = (function () {
     };
     J.working = () => !!shift;
     // a flying lesson landed well (pilot.js): the pay, and the rest before the next one
-    J.lessonPaid = function (n) { Game.addCoins(n); if (st) { st.earned = (st.earned || 0) + n; store(); } restUntil = performance.now() + REST * 1000; };
+    J.lessonPaid = function (n) { Game.addCoins(n); const p = J.find('pilot') || st; if (p) { p.earned = (p.earned || 0) + n; store(); } restUntil = performance.now() + REST * 1000; };
 
     // ---------- a realtor: houses to sell instead of a building ----------
     // Three listings at a time, houses for sale in the city you were nearest when you looked
@@ -137,7 +167,7 @@ window.Job = (function () {
         st.listings.forEach((l, i) => { h += '<div style="margin:6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>' + esc(l.address) + '</b>, ' + esc(l.cityName) + ' · ' + l.price + ' coins · you get ' + Math.round(l.price * 0.2) + '</span><button class="toggle-btn" data-list="' + i + '">SEE IT</button></div>'; });
         if (!st.listings.length) h += '<p>No houses for sale near here. Drive nearer a city and open JOB again.</p>';
         h += '<p><button class="toggle-btn" id="job-new">NEW LISTINGS NEAR ME</button> <button class="toggle-btn" id="job-rename">CHANGE MY JOB</button></p>';
-        body.innerHTML = h;
+        body.innerHTML = tabs() + h;
         body.querySelectorAll('[data-list]').forEach(b => b.onclick = () => { const l = st.listings[+b.dataset.list]; UI.closeModals(); SelfDrive.setPin(new THREE.Vector3(l.x, l.y, l.z), l.address + ', ' + l.cityName); UI.toast(l.address + ' is on your map.', 3000); });
         document.getElementById('job-new').onclick = () => { st.listings = []; store(); J.render(); };
         document.getElementById('job-rename').onclick = () => { st = null; store(); J.render(); };
@@ -145,8 +175,13 @@ window.Job = (function () {
     // the listing whose front door you are standing at, on foot
     J.listingNear = function (p) {
         load();
-        if (!st || !st.listings || shift) return null;
-        return st.listings.find(l => Math.hypot(p.x - l.x, p.z - l.z) < 3 && Math.abs(p.y - l.y) < 3) || null;
+        if (shift) return null;
+        slots[cur] = st;
+        for (let i = 0; i < 2; i++) {
+            const s = slots[i], l = s && s.listings && s.listings.find(l => Math.hypot(p.x - l.x, p.z - l.z) < 3 && Math.abs(p.y - l.y) < 3);
+            if (l) { if (i !== cur) pick(i); return l; }
+        }
+        return null;
     };
     J.show = function (l) {
         const wait = Math.ceil((restUntil - performance.now()) / 1000);
@@ -172,20 +207,26 @@ window.Job = (function () {
     J.update = function (dt) {
         load();
         if (Game.started && st && st.listings && shift) tickShift(dt);
-        if (!Game.started || !st || !st.key) { last = null; return; }
-        // the game day goes by: rent when it is up, and a little from the customers meanwhile
+        slots[cur] = st;
+        if (!Game.started || !slots.some(s => s && s.key)) { last = null; return; }
+        // the game day goes by: rent when it is up, and a little from the customers meanwhile,
+        // for each job that has a building
         const t = window.Sky ? Sky.t : 0;
         let gone = last === null ? 0 : t - last; if (gone < 0) gone += 1; if (gone > 0.95) gone = 0;
         last = t;
-        st.left -= gone;
-        away += gone * 24 * AWAY;
-        if (away >= 1) { const n = Math.floor(away); away -= n; Game.addCoins(n); st.earned = (st.earned || 0) + n; }
-        if (st.left <= 0) {
-            if (Game.state.coins >= st.rent) { Game.addCoins(-st.rent); st.left += 1; UI.toast('Rent paid for ' + st.name + ': ' + st.rent + ' coins.', 4000); }
-            else { UI.toast('You could not pay the rent of ' + st.rent + ' coins, so you lost the building. The JOB button finds you another.', 7000); st = { name: st.name }; }
-            store();
-        }
-        if (shift) {
+        slots.forEach((s, i) => {
+            if (!s || !s.key) return;
+            s.left -= gone;
+            away[i] += gone * 24 * AWAY;
+            if (away[i] >= 1) { const n = Math.floor(away[i]); away[i] -= n; Game.addCoins(n); s.earned = (s.earned || 0) + n; }
+            if (s.left <= 0) {
+                if (Game.state.coins >= s.rent) { Game.addCoins(-s.rent); s.left += 1; UI.toast('Rent paid for ' + s.name + ': ' + s.rent + ' coins.', 4000); }
+                else { UI.toast('You could not pay the rent of ' + s.rent + ' coins for ' + s.name + ', so you lost the building. The JOB button finds you another.', 7000); slots[i] = { name: s.name }; }
+                st = slots[cur]; store();
+            }
+        });
+        st = slots[cur];
+        if (shift && st && !shift.house) {                                 // (a realtor's showing is run by tickShift above)
             shift.left -= dt;
             const s = Math.ceil(shift.left);
             if (s !== shift.shown) { shift.shown = s; if (s > 0) UI.toast('Working at ' + st.name + '... ' + s + ' s', 1200); }
