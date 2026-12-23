@@ -167,7 +167,9 @@ window.Peds = (function () {
     };
     // the stride: the thigh swings, the knee bends as the leg comes through, the arms go the other way
     P.animate = function (g, dt, moving, fast) {
-        const u = g.userData; if (!u || !u.legs) return;
+        const u = g.userData;
+        if (u && u.folk) { Folk.animate(g, dt, moving, fast); return; }      // one of the six new people (folk.js)
+        if (!u || !u.legs) return;
         if (moving) {
             u.phase += dt * (fast ? 11 : 7);
             const swing = Math.sin(u.phase), through = Math.cos(u.phase), a = swing * (fast ? 0.8 : 0.5);
@@ -185,7 +187,19 @@ window.Peds = (function () {
         g.userData.knees.forEach(k => { k.rotation.x = lean || Math.PI / 2; });
     };
     // a person who is gone for good gives their shapes back
-    P.dispose = function (g) { g.traverse(m => { if (m.isMesh) m.geometry.dispose(); }); };
+    P.dispose = function (g) {
+        if (g.userData && g.userData.folk) { Folk.dispose(g); return; }
+        g.traverse(m => { if (m.isMesh) m.geometry.dispose(); });
+    };
+    // The sidewalk and platform people are the six from folk.js once its files are in: a walker
+    // made before that (or with them missing) is one of the old built people until then.
+    function newLook(w) {
+        w.folk = true;
+        const m = window.Folk && Folk.person(w.k, 0.96 + (w.k * 37 % 9) / 100);
+        if (!m) return;
+        m.position.copy(w.mesh.position); m.rotation.y = w.mesh.rotation.y;
+        scene.remove(w.mesh); P.dispose(w.mesh); scene.add(m); w.mesh = m;
+    }
 
     function place(w) {
         const c = w.city, off = w.side * (c.street / 2 + 1.6);
@@ -206,7 +220,7 @@ window.Peds = (function () {
             const idx = Math.floor(r() * ((ns ? city.cols : city.rows) + 1));
             const len = ns ? city.D : city.W, reach = len / 2 - 4;         // they walk from -reach to +reach and back
             // `lap` is where they start on that round trip (0..4 x reach), `speed` how fast they go round it
-            const w = { mesh: P.person(lookFrom(r)), city, ns, idx, side, s: 0, dir: 1, speed: 1.1 + r() * 0.8, len, reach, lap: r() * 4 * reach };
+            const w = { mesh: P.person(lookFrom(r)), city, k, ns, idx, side, s: 0, dir: 1, speed: 1.1 + r() * 0.8, len, reach, lap: r() * 4 * reach };
             scene.add(w.mesh); city.peds.push(w); P.walkers.push(w); stride(w, clock()); place(w);
         }
     };
@@ -222,7 +236,7 @@ window.Peds = (function () {
             m.position.y = Terrain.height(m.position.x, m.position.z) + 0.95;
             m.rotation.y = Math.atan2(right.x, right.z) + (r() - 0.5);
             scene.add(m);
-            const w = { mesh: m, city, idle: true, t: Math.random() * 5 };
+            const w = { mesh: m, city, k: 50 + k, idle: true, t: Math.random() * 5 };
             city.peds.push(w); P.walkers.push(w);
         }
     };
@@ -246,11 +260,14 @@ window.Peds = (function () {
             const show = d2 < 220 * 220;                                        // too small to see further out, so don't draw them
             if (w.mesh.visible !== show) w.mesh.visible = show;
             if (!show) continue;
+            if (!w.folk && window.Folk && Folk.ready) newLook(w);
+            const folk = !!w.mesh.userData.folk;
+            if (folk && d2 > 120 * 120 && !w.held && !w.idle) { stride(w, t); place(w); continue; }   // far off: they glide, nobody can tell
             if (w.held) { P.animate(w.mesh, dt, false); continue; }
-            if (w.idle) { w.t += dt; w.mesh.position.y += Math.sin(w.t * 2) * 0.0005; continue; }
+            if (w.idle) { if (folk) P.animate(w.mesh, dt, false); else { w.t += dt; w.mesh.position.y += Math.sin(w.t * 2) * 0.0005; } continue; }
             stride(w, t);
             place(w);
-            P.animate(w.mesh, dt, true);
+            P.animate(w.mesh, dt, true, folk ? w.speed : false);
         }
     };
     // Stopped where they stand (the police are having a word: callcops.js), and let go again. Where

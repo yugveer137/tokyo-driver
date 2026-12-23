@@ -3,3 +3,6 @@ assets/cars/*.glb, assets/cars/Textures/colormap.png
 
 assets/textures/asphalt.png
   "Asphalt Road Texture Free" by ForKotLow — https://opengameart.org/node/137544 — CC0
+
+assets/people/person1..6.glb
+  Low-poly animated people by Quaternius — https://quaternius.com, taken from https://poly.pizza — Creative Commons Zero (CC0)
