@@ -307,6 +307,8 @@ window.Multiplayer = (function () {
     M.car = (id) => cars[id] ? { id, label: cars[id].label, mesh: cars[id].mesh, speed: cars[id].speed || 0 } : null;
     // callcops.js: who is in the room, and calling the police on one of them ({ t: 'cops', to })
     M.people = () => M.role ? people() : [];
+    // officer.js: a police officer player pulls another player over ('pull'), then gives the ticket ('ticket')
+    M.officer = function (id, what) { if (!M.role || !cars[id] || (what !== 'pull' && what !== 'ticket')) return false; post({ t: what, to: id }); return true; };
     M.callCops = function (id) { if (!M.role || !cars[id]) return false; post({ t: 'cops', to: id }); return true; };
     // the ticket you paid goes to the player who called the police on you (an ordinary gift of coins)
     M.payCaller = function (id, amount) { if (M.role && (id === 'host' || cars[id])) post({ t: 'coins', to: id, amount: Math.floor(amount) }); };
@@ -371,7 +373,7 @@ window.Multiplayer = (function () {
             if (!d || !g.n) return;
             if (d.t === 'p') { d.n = g.n; g.d = d; placeCar(g.id, d); }
             else if (d.t === 'tr') passTraffic(g.id, g.d, d.cars);
-            else if (d.t === 'msg' || d.t === 'coins' || d.t === 'cops') passOn(g, d);
+            else if (d.t === 'msg' || d.t === 'coins' || d.t === 'cops' || d.t === 'pull' || d.t === 'ticket') passOn(g, d);
         });
         conn.on('close', () => guestGone(g));
     }
@@ -422,7 +424,7 @@ window.Multiplayer = (function () {
         if (!d) return;
         if (d.t === 'full') { status('That room is full.', RED, 5000); return; }
         if (d.t === 'hi') { myN = d.n; if (cleanName(d.host)) status('You are in ' + cleanName(d.host) + "'s room.", GREEN, 4000); goNear(d); if (d.v !== CFG.MP_VERSION) versionsDiffer(cleanName(d.host) || 'The host'); return; }
-        if (d.t === 'msg' || d.t === 'coins' || d.t === 'cops') { receive(d); return; }
+        if (d.t === 'msg' || d.t === 'coins' || d.t === 'cops' || d.t === 'pull' || d.t === 'ticket') { receive(d); return; }
         if (d.t === 'tr') { Traffic.foreign(String(d.from), d.cars); return; }
         if (d.t !== 'all') return;
         hearClock(d.now);
@@ -467,7 +469,7 @@ window.Multiplayer = (function () {
         if (!to || to === g.id) return;
         const note = { t: d.t, to, from: g.id, name: g.name || 'Player ' + g.n };
         if (d.t === 'msg') { note.text = String(d.text || '').trim().slice(0, 200); if (!note.text) return; }
-        else if (d.t === 'cops') { if (to === 'all') return; }               // (the police are called on one player)
+        else if (d.t === 'cops' || d.t === 'pull' || d.t === 'ticket') { if (to === 'all') return; }               // (the police are called on one player)
         else { note.amount = Math.floor(Number(d.amount)); if (!(note.amount >= 1 && note.amount <= 1000000) || to === 'all') return; }
         deliver(note);
     }
@@ -480,6 +482,7 @@ window.Multiplayer = (function () {
     let unread = 0;
     function receive(note) {
         const who = cleanName(note.name) || 'A player';
+        if (note.t === 'pull' || note.t === 'ticket') { if (window.Officer) Officer.heard(note.t, who, note.from); return; }   // (a player who is a police officer is pulling you over: officer.js)
         if (note.t === 'cops') { if (window.Police) Police.calledBy(who, note.from); return; }   // (somebody called the police on you: callcops.js)
         if (note.t === 'coins') {
             const n = Math.floor(Number(note.amount)); if (!(n >= 1 && n <= 1000000)) return;
