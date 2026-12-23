@@ -37,21 +37,26 @@ window.City = (function () {
             const b = base.getContext('2d'), l = lit.getContext('2d'), o = gloss.getContext('2d');
             o.fillStyle = 'rgb(0,224,10)'; o.fillRect(0, 0, size, size);       // wall: rough, hardly a mirror
             b.drawImage(Tex.facade.image, 0, 0, size, size);
+            b.fillStyle = 'rgba(232,230,224,0.45)'; b.fillRect(0, 0, size, size);   // cleaner paint: the panels and streaks only just show
             l.fillStyle = '#000'; l.fillRect(0, 0, size, size);
             const ww = size / cols, wh = size / rows;
+            // The windows are the ones of the buildings made in Unreal (the owner asked for those
+            // buildings in this game, Dec 2026): each window two panes of dark navy glass with a
+            // bar of wall between them, from 16% to 84% of its width and 22% to 80% of the floor.
             for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-                const x = c * ww + ww * 0.18, y = r * wh + wh * 0.2, w = ww * 0.64, h = wh * 0.55;
-                b.fillStyle = `rgba(${38 + Math.random() * 16 | 0},${60 + Math.random() * 18 | 0},${96 + Math.random() * 24 | 0},0.95)`;   // (the tint of the glass: what it shows of the sky)
-                b.fillRect(x, y, w, h);
-                o.fillStyle = `rgb(0,${22 + Math.random() * 16 | 0},215)`; o.fillRect(x, y, w, h);   // glass: smooth, a mirror
-                b.fillStyle = 'rgba(255,255,255,0.12)'; b.fillRect(x, y, w, h * 0.3);
-                const on = Math.random() < 0.55;
-                if (on) {
-                    const warm = Math.random() < 0.75;
-                    l.fillStyle = warm ? `rgb(${230 + Math.random() * 25 | 0},${190 + Math.random() * 40 | 0},${110 + Math.random() * 60 | 0})`
-                                       : `rgb(${150 + Math.random() * 40 | 0},${200 + Math.random() * 40 | 0},255)`;
-                    l.fillRect(x, y, w, h);
-                }
+                const x = c * ww + ww * 0.16, y = r * wh + wh * 0.22, w = ww * 0.68, h = wh * 0.58, bar = Math.max(2, ww * 0.05);
+                const glass = `rgba(${18 + Math.random() * 10 | 0},${32 + Math.random() * 12 | 0},${58 + Math.random() * 18 | 0},0.97)`;   // (the tint of the glass: what it shows of the sky)
+                const shine = `rgb(0,${14 + Math.random() * 12 | 0},230)`;                                                          // glass: smooth, a mirror
+                const on = Math.random() < 0.55, warm = Math.random() < 0.75;
+                const glow = warm ? `rgb(${230 + Math.random() * 25 | 0},${190 + Math.random() * 40 | 0},${110 + Math.random() * 60 | 0})`
+                                  : `rgb(${150 + Math.random() * 40 | 0},${200 + Math.random() * 40 | 0},255)`;
+                const pw = (w - bar) / 2;
+                [x, x + pw + bar].forEach(px => {
+                    b.fillStyle = glass; b.fillRect(px, y, pw, h);
+                    o.fillStyle = shine; o.fillRect(px, y, pw, h);
+                    b.fillStyle = 'rgba(255,255,255,0.08)'; b.fillRect(px, y, pw, h * 0.25);
+                    if (on) { l.fillStyle = glow; l.fillRect(px, y, pw, h); }
+                });
             }
             const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; };
             windowSets.push({ map: mk(base), emissive: mk(lit), gloss: mk(gloss) });
@@ -83,7 +88,7 @@ window.City = (function () {
             sc.fillStyle = 'rgba(255,255,255,0.85)'; sc.fillRect(x0 + 60, 15, 136, 5); sc.fillRect(x0 + 84, 25, 88, 3);   // the lettering, too small to read
             sl.fillStyle = sign; sl.globalAlpha = 0.7; sl.fillRect(x0 + 6, 6, 244, 30); sl.globalAlpha = 1;
             [[14, 92], [150, 92]].forEach(([x, w]) => {
-                sc.fillStyle = '#22384d'; sc.fillRect(x0 + x, 44, w, 82);
+                sc.fillStyle = '#12233a'; sc.fillRect(x0 + x, 44, w, 82);                 // dark navy glass, as on the Unreal buildings
                 sc.fillStyle = 'rgba(255,255,255,0.10)'; sc.fillRect(x0 + x, 44, w, 22);
                 if (open) { sl.fillStyle = '#ffd9a0'; sl.fillRect(x0 + x, 44, w, 82); sl.fillStyle = 'rgba(0,0,0,0.35)'; sl.fillRect(x0 + x, 96, w, 30); }
             });
