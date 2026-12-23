@@ -246,11 +246,22 @@ window.Peds = (function () {
             const show = d2 < 220 * 220;                                        // too small to see further out, so don't draw them
             if (w.mesh.visible !== show) w.mesh.visible = show;
             if (!show) continue;
+            if (w.held) { P.animate(w.mesh, dt, false); continue; }
             if (w.idle) { w.t += dt; w.mesh.position.y += Math.sin(w.t * 2) * 0.0005; continue; }
             stride(w, t);
             place(w);
             P.animate(w.mesh, dt, true);
         }
+    };
+    // Stopped where they stand (the police are having a word: callcops.js), and let go again. Where
+    // a walker is comes from the clock, so on letting go their round trip is moved to start from
+    // here: otherwise they would jump to where the clock says they should be by now.
+    P.hold = function (w) { w.held = true; };
+    P.release = function (w) {
+        if (!w.held) return;
+        w.held = false;
+        const round = 4 * w.reach, at = w.dir === 1 ? w.s + w.reach : round - (w.s + w.reach);
+        w.lap = (((at - w.speed * clock()) % round) + round) % round;
     };
     P.init = function (sc) { scene = sc; };
     return P;

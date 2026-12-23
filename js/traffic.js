@@ -294,6 +294,7 @@ window.Traffic = (function () {
             const toEnd = c.dir === 1 ? c.road.length - c.s : c.s;
             if (c.road.meta && toEnd < 14 && lightAhead(c)) target = toEnd < 6 ? 0 : Math.min(target, 3);
             if (c.road.type !== 'freeway' && toEnd < 25) target = Math.min(target, 9);   // slow for the corner
+            if (c.hold) target = 0;                                       // (the police have pulled it over: callcops.js)
             c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 4 : 1.2));
             if (c.speed < 0.05) c.speed = 0;
 

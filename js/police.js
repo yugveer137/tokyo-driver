@@ -10,18 +10,23 @@ window.Police = (function () {
 
     P.init = function (sc) { scene = sc; };
 
-    function spawn(road, s, dir) {
+    // the police car itself with its roof lights (callcops.js uses it too)
+    P.buildCar = function () {
         const g = (window.Models && Models.ready) ? Models.car('police', 0xffffff, 4.5, { keepColors: true, wheels: true }) : new THREE.Group();
         if (!g.children.length && !(window.Models && Models.ready)) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.3, 4.4), new THREE.MeshStandardMaterial({ color: 0xf4f4f4 })); m.position.y = 0.95; g.add(m); }
-        lights = [[-0.45, 0xff2020], [0.45, 0x2040ff]].map(([x, c]) => {
+        const ls = [[-0.45, 0xff2020], [0.45, 0x2040ff]].map(([x, c]) => {
             const l = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.4), new THREE.MeshBasicMaterial({ color: c }));
             l.position.set(x, 1.72, -0.2); g.add(l); return l;
         });
         const bar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.45), new THREE.MeshStandardMaterial({ color: 0x222222 })); bar.position.set(0, 1.6, -0.2); g.add(bar);
-        scene.add(g);
-        P.car = { mesh: g, road, s, dir, speed: 0 };
+        return { mesh: g, lights: ls };
+    };
+    function spawn(road, s, dir) {
+        const made = P.buildCar(); lights = made.lights;
+        scene.add(made.mesh);
+        P.car = { mesh: made.mesh, road, s, dir, speed: 0 };
     }
-    function remove() { if (P.car) { scene.remove(P.car.mesh); if (P.car.arrest && P.car.arrest.cop) scene.remove(P.car.arrest.cop); } if (window.Walk) { Walk.cuffed = false; if (Walk.ride) { Walk.ride = null; if (Walk.avatar) Walk.avatar.visible = true; } } P.car = null; P.state = 'off'; P.wanted = false; }
+    function remove() { if (P.car) { scene.remove(P.car.mesh); if (P.car.arrest && P.car.arrest.cop) scene.remove(P.car.arrest.cop); } if (window.Walk) { Walk.cuffed = false; if (Walk.ride) { Walk.ride = null; if (Walk.avatar) Walk.avatar.visible = true; } } P.car = null; P.state = 'off'; P.wanted = false; P.summoned = false; }
     // a robber friend rammed the patrol car: the police give up for now
     P.standDown = function () { remove(); };                                   // the night officer has you already: the car outside goes back to its beat
     P.rammed = function (who) { if (!P.car) return false; UI.toast(who + ' ran the cops off the road! You are clear.', 3500); remove(); return true; };
@@ -29,8 +34,8 @@ window.Police = (function () {
     // the road the player is on (freeways and avenues only for patrols; any road once wanted)
     function playerRoad() {
         let best = null, bd = Infinity;
-        Road.all.forEach(r => { if (!Object.keys(r.chunks).length || (!P.wanted && r.type !== 'freeway' && r.type !== 'avenue')) return; const n = Road.nearest(r, Car.body.position); if (n.dist < bd) { bd = n.dist; best = { r, n }; } });
-        return best && bd < best.r.width * (P.wanted ? 3 : 1) ? best : null;
+        Road.all.forEach(r => { if (!Object.keys(r.chunks).length || (!P.wanted && !P.summoned && r.type !== 'freeway' && r.type !== 'avenue')) return; const n = Road.nearest(r, Car.body.position); if (n.dist < bd) { bd = n.dist; best = { r, n }; } });
+        return best && bd < best.r.width * (P.wanted || P.summoned ? 3 : 1) ? best : null;
     }
     // Robbery mode: a car comes for you right now, wherever you are, and keeps coming
     P.alert = function () {
@@ -165,6 +170,24 @@ window.Police = (function () {
             else { a.route.shift(); if (!a.route.length || a.t > 90) { Walk.ride = null; Walk.avatar.visible = true; Walk.cuffed = false; if (window.Robbery) Robbery.onArrested(a.city); remove(); } }
         }
     }
+    // Another player called the police on you (callcops.js): a car comes after you as for speeding,
+    // on any road. Stop and it is a ticket; get 500 m clear and you have lost them. Not more than
+    // once a minute, so a friend cannot empty your pockets.
+    let calledAt = -1e9;
+    P.calledBy = function (who) {
+        if (!Car.body || !Game.started || P.wanted || P.state === 'chase' || P.state === 'arrest' || performance.now() - calledAt < 60000) return;
+        if ((window.Walk && Walk.active) || Car.handsOff || Car.towed || (window.Train && Train.riding)) { UI.toast(who + ' called the police on you, but you are not driving.', 4000); return; }
+        calledAt = performance.now();
+        if (!P.car) {
+            let best = null, bd = Infinity;
+            Road.all.forEach(r => { if (!Object.keys(r.chunks).length) return; const n = Road.nearest(r, Car.body.position); if (n.dist < bd) { bd = n.dist; best = { r, n }; } });
+            if (!best) return;
+            const d = dirOnRoad(best.r, best.n);
+            spawn(best.r, Math.max(0, Math.min(best.r.length, best.n.s - d * 140)), d);
+        }
+        P.summoned = true; P.state = 'chase'; P.car.t = 0;
+        UI.toast(who + ' called the police on you! Pull over for a ticket, or outrun them.', 5000);
+    };
     P.update = function (dt) {
         if (window.Robbery && Robbery.isOn() && window.Walk && Walk.active && Game.started) {
             if (!P.wanted) { watch(dt); if (!P.car || P.state === 'watch') { place(dt); return; } }
@@ -209,7 +232,7 @@ window.Police = (function () {
             want = Math.max(-6, Math.min(140 / CFG.MPH, want));
             c.speed += (want - c.speed) * Math.min(1, dt * 2.5);
             const near = Math.abs(gap) < CATCH_DIST;
-            if (near && Car.mph < 12) { c.t += dt; if (c.t > 2) { if (P.wanted && window.Robbery) Robbery.onCaught(); else { const fine = Math.min(P.fine, Math.max(0, Game.state.coins)); Game.addCoins(-fine); UI.toast('Pulled over. Fine: ' + fine + ' coins. Keep it under the limit.', 4000); } remove(); return; } } else c.t = 0;
+            if (near && Car.mph < 12) { c.t += dt; if (c.t > 2) { if (P.wanted && window.Robbery) Robbery.onCaught(); else { const fine = Math.min(P.fine, Math.max(0, Game.state.coins)); Game.addCoins(-fine); UI.toast(P.summoned ? 'Pulled over. Your ticket: ' + fine + ' coins.' : 'Pulled over. Fine: ' + fine + ' coins. Keep it under the limit.', 4000); } remove(); return; } } else c.t = 0;
             if (gap > LOSE_DIST) { if (P.wanted && window.Robbery) Robbery.onEscaped(); else { UI.toast('You outran the police!', 2500); if (!(window.SelfDrive && SelfDrive.active)) Game.addCoins(50); } remove(); return; }
         }
         if (!P.car) return;

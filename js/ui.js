@@ -106,6 +106,7 @@ window.UI = (function () {
         $('order-btn').onclick = () => { if (Game.started) Tech.openOrder(); };
         $('music-btn').onclick = () => { if (Game.started) Music.toggle(); };
         $('wipers-btn').onclick = () => { if (Game.started) Car.nextWipers(); };
+        $('cops-btn').onclick = () => { if (Game.started) Call.open(); };
         // the Waymo's SELF DRIVE button: open the map to pick a city, then a street
         $('selfdrive-btn').onclick = () => { SelfDrive.pick = null; SelfDrive.mode = 'drive'; if (window.Uber) Uber.hideOptions(); SelfDrive.showOverview(); $('map-modal').classList.add('open'); U.toast('Click a city for its street map, then click where to go', 3000); };
         $('map-back').onclick = () => SelfDrive.showOverview();
