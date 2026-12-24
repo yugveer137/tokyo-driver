@@ -4,7 +4,15 @@
     let fpsSamples = [], fps = 60, pixelRatio = Math.min(window.devicePixelRatio, 2), frameNo = 0;
 
     function initRenderer() {
-        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        // Asked for the fast graphics card, Safari on the owner's M1 Mac hands back a picture that is
+        // already dead (Dec 2026: three.js then throws, and the game was a menu over black), while a
+        // plain request works. So: ask for the fast card, and if that fails ask again without.
+        try {
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            if (renderer.getContext().isContextLost()) throw new Error('dead picture');
+        } catch (e) {
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+        }
         renderer.setPixelRatio(pixelRatio);
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.shadowMap.enabled = true;
