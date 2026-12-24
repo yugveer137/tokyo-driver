@@ -115,8 +115,15 @@ window.Peds = (function () {
             part(rig, tube(0.085, 0.085, 0.012), color, 0, HEAD + 0.04, 0.155, 1, 1, 0.95);
         }
     }
+    let made = 0;
     P.person = function (o) {
         o = o || lookFrom(Math.random);
+        // one of the six new people (folk.js) once their files are in, dressed in this look's colours
+        if (window.Folk && Folk.ready) {
+            const who = o.woman !== undefined ? ((o.skin | 0) + (o.shirt | 0) * 7 + (o.hair | 0) * 13) % 1009 : made++;
+            const m = Folk.person(who, o.tall, o);
+            if (m) return m;
+        }
         const skin = o.skin !== undefined ? o.skin : pick(SKINS), shirt = o.shirt !== undefined ? o.shirt : pick(SHIRTS);
         const pants = o.pants !== undefined ? o.pants : pick(PANTS), hair = o.hair !== undefined ? o.hair : pick(HAIR);
         const wide = o.wide || 1, woman = !!o.woman, shoes = o.shoes !== undefined ? o.shoes : SHOES[0];
@@ -183,6 +190,7 @@ window.Peds = (function () {
     };
     // sitting: thighs out in front, shins hanging down
     P.sit = function (g, lean) {
+        if (g.userData.folk) { Folk.sit(g, lean); return; }
         g.userData.legs.forEach(l => { l.rotation.x = -(lean || Math.PI / 2); });
         g.userData.knees.forEach(k => { k.rotation.x = lean || Math.PI / 2; });
     };
