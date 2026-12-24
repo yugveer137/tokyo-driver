@@ -405,7 +405,7 @@ window.City = (function () {
     // Every house is listed in city.houses with its address, for the robbery mode.
     const HOUSE_COLORS = [0xd9c9a6, 0xc9b490, 0xa9bdc9, 0xd4b4a4, 0xb7c6a4, 0xdcd3bd, 0xc4ae9c, 0x9fb0bd, 0xd8b8a0, 0xb5a98f,
                           0xe2a6a0, 0x9cc0d8, 0xf0e2a0, 0xc8b0d8, 0xa0c8a0, 0xd88a70, 0xf4f1ea, 0x7fa0b8, 0xe8c070, 0x8fb89a];   // (the second row: bolder paint)
-    const ROOF_COLORS = [0x5a3d2e, 0x3c3c44, 0x6a4a3a, 0x334050, 0x4c3a32];
+    const ROOF_COLORS = [0xb0603f, 0x3c3c44, 0xa8543a, 0x4a5868, 0x6a4a3a];   // (tiles: terracotta, slate, brown, as on the Unreal houses)
     // The colours above are written as they should look. The renderer takes a hex colour as
     // light, not as paint, and shows it paler (every house came out near-white with a pink
     // roof): asPainted gives the colour that ends up on screen as the one written.
@@ -443,10 +443,34 @@ window.City = (function () {
     // (The door and the plan's size never change: the robbery, the realtor and the rooms inside
     // all work from City.housePlan.)
     const ACCENTS = [0x7a1f1f, 0x1f3f6a, 0x2f5a3a, 0x3a2a20, 0x6a3f7a, 0xd9a03f, 0x1f1f1f, 0xb5482a];
-    let gableGeom = null;
+    // The houses are those of the Unreal project (the owner asked, Dec 23 2026: "put the Unreal
+    // houses in the game"): a roof with a real ridge, gable or hip, in tile colours; dark navy
+    // windows in white frames with a bar down the middle; a grey garage door, a bush under the
+    // front window and a round tree on the lawn.
+    // A roof one unit square and one high, its ridge along z from -k to k: k = 0.5 is a gable roof
+    // (the ridge runs to both ends), 0.2 a hip roof (the ends slope too).
+    const roofGeoms = {};
+    function roofGeom(k) {
+        if (roofGeoms[k]) return roofGeoms[k];
+        const A = [-0.5, 0, -0.5], B = [0.5, 0, -0.5], Cc = [0.5, 0, 0.5], D = [-0.5, 0, 0.5], R0 = [0, 1, -k], R1 = [0, 1, k];
+        const tris = [[B, Cc, R1], [B, R1, R0], [D, A, R0], [D, R0, R1], [A, B, R0], [Cc, D, R1]], pos = [];
+        const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), mid = new THREE.Vector3();
+        tris.forEach(t => {
+            a.fromArray(t[0]); b.fromArray(t[1]); c.fromArray(t[2]);
+            n.subVectors(b, a).cross(mid.subVectors(c, a));
+            mid.copy(a).add(b).add(c).divideScalar(3); mid.y -= 0.3;                 // (from inside the roof to this face)
+            (n.dot(mid) > 0 ? [a, b, c] : [a, c, b]).forEach(v => pos.push(v.x, v.y, v.z));   // every face turned to look outward
+        });
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(pos.length / 3 * 2).fill(0), 2));
+        g.computeVertexNormals();
+        return (roofGeoms[k] = g);
+    }
+    let crownGeom = null;
     function buildHouse(city, plan) {
         if (!houseWindowMat) {
-            houseWindowMat = new THREE.MeshStandardMaterial({ color: 0x1c2a3c, emissive: 0xffe2a8, emissiveIntensity: 0, roughness: 0.3 });
+            houseWindowMat = new THREE.MeshStandardMaterial({ color: 0x0a1422, emissive: 0xffe2a8, emissiveIntensity: 0, roughness: 0.12, metalness: 0.5 });   // (dark navy glass that shows the sky)
             houseDoorMat = new THREE.MeshStandardMaterial({ color: 0x5a3a2a, roughness: 0.8 });
             C.nightMats.push(houseWindowMat);
         }
@@ -485,19 +509,12 @@ window.City = (function () {
         }
         if (floors === 2) put(new THREE.BoxGeometry(d + 0.12, 0.14, w + 0.12), houseTrimMat, 0, h, 0);   // a band between the storeys
         put(new THREE.BoxGeometry(d + 0.5, 0.18, w + 0.5), houseTrimMat, 0, H + 0.05, 0);   // the eaves
-        if (roofKind === 'hip') {
-            const roof = put(new THREE.ConeGeometry(Math.hypot(d, w) / 2 + 0.6, 2.6, 4), houseRoofMat, 0, H + 1.3, 0, roofColor);
-            roof.rotation.y = Math.PI / 4; roof.scale.set(d / Math.hypot(d, w) * 1.42, 1, w / Math.hypot(d, w) * 1.42);
-        } else if (roofKind === 'gable') {
-            // a triangular prism, ridge along the street: a three-sided cylinder laid on its side
-            if (!gableGeom) { gableGeom = new THREE.CylinderGeometry(1, 1, 1, 3); gableGeom.rotateX(-Math.PI / 2); }
-            const roof = put(gableGeom, houseRoofMat, 0, H + 0.14 + 0.8, 0, roofColor);
-            roof.scale.set((d / 2 + 0.45) / 0.866, 1.6, w + 0.6);
-        } else {
-            put(new THREE.BoxGeometry(d + 0.7, 0.3, w + 0.7), houseRoofMat, 0, H + 0.28, 0, roofColor);          // a flat roof with a low wall round it
-            put(new THREE.BoxGeometry(d * 0.5, 0.5, w * 0.4), trimMat, -facing * d * 0.1, H + 0.68, w * 0.12, wallColor);
-        }
-        if (roofKind !== 'flat') put(new THREE.BoxGeometry(0.7, 1.6, 0.7), houseChimneyMat, -facing * 1.2, H + 1.6, w / 2 - 1.4);   // chimney
+        if (roofKind === 'flat') {
+            // (was a flat roof) a gable roof turned to show its gable to the street
+            const roof = put(roofGeom(0.5), houseRoofMat, 0, H + 0.14, 0, roofColor);
+            roof.rotation.y = Math.PI / 2; roof.scale.set(w + 1, 2.8, d + 1);
+        } else put(roofGeom(roofKind === 'hip' ? 0.2 : 0.5), houseRoofMat, 0, H + 0.14, 0, roofColor).scale.set(d + 1, 2.4, w + 1);   // its ridge along the street
+        if (roofKind !== 'flat') put(new THREE.BoxGeometry(0.7, 2.6, 0.7), houseChimneyMat, -facing * 1.6, H + 1.4, w / 2 - 2.2);   // chimney
         const fx = facing * (d / 2 + 0.03);                                      // the street-facing wall
         // the door in its frame, in this house's own colour, under a porch roof (on posts, if it has a porch)
         put(new THREE.BoxGeometry(0.1, 2.3, 1.25), houseTrimMat, fx, 1.15, -w / 4);
@@ -507,20 +524,22 @@ window.City = (function () {
             [-1.35, 1.35].forEach(dz => put(new THREE.BoxGeometry(0.13, 2.45, 0.13), houseTrimMat, fx + facing * 1.55, 1.23, -w / 4 + dz));
             put(new THREE.BoxGeometry(1.7, 0.12, 3.0), housePathMat, fx + facing * 0.85, 0.06, -w / 4);
         } else put(new THREE.BoxGeometry(1.1, 0.12, 1.8), houseTrimMat, fx + facing * 0.5, 2.4, -w / 4);
-        const win = (x, y, z, wide, tall, alongZ) => { put(alongZ ? new THREE.BoxGeometry(0.1, tall + 0.24, wide + 0.24) : new THREE.BoxGeometry(wide + 0.24, tall + 0.24, 0.1), houseTrimMat, x, y, z); put(alongZ ? new THREE.BoxGeometry(0.08, tall, wide) : new THREE.BoxGeometry(wide, tall, 0.08), houseWindowMat, x + (alongZ ? Math.sign(x) * 0.03 : 0), y, z + (alongZ ? 0 : Math.sign(z) * 0.03)); };
+        const win = (x, y, z, wide, tall, alongZ) => { put(alongZ ? new THREE.BoxGeometry(0.1, tall + 0.24, wide + 0.24) : new THREE.BoxGeometry(wide + 0.24, tall + 0.24, 0.1), houseTrimMat, x, y, z); put(alongZ ? new THREE.BoxGeometry(0.08, tall, wide) : new THREE.BoxGeometry(wide, tall, 0.08), houseWindowMat, x + (alongZ ? Math.sign(x) * 0.03 : 0), y, z + (alongZ ? 0 : Math.sign(z) * 0.03)); put(alongZ ? new THREE.BoxGeometry(0.05, tall, 0.07) : new THREE.BoxGeometry(0.07, tall, 0.05), houseTrimMat, x + (alongZ ? Math.sign(x) * 0.06 : 0), y, z + (alongZ ? 0 : Math.sign(z) * 0.06)); };   // frame, glass, and the bar down the middle
         // a front window with shutters either side of it
         const frontWin = (y, z, wide) => {
-            win(fx, y, z, wide, 1.0, true);
-            if (shutters) [-1, 1].forEach(sd => put(new THREE.BoxGeometry(0.06, 1.15, 0.32), trimMat, fx + facing * 0.04, y, z + sd * (wide / 2 + 0.32), accent));
+            win(fx, y - 0.15, z, Math.max(wide, 1.8), 1.3, true);               // (shutters went with the old houses)
         };
         const pathLen = C.SETBACK - d / 2 - 1.3;
         if (bay) { /* (the bay is there: shop.js hangs its door and lays its drive) */ }
         else if (garage) {
             // a garage door in place of the front window, and a drive down to the street
-            put(new THREE.BoxGeometry(0.1, 2.3, 3.0), houseTrimMat, fx, 1.15, w / 4);
+            put(new THREE.BoxGeometry(0.1, 2.3, 3.0), trimMat, fx, 1.15, w / 4, asPainted(0xc4c4be));
             [0.5, 1.05, 1.6].forEach(y => put(new THREE.BoxGeometry(0.06, 0.04, 2.8), housePathMat, fx + facing * 0.05, y, w / 4));
             put(new THREE.BoxGeometry(pathLen, 0.06, 3.0), housePathMat, fx + facing * pathLen / 2, 0.03, w / 4);
-        } else frontWin(1.9, w / 4, r() < 0.5 ? 2.2 : 1.4);
+        } else {
+            frontWin(1.9, w / 4, r() < 0.5 ? 2.2 : 1.4);
+            put(new THREE.BoxGeometry(0.8, 0.8, 2.6), trimMat, fx + facing * 0.5, 0.4, w / 4, asPainted(0x2f6a34));   // a bush under it
+        }
         win(-fx, 1.9, 0, 1.2, 1.0, true);                                        // back window
         [-1, 1].forEach(s => win(0, 1.9, s * (w / 2 + 0.03), 1.2, 1.0, false));  // side windows
         if (floors === 2) {                                                      // upstairs: two windows to the street, one to the back and each side
@@ -531,7 +550,7 @@ window.City = (function () {
         // a path from the door across the lawn to the sidewalk
         put(new THREE.BoxGeometry(pathLen, 0.06, 1.3), housePathMat, fx + facing * pathLen / 2, 0.03, -w / 4);
         // along the front of the lawn: a hedge or a white picket fence, with gaps for the path and the drive
-        if (edge !== 'none') {
+        if (edge === 'hedge') {
             const gaps = [[-w / 4 - 0.9, -w / 4 + 0.9]]; if (garage || bay) gaps.push([w / 4 - 1.9, w / 4 + 1.9]);
             const runs = []; let from = -w / 2;
             gaps.forEach(([a, b]) => { if (a > from) runs.push([from, a]); from = b; });
@@ -545,6 +564,14 @@ window.City = (function () {
                     for (let z = a + 0.15; z < b; z += 0.45) put(new THREE.BoxGeometry(0.06, 0.9, 0.1), houseTrimMat, x, 0.45, z);
                 }
             });
+        }
+        // a round tree on the lawn, between the path and the drive (three houses in five)
+        if (r() < 0.6 && pathLen > 2.5) {
+            if (!crownGeom) crownGeom = new THREE.IcosahedronGeometry(1, 1);
+            const tall = 2.2 + r() * 0.9, wide = 1.0 + r() * 0.35, tx = fx + facing * pathLen * 0.62;   // (a small one: the lawn is 3 m deep)
+            put(new THREE.CylinderGeometry(0.14, 0.18, tall, 6), trimMat, tx, tall / 2, 0, asPainted(0x5a4030));
+            put(crownGeom, trimMat, tx, tall + wide * 0.55, 0, asPainted(0x3f8a3c)).scale.set(wide, wide * 0.85, wide);
+            if (window.Solids) Solids.add(city, p.x + tx * cosH, ground, p.z - tx * sinH, 0.18, tall, null);
         }
         addMesh(city, g, true);
         if (!bay) addBox(city, d, H, w, p.x, ground + H / 2, p.z, yaw);
