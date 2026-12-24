@@ -124,17 +124,21 @@
     }
 
     // Dressing: the files' own colours are swapped for the look's (peds.js: skin, hair, shirt, pants).
+    // A colour the look only drew by chance (`look.drew`, peds.js) is not painted: those people
+    // stay exactly as their files are, the same as in the Unreal project (the owner asked, Dec 24
+    // 2026: copy the people, do not paint them). A colour somebody chose, a uniform, still is.
     function dress(body, look) {
+        const wants = (k) => look[k] !== undefined && !(look.drew && look.drew[k] === look[k]);
         body.traverse(m => {
             if (!m.isMesh) return;
             const mat = m.material = m.material.clone(), name = mat.name || '', part = m.name || '';
             if (!look) return;
-            if (/^skin/i.test(name)) { if (look.skin !== undefined) { mat.color.setHex(look.skin); if (/dark/i.test(name)) mat.color.multiplyScalar(0.8); } }
+            if (/^skin/i.test(name)) { if (wants('skin')) { mat.color.setHex(look.skin); if (/dark/i.test(name)) mat.color.multiplyScalar(0.8); } }
             else if (/^eye|eyebrow|mouth|teeth/i.test(name)) return;
-            else if (/hair/i.test(name)) { if (look.hair !== undefined) mat.color.setHex(look.hair); }
+            else if (/hair/i.test(name)) { if (wants('hair')) mat.color.setHex(look.hair); }
             else if (/shoe|sock/i.test(name) || /feet|head/i.test(part)) return;
-            else if (/pants/i.test(name) || /legs/i.test(part)) { if (look.pants !== undefined) mat.color.setHex(look.pants); }
-            else if (look.shirt !== undefined) mat.color.setHex(look.shirt);
+            else if (/pants/i.test(name) || /legs/i.test(part)) { if (wants('pants')) mat.color.setHex(look.pants); }
+            else if (wants('shirt')) mat.color.setHex(look.shirt);
         });
     }
 

@@ -36,6 +36,9 @@ window.Peds = (function () {
         look.wide = 0.9 + r() * 0.24;
         look.shoes = of(SHOES); look.eyes = of(EYES);
         look.pack = r() < 0.16;
+        // (what was drawn by chance: folk.js leaves those parts as the person's own file has them,
+        // and paints only what a caller changed afterwards, a uniform say)
+        look.drew = { skin: look.skin, shirt: look.shirt, pants: look.pants, hair: look.hair };
         return look;
     }
     P.lookFor = (text) => lookFrom(seeded(hashOf(text)));
