@@ -32,7 +32,7 @@ window.Airport = (function () {
     // that curves up to the tail, light grey under it, big blue UNITED letters over the windows,
     // blue engines and winglets, and a tail from light blue at the top to navy with the globe.
     const AIRLINES = {
-        united: { name: 'United', word: 'UNITED', body: 0xf6f7f8, tail: 0x02255a, eng: 0x1f56b4, cheat: 0x000038, belly: 0xb4b7ba, title: 0x2b5fb4, big: true, globe: true },
+        united: { name: 'United', word: 'UNITED', body: 0xf6f7f8, tail: 0x06308f, eng: 0x1247b8, cheat: 0x000038, belly: 0xb4b7ba, title: 0x1247b8, big: true, globe: true },
         alaska: { name: 'Alaska', word: 'Alaska', body: 0xf4f6f8, tail: 0x0a2d4d, eng: 0x1e9e8a },
         delta: { name: 'Delta', word: 'DELTA', body: 0xf4f6f8, tail: 0xc01933, eng: 0x0b2a5c, belly: 0x0b2a5c, title: 0x0b2a5c },
         american: { name: 'American', word: 'American', body: 0xc9cfd5, tail: 0xb5202e, eng: 0xc9cfd5, title: 0x2a3a4a },
@@ -294,24 +294,34 @@ window.Airport = (function () {
                 ctx.translate(row === 0 ? along(12.8) : w - along(12.8), y); ctx.scale(wide / ctx.measureText(word).width, 1);
                 ctx.fillText(word, 0, 0); ctx.restore();
             }
-            // United's fin, drawn whole under the rows (FIN, 100 px a metre): light blue at the top
-            // to navy, and the globe low at the back, a ball of pale blue cells between dark lines
+            // United's fin, drawn whole under the rows (FIN, 100 px a metre), after a photo of the
+            // real plane (Wikimedia Commons, "New United Livery.jpg"): bright blue all over, and the
+            // globe big and low at the back, a ball of pale lines that grow fat toward its lit side
             if (k.globe) {
                 const P = (fz, y) => [(-fz - 12.2) * 100, 1024 - y * 100];
                 ctx.save(); ctx.beginPath(); FIN.forEach(([fz, y], i) => ctx[i ? 'lineTo' : 'moveTo'](...P(fz, y))); ctx.closePath(); ctx.clip();
                 const grad = ctx.createLinearGradient(0, 1024, 0, 1024 - 640);
-                grad.addColorStop(0, '#315ea1'); grad.addColorStop(0.22, '#02255a'); grad.addColorStop(0.62, '#02255a'); grad.addColorStop(1, '#02a6e1');
+                grad.addColorStop(0, '#06308f'); grad.addColorStop(0.55, '#0c41b5'); grad.addColorStop(1, '#1454cf');
                 ctx.fillStyle = grad; ctx.fillRect(0, 384, 1024, 640);
-                const [cx, cy] = P(-19.3, 2.1), r = 270;
-                const ball = ctx.createRadialGradient(cx + 60, cy + 40, 20, cx, cy, r);
-                ball.addColorStop(0, '#8fd0f4'); ball.addColorStop(0.75, '#5aa8e0'); ball.addColorStop(1, '#2f6fb8');
-                ctx.fillStyle = ball; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-                ctx.strokeStyle = '#02255a'; ctx.lineWidth = 22;
-                for (let m = -3; m <= 3; m++) { ctx.beginPath(); ctx.ellipse(cx, cy, Math.abs(Math.sin(m * 0.42)) * r, r, 0, 0, Math.PI * 2); ctx.stroke(); }   // (the lines from pole to pole)
-                for (let q = -4; q <= 4; q++) { const yy = cy + Math.sin(q * 0.33) * r, half = r * Math.cos(q * 0.33); ctx.beginPath(); ctx.ellipse(cx, yy, half, half * 0.18, 0, Math.PI * 0.02, Math.PI * 0.98); ctx.stroke(); }   // (round it, bowed)
-                const fade = ctx.createLinearGradient(cx - r, cy - r, cx + r * 0.3, cy + r * 0.2);   // (its upper front melts into the navy)
-                fade.addColorStop(0, 'rgba(2,37,90,1)'); fade.addColorStop(0.45, 'rgba(2,37,90,0.85)'); fade.addColorStop(1, 'rgba(2,37,90,0)');
-                ctx.fillStyle = fade; ctx.beginPath(); ctx.arc(cx, cy, r + 12, 0, Math.PI * 2); ctx.fill();
+                const [cx, cy] = P(-17.7, 1.75), r = 300;
+                ctx.translate(cx, cy); ctx.rotate(0.38);                           // (the globe leans back with the fin)
+                ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.clip();
+                const pale = ctx.createLinearGradient(-r, -r, r, r);
+                pale.addColorStop(0, '#3f9fe8'); pale.addColorStop(0.5, '#a9dcfa'); pale.addColorStop(1, '#ffffff');
+                ctx.strokeStyle = pale;
+                // the lines from pole to pole, thin at the far edge and fat at the near one
+                for (let m = -5; m <= 5; m++) {
+                    const a = m * 0.27, x = Math.sin(a) * r;
+                    ctx.lineWidth = 7 + (m + 5) * 2.6;
+                    ctx.beginPath(); ctx.ellipse(0, 0, Math.abs(x), r, 0, x < 0 ? Math.PI / 2 : -Math.PI / 2, x < 0 ? Math.PI * 1.5 : Math.PI / 2); ctx.stroke();
+                }
+                // and the lines round it, bowed downward, fatter lower down
+                for (let q = -5; q <= 5; q++) {
+                    const a = q * 0.27, yy = Math.sin(a) * r, half = r * Math.cos(a);
+                    ctx.lineWidth = 7 + (q + 5) * 2.2;
+                    ctx.beginPath(); ctx.ellipse(0, yy - half * 0.2, half, half * 0.2, 0, 0, Math.PI); ctx.stroke();
+                }
+                ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(0, 0, r - 7, 0, Math.PI * 2); ctx.stroke();
                 ctx.restore();
             }
         });
@@ -356,7 +366,7 @@ window.Airport = (function () {
         // the fin, swept back, its blue darker at the root; the tail's picture on both sides of it
         const finShape = new THREE.Shape(FIN.map(([z, y]) => new THREE.Vector2(-z, y)));
         const fin = new THREE.ExtrudeGeometry(finShape, { depth: 0.3, bevelEnabled: false }).rotateY(Math.PI / 2).translate(-0.15, 0, 0);
-        const fc = [], dark = new THREE.Color(lin(k.sweep || k.tail)), top = new THREE.Color(lin(k.globe ? 0x02a6e1 : k.tail)), c = new THREE.Color();
+        const fc = [], dark = new THREE.Color(lin(k.sweep || k.tail)), top = new THREE.Color(lin(k.globe ? 0x1454cf : k.tail)), c = new THREE.Color();
         for (let i = 0; i < fin.attributes.position.count; i++) { c.copy(dark).lerp(top, Math.min(1, fin.attributes.position.getY(i) / 5)); fc.push(c.r, c.g, c.b); }
         fin.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
         const finBase = CY + R * SQ - 0.38;

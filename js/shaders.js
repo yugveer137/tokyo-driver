@@ -53,6 +53,9 @@ window.Shaders = (function () {
             // then use the very same shader programs as when drawing to the screen, and the dark
             // of the night does not come out in bands)
             picture.texture.encoding = THREE.sRGBEncoding;
+            // a finer depth for it (24 bits; three.js gives such a picture 16 unless told, and from
+            // 60 m away paint lying on a wall or a plane's side then showed through in speckles)
+            picture.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
             bloom = new THREE.UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.3, 0.5, 0.9);
             finish = new THREE.ShaderMaterial({ uniforms: FINISH.uniforms, vertexShader: FINISH.vertexShader, fragmentShader: FINISH.fragmentShader, depthTest: false, depthWrite: false });
             quad = new THREE.FullScreenQuad(finish);
@@ -72,7 +75,7 @@ window.Shaders = (function () {
         if (!S.active()) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
         // our picture is as big as the screen's own (the game changes its resolution as it runs)
         renderer.getDrawingBufferSize(size);
-        if (picture.width !== size.x || picture.height !== size.y) { picture.setSize(size.x, size.y); bloom.setSize(size.x / 2, size.y / 2); }
+        if (picture.width !== size.x || picture.height !== size.y) { picture.depthTexture.image.width = size.x; picture.depthTexture.image.height = size.y; picture.setSize(size.x, size.y); bloom.setSize(size.x / 2, size.y / 2); }
         // how much glow: a little by day, more at night. `from` is how bright a thing must be to
         // glow at all (1 is pure white): at 0.6 the wet road under a lamp glowed into a white
         // blotch, so even at night only the lights themselves and what they light brightly do.
