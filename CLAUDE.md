@@ -82,11 +82,13 @@ is procedural.
 - **The game makes no sound of its own.** All sound was removed at the owner's request (Nov 2026): no `audio.js`, no HONK button, no Sound setting. Do not add `GameAudio` calls back. The one exception is the MUSIC side button, which the owner asked for in Dec 2026 with a song he picked (`js/music.js`, `#music-btn`, `#music-box`): it opens a small box at the bottom left with YouTube's own player and the list of his songs under it (`SONGS` in music.js: a YouTube video id, a title and who it is by; a new song is a new line there; the songs are not ours and no audio file is in the repo). It plays the song he had last (`td_music` on the device), a click on another in the list plays that one, each loops by itself, and MUSIC again or the X stops it by taking the player away. Nothing is loaded from YouTube until the button is pressed. A click on the player gives YouTube's page the keyboard, so music.js gives it back to the game 0.4 s later, or the driving keys go dead.
 
 - **Never ask only for the fast graphics card.** On the owner's M1 Mac (Safari 27.3, Dec 24 2026) a WebGL
-  context asked for with `powerPreference: 'high-performance'` came back already lost, so three.js threw in
-  `initRenderer` and the game was a menu over black (another site's three.js game failed the same way); a
-  plain request worked. main.js asks for the fast card and, if that throws or is lost, asks again without.
-  Found by serving the game to Safari from a small local server that adds an error reporter to index.html
-  (Safari cannot be read from outside): do that again when something fails only in Safari.
+  context asked for with `powerPreference: 'high-performance'` often comes back already lost, at times a
+  plain request does too, and `'low-power'` was alive every time it was tried (it comes and goes, also right
+  after a restart of the Mac; why is not known). three.js throws on a lost one, so the game was a menu over
+  black, and another site's three.js game failed the same way. `initRenderer` in main.js asks three ways,
+  fast, default, low-power, and keeps the first that is alive. Found by serving the game to Safari from a
+  small local server that adds an error reporter to index.html and wraps `getContext` (Safari cannot be read
+  from outside): do that again when something fails only in Safari.
 - **Cannon perf**: `main.js` swaps in `ObjectCollisionMatrix` and a patched SAP `collisionPairs`;
   without them a step costs 170 ms once a few thousand road boxes are streamed in. And only the
   roads near the player's car are in the physics world at all (`Road.updatePhysics`, called before

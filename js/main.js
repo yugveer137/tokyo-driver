@@ -4,15 +4,17 @@
     let fpsSamples = [], fps = 60, pixelRatio = Math.min(window.devicePixelRatio, 2), frameNo = 0;
 
     function initRenderer() {
-        // Asked for the fast graphics card, Safari on the owner's M1 Mac hands back a picture that is
-        // already dead (Dec 2026: three.js then throws, and the game was a menu over black), while a
-        // plain request works. So: ask for the fast card, and if that fails ask again without.
-        try {
-            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-            if (renderer.getContext().isContextLost()) throw new Error('dead picture');
-        } catch (e) {
-            renderer = new THREE.WebGLRenderer({ antialias: true });
+        // Safari on the owner's M1 Mac hands back a picture that is already dead when asked for the
+        // fast graphics card, and often for a plain request too, but a live one for 'low-power'
+        // (Dec 2026: three.js threw on the dead one, and the game was a menu over black). So ask
+        // three ways and keep the first that is alive.
+        for (const power of ['high-performance', 'default', 'low-power']) {
+            try {
+                renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: power });
+                if (!renderer.getContext().isContextLost()) break;
+            } catch (e) { renderer = null; }
         }
+        if (!renderer) throw new Error('no graphics');
         renderer.setPixelRatio(pixelRatio);
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.shadowMap.enabled = true;
