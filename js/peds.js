@@ -236,7 +236,7 @@ window.Peds = (function () {
         }
     };
     // a few people waiting on a train platform
-    P.spawnPlatform = function (city, point, tan) {
+    P.spawnPlatform = function (city, point, tan, top) {
         if (!scene) return;
         city.peds = city.peds || [];
         const right = new THREE.Vector3().crossVectors(tan, new THREE.Vector3(0, 1, 0)).normalize();
@@ -246,7 +246,7 @@ window.Peds = (function () {
             const along = -18 + k * 12 + r() * 4, off = -1 + r() * 2;
             // to one side or the other of the middle, where the benches, shelters and machines stand
             m.position.copy(point).addScaledVector(tan, along).addScaledVector(right, off + (off < 0 ? -1.6 : 1.6));
-            m.position.y = Terrain.height(m.position.x, m.position.z) + 0.95;
+            m.position.y = (top !== undefined ? top : Terrain.height(m.position.x, m.position.z) + 0.9) + 0.05;   // (top: the platform's height, now that it is up on a viaduct)
             m.rotation.y = Math.atan2(right.x, right.z) + (r() - 0.5);
             scene.add(m);
             const w = { mesh: m, city, k: 50 + k, idle: true, t: Math.random() * 5 };

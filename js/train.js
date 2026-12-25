@@ -34,6 +34,8 @@ window.Train = (function () {
         new THREE.GLTFLoader().load('assets/station/station.glb', (gltf) => {
             const inner = gltf.scene; inner.position.set(-400, 0, 67);
             const turned = new THREE.Group(); turned.rotation.y = -Math.PI / 2; turned.add(inner);
+            // the stairs come up onto the open end of the platform, so the rail across it goes
+            inner.children.filter(o => o.name.indexOf('End rail') === 0 || (o.name.indexOf('End post') === 0 && Math.abs(o.position.z + 67) < 1)).forEach(o => inner.remove(o));
             inner.traverse(o => {
                 if (!o.isMesh) return;
                 o.castShadow = o.receiveShadow = true;
@@ -129,30 +131,114 @@ window.Train = (function () {
         return g;
     }
 
+    // The railway is elevated (the owner asked, Dec 25 2026): each track runs on its own concrete
+    // viaduct UP metres over the ground, on a column every 24 m, so streets pass under it. Where a
+    // freeway leaves this line's freeway (Highway 236 off I-880) its ramps cross the railway, and
+    // there the tracks come down to the ground for a while and pass under them as before.
+    const UP = 7, SPAN = 24, DECK = 2.6;
+    const ease = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+    T.lift = function (line, s) {
+        let k = 1;
+        (World.freeways || []).forEach(o => { if (o.branch && o.branch.from === line.fw) k = Math.min(k, ease((Math.abs(s - o.branch.s) - 450) / 250)); });
+        return UP * k;
+    };
+    // the height of the rails at s: the smoothed ground under the middle of the line, plus the lift
+    function railY(line, s) { const c = T.pose(line, s, line.plat); return T.railHeight(c.p.x, c.p.z, c.tan) + T.lift(line, s); }
+    T.railY = railY;
+
+    // a column must not stand in a road (a street under the viaduct, the station road)
+    function inRoad(x, z, fw) {
+        for (let k = 0; k < Road.all.length; k++) {
+            const r = Road.all[k]; if (r === fw || !r.frames || !r.frames.length) continue;
+            const a = r.frames[0].p, reach = r.length + 40;
+            if ((a.x - x) * (a.x - x) + (a.z - z) * (a.z - z) > reach * reach) continue;
+            const clear = r.halfW + 1.6;
+            for (let i = 0; i < r.frames.length; i++) { const q = r.frames[i].p; if ((q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < clear * clear) return true; }
+        }
+        return false;
+    }
+    // a box's 36 corner points, turned by yaw and moved to (x, y, z), added to `out`
+    const boxM = new THREE.Matrix4(), boxV = new THREE.Vector3();
+    function pushBox(out, w, h, d, x, y, z, yaw) {
+        const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), pos = g.attributes.position;
+        boxM.makeRotationY(yaw).setPosition(x, y, z);
+        for (let i = 0; i < pos.count; i++) { boxV.fromBufferAttribute(pos, i).applyMatrix4(boxM); out.push(boxV.x, boxV.y, boxV.z); }
+        g.dispose();
+    }
+    let deckMat = null;
+
     // one track chunk per freeway chunk key (world.js calls these alongside the freeway)
-    T.buildRange = function (fw, s0, s1, key) {
-        key = fw.index + ':' + key;
+    T.buildRange = function (fw, s0, s1, rawKey) {
+        const key = fw.index + ':' + rawKey;
         if (T.chunks[key]) return;
         const line = T.lineOf(fw);
         const fr = fw.frames.filter(f => { const s = f.t * fw.length; return s >= s0 - fw.segLen && s <= Math.min(s1, line.sEnd) + fw.segLen; });
         if (fr.length < 2) return;
-        const g = new THREE.Group();
+        const g = new THREE.Group(); g.userData.args = [fw, s0, s1, rawKey]; g.userData.cities = {};
+        const sAt = fr.map(f => f.t * fw.length), high = sAt.map(s => T.lift(line, s)), top = sAt.map(s => railY(line, s));
+        const rowOf = (x, z) => { let best = 0, bd = Infinity; for (let i = 0; i < fr.length; i++) { const d = (fr[i].p.x - x) * (fr[i].p.x - x) + (fr[i].p.z - z) * (fr[i].p.z - z); if (d < bd) { bd = d; best = i; } } return best; };
+        if (!deckMat) deckMat = new THREE.MeshStandardMaterial({ color: 0xb4b4ad, roughness: 0.95, side: THREE.DoubleSide });
+        const pts = [];
+        const quad = (a, b, c, d) => pts.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
         [line.lat, line.lat2].forEach(lat => {
+            // the rails and sleepers: a painted strip, every row of it at its frame's height
             const geom = Road.strip(fr, { x: lat - 2.2, y: 0 }, { x: lat + 2.2, y: 0 }, 6, fw.length, 0, 1, Road.DRAPE + 0.05);
-            const pos = geom.attributes.position, tan = fr[Math.floor(fr.length / 2)].tan;
-            for (let i = 0; i < pos.count; i++) pos.setY(i, T.railHeight(pos.getX(i), pos.getZ(i), tan));
+            const pos = geom.attributes.position;
+            for (let i = 0; i < pos.count; i++) pos.setY(i, top[rowOf(pos.getX(i), pos.getZ(i))]);
             pos.needsUpdate = true; geom.computeVertexNormals();
             const m = new THREE.Mesh(geom, railMat); m.receiveShadow = true; g.add(m);
+            // the viaduct under them: a slab with a low wall along each edge
+            const edge = fr.map((f, i) => {
+                const s = sAt[i], L = Road.at(fw, s, lat - DECK).p, R = Road.at(fw, s, lat + DECK).p;
+                const y = top[i] - 0.05, thick = Math.min(0.9, high[i]);
+                const at = (p, yy) => new THREE.Vector3(p.x, yy, p.z);
+                return { lt: at(L, y), rt: at(R, y), lb: at(L, y - thick), rb: at(R, y - thick), lw: at(L, y + 0.45), rw: at(R, y + 0.45) };
+            });
+            for (let i = 0; i + 1 < fr.length; i++) {
+                if (high[i] < 0.3 && high[i + 1] < 0.3) continue;           // on the ground: no viaduct
+                const a = edge[i], b = edge[i + 1];
+                quad(a.lt, a.rt, b.rt, b.lt); quad(a.lb, a.rb, b.rb, b.lb);
+                quad(a.lb, a.lw, b.lw, b.lb); quad(a.rb, a.rw, b.rw, b.rb);
+            }
+            // a column with a wide head, every SPAN metres
+            for (let i = 0; i < fr.length; i++) {
+                const s = sAt[i]; if (s < s0 || s >= s1 || s > line.sEnd || high[i] < 2.5) continue;
+                if (i > 0 && Math.floor(s / SPAN) === Math.floor(sAt[i - 1] / SPAN)) continue;
+                const c = Road.at(fw, s, lat), x = c.p.x, z = c.p.z;
+                if (inRoad(x, z, fw)) continue;
+                const ground = Terrain.height(x, z) - 1, under = top[i] - 0.05 - 0.9, yaw = Road.yawOf(c.tan);
+                pushBox(pts, 1.3, under - 0.7 - ground, 1.3, x, (under - 0.7 + ground) / 2, z, yaw);
+                pushBox(pts, 4.6, 0.7, 1.7, x, under - 0.35, z, yaw);
+                if (window.Solids) Solids.add(g, x, ground, z, 0.65, under - ground, { yaw });
+            }
         });
+        if (pts.length) {
+            const geom = new THREE.BufferGeometry();
+            geom.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); geom.computeVertexNormals();
+            const m = new THREE.Mesh(geom, deckMat); m.castShadow = m.receiveShadow = true; g.add(m);
+        }
         scene.add(g); T.chunks[key] = g;
     };
-    T.dropRange = function (fw, key) { key = fw.index + ':' + key; const g = T.chunks[key]; if (!g) return; scene.remove(g); g.children.forEach(m => m.geometry.dispose()); delete T.chunks[key]; };
+    // A city's streets may be built after the track beside it: its pieces are then made again,
+    // once, so that no column is left standing in a street.
+    T.refresh = function (city) {
+        Object.keys(T.chunks).forEach(key => {
+            const g = T.chunks[key], a = g.userData.args;
+            if (a[0] !== city.fw || a[2] < city.s - 900 || a[1] > city.s + 900 || g.userData.cities[city.id]) return;
+            const seen = g.userData.cities; seen[city.id] = true;
+            T.dropRange(a[0], a[3]); T.buildRange(a[0], a[1], a[2], a[3]);
+            if (T.chunks[key]) T.chunks[key].userData.cities = seen;
+        });
+    };
+    T.dropRange = function (fw, key) { key = fw.index + ':' + key; const g = T.chunks[key]; if (!g) return; if (window.Solids) Solids.drop(g); scene.remove(g); g.children.forEach(m => m.geometry.dispose()); delete T.chunks[key]; };
 
     // station: platform + sign beside the track at a city
     T.station = function (city) {
         const fw = city.fw, line = T.lineOf(fw), group = [];
         const f = Road.at(fw, city.s, line.plat);
-        const g0 = Terrain.height(f.p.x, f.p.z), yaw = Road.yawOf(f.tan);
+        const yaw = Road.yawOf(f.tan);
+        const g0 = railY(line, city.s) - 0.05;                             // the platform's foot: level with the top of the viaduct
+        const ground = Terrain.height(f.p.x, f.p.z);
         const add = (m) => { m.castShadow = m.receiveShadow = true; group.push(m); return m; };
         const stn = new THREE.Group(); stn.position.set(f.p.x, g0, f.p.z); stn.rotation.y = yaw; group.push(stn);
         const place = (geom, mat, x, y, z, ry) => { const m = new THREE.Mesh(geom, mat); m.position.set(x, y, z); if (ry) m.rotation.y = ry; m.castShadow = m.receiveShadow = true; stn.add(m); return m; };
@@ -162,7 +248,15 @@ window.Train = (function () {
         const roofMat = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.7, metalness: 0.3 });
         const LEN = 64;
         if (model) stn.add(model.clone());
-        else {
+        // what holds the platform up between the two viaducts: a beam and four columns
+        const tall = g0 - ground + 1;
+        place(new THREE.BoxGeometry(3, 0.8, LEN - 2), concrete, 0, -0.4, 0);
+        [-24, -8, 8, 24].forEach(z => {
+            place(new THREE.BoxGeometry(1.4, tall, 1.4), concrete, 0, -0.8 - tall / 2, z);
+            const at = f.p.clone().addScaledVector(f.tan, z);
+            if (window.Solids) Solids.add(city, at.x, ground - 1, at.z, 0.7, tall, { yaw });
+        });
+        if (!model) {
         // (the old station, drawn here in code: only until the model file has arrived)
         // platform slab with a white safety line and the yellow tactile strip along the edge
         place(Tex.scaleBoxUVs(new THREE.BoxGeometry(10, 0.9, LEN), 10, 0.9, LEN, 4), concrete, 0, 0.45, 0);
@@ -218,8 +312,8 @@ window.Train = (function () {
         group.push(Signs.plain(sp.p, Signs.facingFrom(f.tan) + Math.PI / 2, 'STATION', city.name.toUpperCase(), 5, 2.2));
         // stairs down from the freeway's shoulder on the rails side, then a footpath over to the platform
         const hw = fw.width / 2, sg = line.sign;
-        const top = Road.at(fw, city.s - 30, sg * (hw + 1.0)).p.clone();
-        const bot = Road.at(fw, city.s - 30, sg * (hw + 24)).p.clone(); bot.y = Terrain.height(bot.x, bot.z) + 0.1;
+        const top = Road.at(fw, city.s - 46, sg * (hw + 1.0)).p.clone();
+        const bot = Road.at(fw, city.s - 46, sg * (hw + 24)).p.clone(); bot.y = Terrain.height(bot.x, bot.z) + 0.1;
         const stairMat = new THREE.MeshStandardMaterial({ color: 0xa9adb3, map: Tex.concrete, roughness: 0.9 });
         const len = top.distanceTo(bot);
         const stair = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.3, len), stairMat);
@@ -227,14 +321,24 @@ window.Train = (function () {
         group.push(stair);
         [-1.4, 1.4].forEach(x => { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, len), new THREE.MeshStandardMaterial({ color: 0x6f7780, metalness: 0.6 })); rail.position.copy(stair.position); rail.position.y += 0.6; rail.lookAt(bot.x, bot.y + 0.6 - 0.12, bot.z); rail.translateX(x); group.push(rail); });
         const pathLen = Math.abs(line.plat - sg * (hw + 24));
-        const pathMid = Road.at(fw, city.s - 30, (sg * (hw + 24) + line.plat) / 2);
+        const pathMid = Road.at(fw, city.s - 46, (sg * (hw + 24) + line.plat) / 2);
         group.push(Road.drapedQuad(pathMid.p.x, pathMid.p.z, pathLen, Road.yawOf(pathMid.tan), stairMat, Road.DRAPE + 0.03, 2, 2.4));
-        if (window.Walk) { Walk.addSurface(top, bot, 1.5, city); Walk.addSurface(bot, Road.at(fw, city.s - 30, line.plat).p, 1.5, city); }
-        if (window.Peds) Peds.spawnPlatform(city, f.p, f.tan);
+        // and a flight of stairs from the end of the path up to the open end of the platform
+        const foot = Road.at(fw, city.s - 46, line.plat).p.clone(); foot.y = Terrain.height(foot.x, foot.z) + 0.1;
+        const head = f.p.clone().addScaledVector(f.tan, -LEN / 2); head.y = g0 + 0.9;
+        const upLen = foot.distanceTo(head);
+        const up = new THREE.Mesh(new THREE.BoxGeometry(3, 0.3, upLen), stairMat);
+        up.position.copy(foot).add(head).multiplyScalar(0.5); up.position.y -= 0.12; up.lookAt(head.x, head.y - 0.12, head.z); up.castShadow = up.receiveShadow = true;
+        group.push(up);
+        [-1.5, 1.5].forEach(x => { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, upLen), new THREE.MeshStandardMaterial({ color: 0x6f7780, metalness: 0.6 })); rail.position.copy(up.position); rail.position.y += 0.6; rail.lookAt(head.x, head.y + 0.6 - 0.12, head.z); rail.translateX(x); group.push(rail); });
+        const mid = foot.clone().add(head).multiplyScalar(0.5); mid.y = ground - 1;
+        const prop = new THREE.Mesh(new THREE.BoxGeometry(1, (foot.y + head.y) / 2 - mid.y - 0.3, 1), stairMat); prop.position.copy(mid); prop.position.y += prop.geometry.parameters.height / 2; prop.rotation.y = yaw; prop.castShadow = true; group.push(prop);
+        if (window.Walk) { Walk.addSurface(top, bot, 1.5, city); Walk.addSurface(bot, foot, 1.5, city); Walk.addSurface(foot, head, 1.6, city); }
+        if (window.Peds) Peds.spawnPlatform(city, f.p, f.tan, g0 + 0.9);
         // a tall blue beacon so the stop can be seen from the freeway when you are on foot
         const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 40, 8), new THREE.MeshBasicMaterial({ color: 0x3fa9ff, transparent: true, opacity: 0.55 }));
-        beacon.position.copy(f.p); beacon.position.y = Terrain.height(f.p.x, f.p.z) + 20; group.push(beacon);
-        const platform = f.p.clone(); platform.y = Terrain.height(f.p.x, f.p.z) + 0.9;
+        beacon.position.copy(f.p); beacon.position.y = g0 + 20; group.push(beacon);
+        const platform = f.p.clone(); platform.y = g0 + 0.9;
         // you can stand on the platform slab
         if (window.Walk) Walk.addSurface(f.p.clone().addScaledVector(f.tan, -LEN / 2).setY(platform.y), f.p.clone().addScaledVector(f.tan, LEN / 2).setY(platform.y), 5, city);
         Batch.merge(stn);                                               // (the platform's 80-odd parts as one mesh per material)
@@ -250,7 +354,7 @@ window.Train = (function () {
         let sum = 0; for (let k = -30; k <= 30; k += 15) sum += Terrain.height(x + tan.x * k, z + tan.z * k);
         return sum / 5 + Road.DRAPE + 0.05;
     };
-    T.groundAt = function (line, s, lat) { const f = T.pose(line, s, lat); f.p.y = T.railHeight(f.p.x, f.p.z, f.tan); return f; };
+    T.groundAt = function (line, s, lat) { const f = T.pose(line, s, lat); f.p.y = railY(line, s); return f; };
 
     // ---- timetable ----
     // Stations are a line's cities. Trains run out and back along the line as one big loop of

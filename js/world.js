@@ -1158,7 +1158,7 @@ window.World = (function () {
                 const holds = bridgeHolds(city, pos);                      // its bridge is in use: the city (which owns it) stays
                 // (a city coming into range is built a step a frame: City.loadStep says when it is whole)
                 // (its ramps, signs and bridge after that: one share a frame, all of it at once when forced)
-                const share = () => { while (city.roadSteps) { if (city.roadSteps.next().done) city.roadSteps = null; if (!force) break; } };
+                const share = () => { while (city.roadSteps) { if (city.roadSteps.next().done) { city.roadSteps = null; if (window.Train && !city.fw.noRail) Train.refresh(city); } if (!force) break; } };
                 share();
                 if (!city.loaded && ((active && d < LOAD_DIST + 1500 + pad) || holds)) { if (force) City.load(city); if (City.loadStep(city)) { city.roadSteps = cityRoadSteps(city); if (force) share(); } }
                 else if ((city.loaded || city.steps) && !holds && (!active || d > DROP_DIST + 1700 + pad)) { City.unload(city); if (city.satellite) City.unload(city.satellite); }
