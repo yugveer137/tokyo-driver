@@ -327,13 +327,9 @@ window.Car = (function () {
         return mirrorRT.texture;
     }
     C.boost = { active: 0, cooldown: 0 };
-    C.boostStart = function () {
-        if (!C.body) return;
-        if (C.boost.active > 0) return;
-        if (C.boost.cooldown > 0) { UI.toast('Boost recharging — ' + Math.ceil(C.boost.cooldown) + ' s'); return; }
-        C.boost.active = 10; C.boost.cooldown = 40;
-        UI.toast('BOOST! Ten seconds of extra power', 2000);
-    };
+    // Boost was taken out at the owner's request (Dec 25 2026): no button, no B key. `C.boost`
+    // stays at nothing, so the code that asks about it goes on working. Do not add it back unasked.
+    C.boostStart = function () {};
     let wipe = 0;                         // where the wipers are in their sweep, 0..1
     const WIPE_TIME = [1.2, 2.0, 1.2, 0.65];   // seconds a sweep: by themselves in rain, then speeds 1, 2, 3
     C.wipers = 0;                         // 0 = by themselves when it rains, 1..3 = on at that speed
@@ -403,7 +399,7 @@ window.Car = (function () {
             hc.font = '600 20px Helvetica, Arial, sans-serif'; hc.fillText('MPH', HW * 0.32, HH * 0.85);
             hc.fillStyle = 'rgba(255,255,255,0.85)'; hc.font = 'bold 26px Helvetica, Arial, sans-serif'; hc.fillText('LIMIT ' + (window.UI ? UI.limit : 65), HW * 0.72, HH * 0.35);
             if (C.boost.active > 0) { hc.fillStyle = '#ff5566'; hc.fillText('BOOST ' + Math.ceil(C.boost.active) + 's', HW * 0.72, HH * 0.72); }
-            else { hc.fillStyle = 'rgba(120,230,255,0.7)'; hc.font = '600 18px Helvetica, Arial, sans-serif'; hc.fillText(CFG.GEARS[C.gear].name + '  ·  ' + (C.boost.cooldown > 0 ? 'boost ' + Math.ceil(C.boost.cooldown) + 's' : 'B = BOOST'), HW * 0.72, HH * 0.72); }
+            else { hc.fillStyle = 'rgba(120,230,255,0.7)'; hc.font = '600 18px Helvetica, Arial, sans-serif'; hc.fillText(CFG.GEARS[C.gear].name + '  ·  ' + Math.round(C.mph) + ' mph', HW * 0.72, HH * 0.72); }
             hudTex.needsUpdate = true;
         }
         drawCluster(dashCtx, dashCanvas.width, dashCanvas.height);

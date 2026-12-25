@@ -79,6 +79,8 @@ is procedural.
 
 ## Conventions that bite
 
+- **There is no boost.** The owner had the BOOST button and the B key taken out (Dec 25 2026): `Car.boostStart` does nothing and `Car.boost` stays at zero. Where this file speaks of BOOST (B) or of DRIVE MODE in the cockpit being the boost button, that is how it was. Do not add it back unasked.
+
 - **The game makes no sound of its own.** All sound was removed at the owner's request (Nov 2026): no `audio.js`, no HONK button, no Sound setting. Do not add `GameAudio` calls back. The one exception is the MUSIC side button, which the owner asked for in Dec 2026 with a song he picked (`js/music.js`, `#music-btn`, `#music-box`): it opens a small box at the bottom left with YouTube's own player and the list of his songs under it (`SONGS` in music.js: a YouTube video id, a title and who it is by; a new song is a new line there; the songs are not ours and no audio file is in the repo). It plays the song he had last (`td_music` on the device), a click on another in the list plays that one, each loops by itself, and MUSIC again or the X stops it by taking the player away. Nothing is loaded from YouTube until the button is pressed. A click on the player gives YouTube's page the keyboard, so music.js gives it back to the game 0.4 s later, or the driving keys go dead.
 
 - **Never ask only for the fast graphics card.** On the owner's M1 Mac (Safari 27.3, Dec 24 2026) a WebGL

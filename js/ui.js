@@ -53,7 +53,6 @@ window.UI = (function () {
             if (e.code === 'KeyZ') Car.gearUp();
             if (e.code === 'KeyX') Car.gearDown();
             if (e.code === 'KeyC') { if (window.Train && Train.riding) Train.toggleView(); else Car.toggleView(); }
-            if (e.code === 'KeyB') Car.boostStart();
             if (e.code === 'KeyG' && window.Walk) Walk.toggle();
             if (e.code === 'KeyN') Sky.speed = Sky.speed === 1 ? 240 : 1;   // (a day in a minute, to look at dusk and night)
             if (e.code === 'KeyK') Features.toggleCruise();
@@ -137,7 +136,6 @@ window.UI = (function () {
         $('front-btn').onclick = () => { if (Game.started) Features.toggleFrontLock(); };
         $('view-btn').onclick = () => { if (window.Train && Train.riding) Train.toggleView(); else Car.toggleView(); };
         $('walk-btn').onclick = () => { if (Game.started && window.Walk) Walk.toggle(); };
-        $('boost-btn').onclick = () => { if (Game.started) Car.boostStart(); };
         $('fix-btn').onclick = () => { if (Game.started) Features.fixAtWorkshop(); };
         $('damage-btn').onclick = () => { Features.renderDamage(); $('damage-modal').classList.add('open'); };
         // on foot (a phone has no G key): straight back into the car, wherever it is parked
