@@ -243,7 +243,9 @@ window.Peds = (function () {
         const r = seeded(hashOf('platform:' + city.id));
         for (let k = 0; k < 4; k++) {
             const m = P.person(lookFrom(r));
-            m.position.copy(point).addScaledVector(tan, -18 + k * 12 + r() * 4).addScaledVector(right, -1 + r() * 2);
+            const along = -18 + k * 12 + r() * 4, off = -1 + r() * 2;
+            // to one side or the other of the middle, where the benches, shelters and machines stand
+            m.position.copy(point).addScaledVector(tan, along).addScaledVector(right, off + (off < 0 ? -1.6 : 1.6));
             m.position.y = Terrain.height(m.position.x, m.position.z) + 0.95;
             m.rotation.y = Math.atan2(right.x, right.z) + (r() - 0.5);
             scene.add(m);

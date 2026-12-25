@@ -24,8 +24,31 @@ window.Train = (function () {
         return line;
     };
 
+    // The station itself is a model made in the Unreal project and written out by Unreal as a file
+    // (the owner asked, Dec 25 2026: copy the Unreal station, do not draw it): platform, butterfly
+    // roof, benches, shelters, ticket machines, the ticket office and its clock tower. Unreal has
+    // it lying along x with its middle at 400, -67; here z runs along the tracks.
+    let model = null;
+    function loadModel() {
+        if (!window.THREE || !THREE.GLTFLoader) return;
+        new THREE.GLTFLoader().load('assets/station/station.glb', (gltf) => {
+            const inner = gltf.scene; inner.position.set(-400, 0, 67);
+            const turned = new THREE.Group(); turned.rotation.y = -Math.PI / 2; turned.add(inner);
+            inner.traverse(o => {
+                if (!o.isMesh) return;
+                o.castShadow = o.receiveShadow = true;
+                const m = o.material;
+                if (m.name === 'StnGlass') { m.transparent = true; m.opacity = 0.5; o.castShadow = false; }
+                if (m.name === 'StnLamp' && !m.userData.night) { m.userData.night = true; m.emissiveIntensity = 0; if (window.City) City.nightMats.push(m); }   // (lit by City.update at night)
+                if (m.name === 'StnScreen') m.emissiveIntensity = 0.6;
+            });
+            model = turned;
+        }, undefined, () => { model = null; });                          // (no file: the station drawn in code below stands in)
+    }
+
     T.init = function (sc) {
         scene = sc;
+        loadModel();
         railTex = Tex.textCanvas(128, 256, (ctx, W, H) => {
             ctx.fillStyle = '#6b6257'; ctx.fillRect(0, 0, W, H);                     // ballast
             for (let i = 0; i < 400; i++) { ctx.fillStyle = `rgba(0,0,0,${Math.random() * 0.3})`; ctx.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
@@ -138,6 +161,9 @@ window.Train = (function () {
         const steel = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, map: Tex.steel, metalness: 0.75, roughness: 0.35 });
         const roofMat = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.7, metalness: 0.3 });
         const LEN = 64;
+        if (model) stn.add(model.clone());
+        else {
+        // (the old station, drawn here in code: only until the model file has arrived)
         // platform slab with a white safety line and the yellow tactile strip along the edge
         place(Tex.scaleBoxUVs(new THREE.BoxGeometry(10, 0.9, LEN), 10, 0.9, LEN, 4), concrete, 0, 0.45, 0);
         const tactMat = new THREE.MeshStandardMaterial({ map: Tex.tactile, roughness: 0.9 }), lineMat = new THREE.MeshStandardMaterial({ color: 0xf2f2ee });
@@ -165,6 +191,7 @@ window.Train = (function () {
         place(new THREE.CylinderGeometry(0.28, 0.25, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0x2d6e3a, roughness: 0.6 }), 0, 1.35, 10);
         const vend = place(new THREE.BoxGeometry(1.0, 1.9, 0.8), new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.5 }), 0, 1.85, -10);
         const vendFront = place(new THREE.BoxGeometry(0.02, 1.2, 0.7), new THREE.MeshStandardMaterial({ color: 0x1b3e8a, emissive: 0x2a60d0, emissiveIntensity: 0.5 }), -0.52, 2.1, -10);
+        }
         // hanging name boards (city name, with the stops either side) — the real-station look
         const stops = fw.cities.filter(c => !c.town), idx = stops.indexOf(city), prev = stops[idx - 1], next = stops[idx + 1];   // (trains stop only at cities)
         const boardTex = Tex.textCanvas(1024, 256, (ctx, W, H) => {
@@ -179,13 +206,14 @@ window.Train = (function () {
         });
         const boardMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.6, side: THREE.DoubleSide });
         [-16, 16].forEach(z => {
+            if (model) { [-1, 1].forEach(sd => place(new THREE.PlaneGeometry(4, 1), boardMat, sd * 0.03, 3.5, z, sd * Math.PI / 2)); return; }   // (one on each side of the model's board)
             place(new THREE.PlaneGeometry(4, 1), boardMat, 0, 3.5, z, Math.PI / 2);
             [-1.6, 1.6].forEach(dz => place(new THREE.BoxGeometry(0.04, 0.6, 0.04), steel, 0, 4.0, z + dz));
         });
         // ticket office at the far end
-        place(new THREE.BoxGeometry(6, 3.2, 5), new THREE.MeshStandardMaterial({ color: 0xe8e2d6, map: Tex.facade, roughness: 0.8 }), 0, 2.5, LEN / 2 - 3);
-        place(new THREE.BoxGeometry(6.4, 0.3, 5.4), roofMat, 0, 4.2, LEN / 2 - 3);
-        place(new THREE.BoxGeometry(1.4, 2.2, 0.1), new THREE.MeshStandardMaterial({ color: 0x2a3a4a }), 0, 2.0, LEN / 2 - 5.56);
+        if (!model) place(new THREE.BoxGeometry(6, 3.2, 5), new THREE.MeshStandardMaterial({ color: 0xe8e2d6, map: Tex.facade, roughness: 0.8 }), 0, 2.5, LEN / 2 - 3);
+        if (!model) place(new THREE.BoxGeometry(6.4, 0.3, 5.4), roofMat, 0, 4.2, LEN / 2 - 3);
+        if (!model) place(new THREE.BoxGeometry(1.4, 2.2, 0.1), new THREE.MeshStandardMaterial({ color: 0x2a3a4a }), 0, 2.0, LEN / 2 - 5.56);
         const sp = Road.at(fw, city.s + 20, line.plat); sp.p.y = g0 + 0.9;
         group.push(Signs.plain(sp.p, Signs.facingFrom(f.tan) + Math.PI / 2, 'STATION', city.name.toUpperCase(), 5, 2.2));
         // stairs down from the freeway's shoulder on the rails side, then a footpath over to the platform
