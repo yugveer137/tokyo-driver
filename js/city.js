@@ -295,9 +295,10 @@ window.City = (function () {
         }
     }
 
-    // The city palettes are all near-white; nearly half the buildings take one of these instead
-    // (brick, sandstone, terracotta, slate, sage) so a street is not one pale wall.
-    const WARM_WALLS = [0xb5694f, 0xc9a37a, 0xd08a5c, 0x8fa1b3, 0xa9b08c, 0x9c7b68, 0xd9b98f];
+    // The wall paints of the buildings in the Unreal project (the owner asked for those colours here,
+    // Dec 25 2026): yellow, sand, brick red, green, slate, blue, orange, charcoal. Written as the
+    // renderer takes them (linear), which is why they look dark here. Every building wears one.
+    const WARM_WALLS = [0x9f6c26, 0x6c401a, 0x6c160d, 0x2d6633, 0x1a2030, 0x0d2d8c, 0xbf4d26, 0x0d0e13];
     // Walls of every colour share one material per window layout: the colour goes into the
     // vertices (batch.js), so a whole downtown's walls are a few meshes, not one per building.
     const wallMats = {};
@@ -335,7 +336,7 @@ window.City = (function () {
         const p = city.toWorld(lx, lz);
         const ground = Terrain.height(p.x, p.z) + 0.3;
         const tall = h > 45, glassy = tall && rand() < 0.5;
-        const color = glassy ? 0x6a8fb0 : rand() < 0.45 ? pick(WARM_WALLS) : pick(city.palette);
+        const color = glassy ? 0x6a8fb0 : (rand(), pick(WARM_WALLS));      // the first draw is kept so every city keeps its layout
         const roofColor = glassy ? 0x39424d : shade(color, 0.6);
         const mat = wallMat(Math.floor(rand() * windowSets.length), tall);
         const cosH = Math.cos(city.heading), sinH = Math.sin(city.heading);
