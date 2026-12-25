@@ -79,7 +79,7 @@ is procedural.
 
 ## Conventions that bite
 
-- **V walks and gets you back into the car** (the owner asked, Dec 25 2026): in the car V is the WALK button, on foot it is GET INTO YOUR CAR (from anywhere, as that button does). G still works as before. Both buttons show (V).
+- **V walks and gets you back into the car** (the owner asked, Dec 25 2026): in the car V is the WALK button, on foot it is GET INTO YOUR CAR (from anywhere, as that button does). G still works as before. The WALK button shows (V); GET INTO YOUR CAR does not (the owner had it taken off).
 
 - **There is no boost.** The owner had the BOOST button and the B key taken out (Dec 25 2026): `Car.boostStart` does nothing and `Car.boost` stays at zero. Where this file speaks of BOOST (B) or of DRIVE MODE in the cockpit being the boost button, that is how it was. Do not add it back unasked.
 
