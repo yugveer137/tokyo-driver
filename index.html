@@ -249,7 +249,7 @@
         <p>Bay Area Driver 1 is a free-to-try 3D driving game that you play right in your web browser, with nothing to download. It runs at https://yugveer137.github.io/tokyo-driver/.</p>
         <p>You drive around the whole San Francisco Bay Area: San Francisco, Oakland, San Mateo, Palo Alto, San Jose, Napa and many towns, on US-101, I-880, I-280, Highway 1 and more, over the Golden Gate Bridge, the Bay Bridge and the Carquinez Bridge. There is day and night, rain, traffic, traffic lights and people on the sidewalks.</p>
         <p>In the game you can buy more than 30 cars and houses with garages, rent cars, call an Uber, hire a driver, ride trains, take flights from San Francisco Airport, get a job (pilot, tech engineer, chef, realtor and more), visit the Tech Museum, race, play a robbery mode, and drive with friends in multiplayer. It works with the keyboard, a touch screen, or a real steering wheel and pedals.</p>
-        <p>Controls: W and S to drive, A and D to steer, Space to drift, C to change the view, G to walk, M for the map, R to reset the car.</p>
+        <p>Controls: W and S to drive, A and D to steer, Space to drift, C to change the view, V or G to walk and to get back into your car, M for the map, R to reset the car.</p>
     </section>
     <div id="game"></div>
 
@@ -262,7 +262,7 @@
         <div class="box row"><span>Coins: <b id="hud-coins">0</b></span><span>Car: <b id="hud-car">—</b></span><span>Area: <b id="hud-area">—</b></span><span>Time: <b id="hud-clock">—</b></span><span>Battery: <b id="hud-battery">—</b></span></div>
     </div>
     <div id="gear"><small>GEAR</small><div id="hud-gear">1</div></div>
-    <div id="hint"><kbd>W</kbd>/<kbd>S</kbd> drive &nbsp; <kbd>A</kbd>/<kbd>D</kbd> steer &nbsp; <kbd>Space</kbd> drift<br><kbd>Z</kbd>/<kbd>X</kbd> gears &nbsp; <kbd>C</kbd> view &nbsp; <kbd>Q</kbd>/<kbd>E</kbd>/<kbd>H</kbd> signals &nbsp; <kbd>K</kbd> cruise &nbsp; <kbd>R</kbd> reset &nbsp; <kbd>G</kbd> walk &nbsp; <kbd>T</kbd> train &nbsp; <kbd>E</kbd> rob (on foot)</div>
+    <div id="hint"><kbd>W</kbd>/<kbd>S</kbd> drive &nbsp; <kbd>A</kbd>/<kbd>D</kbd> steer &nbsp; <kbd>Space</kbd> drift<br><kbd>Z</kbd>/<kbd>X</kbd> gears &nbsp; <kbd>C</kbd> view &nbsp; <kbd>Q</kbd>/<kbd>E</kbd>/<kbd>H</kbd> signals &nbsp; <kbd>K</kbd> cruise &nbsp; <kbd>R</kbd> reset &nbsp; <kbd>V</kbd> walk / get into car &nbsp; <kbd>T</kbd> train &nbsp; <kbd>E</kbd> rob (on foot)</div>
     <div id="hud-fps"></div>
     <button id="menu-toggle">MENU ▾</button>
     <div id="side-btns">
@@ -308,9 +308,9 @@
         <button class="side-btn" id="star-btn" style="background: linear-gradient(135deg, #ffe27a, #f5b921); color: #1a1300">GIVE A STAR ⭐</button>
         <!-- the owner's own button (ui.js shows it to the creator alone): the star count page, stars.html -->
         <button class="side-btn" id="stars-btn" style="display: none; background: linear-gradient(135deg, #ffd65a, #f0a81c); color: #1a1300">STAR COUNT</button>
-        <button class="side-btn" id="walk-btn" style="background: linear-gradient(135deg, #52b8ff, #1f7fd0)">WALK (G)</button>
+        <button class="side-btn" id="walk-btn" style="background: linear-gradient(135deg, #52b8ff, #1f7fd0)">WALK (V)</button>
         <button class="side-btn" id="garagedoor-btn" style="display:none;background: linear-gradient(135deg, #d8d8d2, #8a8a84); color: #111">OPEN THE GARAGE</button>
-        <button class="side-btn" id="getin-btn" style="display:none;background: linear-gradient(135deg, #38d66b, #1f9a4a)">GET INTO YOUR CAR</button>
+        <button class="side-btn" id="getin-btn" style="display:none;background: linear-gradient(135deg, #38d66b, #1f9a4a)">GET INTO YOUR CAR (V)</button>
     </div>
     <div id="hud-delivery"></div>
     <div id="hud-damage"></div>

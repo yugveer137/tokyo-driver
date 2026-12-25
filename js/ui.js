@@ -54,6 +54,9 @@ window.UI = (function () {
             if (e.code === 'KeyX') Car.gearDown();
             if (e.code === 'KeyC') { if (window.Train && Train.riding) Train.toggleView(); else Car.toggleView(); }
             if (e.code === 'KeyG' && window.Walk) Walk.toggle();
+            // V is the two walking buttons on one key (the owner asked, Dec 25 2026): in the car it is WALK,
+            // on foot it is GET INTO YOUR CAR, which brings you to the car from anywhere
+            if (e.code === 'KeyV' && window.Walk) { if (Walk.active) $('getin-btn').onclick(); else Walk.toggle(); }
             if (e.code === 'KeyN') Sky.speed = Sky.speed === 1 ? 240 : 1;   // (a day in a minute, to look at dusk and night)
             if (e.code === 'KeyK') Features.toggleCruise();
             if (e.code === 'KeyQ') Features.setSignal('left');
