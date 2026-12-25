@@ -201,6 +201,10 @@ window.Police = (function () {
             if (P.car.wait > 25) { UI.toast('The police found you on foot. Busted!', 3500); if (window.Robbery) Robbery.onCaught(); remove(); }
             return;
         }
+        // An officer in a police car is one of them: no patrol car tails him and none chases him
+        // (the owner: "when you're police, the police keeps chasing you"). Only a chase that
+        // another player called on him goes on.
+        if (Car.data && Car.data.isPoliceCar && !P.summoned) { if (P.car) remove(); return; }
         const pr = playerRoad();
         const limit = UI.limit || 65;
         // put a patrol car on the road 160 m behind you now and then
