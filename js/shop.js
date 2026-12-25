@@ -241,7 +241,7 @@ window.Shop = (function () {
         const on = city.toWorld(plan.lx + plan.facing * (plan.d / 2 + 0.12), plan.lz);
         board.position.set(on.x, plan.ground + 3.05, on.z); board.rotation.y = yaw; scene.add(board);
         S.viewing = { city, h, plan, who, board };
-        UI.toast(REALTOR + ' the realtor is waiting at the door of ' + h.address + '. Get out (G), walk up to her and press E.', 6000);
+        UI.toast(REALTOR + ' the realtor is waiting at the door of ' + h.address + '. Get out (V), walk up to her and press E.', 6000);
     }
     // the house you came to see, if its door is within `reach` of someone on foot (for places.js)
     S.viewNear = function (pos, reach) {
@@ -339,7 +339,7 @@ window.Shop = (function () {
     S.goHome = function (o) {
         const city = cityOf(o.city); if (!city) return;
         driveTo(city, planOf(o));
-        UI.toast('Home: ' + o.address + '. Get out (G), walk to the door and press E.', 5000);
+        UI.toast('Home: ' + o.address + '. Get out (V), walk to the door and press E.', 5000);
     };
     // the panels close and the car is put on the street outside a house
     // where a car stops in the street outside a house

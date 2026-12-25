@@ -425,7 +425,7 @@ window.Train = (function () {
                     Walk.pos.copy(station.platform).addScaledVector(f.tan, 6); Walk.pos.y = station.platform.y;
                     Walk.yaw = Road.yawOf(f.tan) + Math.PI / 2; Walk.vy = 0;
                     UI.toast('Off the train at ' + station.city.name + '. Your car is in the station car park.', 3500);
-                } else UI.toast('Off the train — your car is right here. G gets in.', 3000);
+                } else UI.toast('Off the train — your car is right here. V gets in.', 3000);
             } else UI.toast(station ? 'Off the train — your car is parked in the station car park' : 'Off the train');
             return;
         }

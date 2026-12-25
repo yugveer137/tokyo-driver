@@ -46,7 +46,7 @@ window.Driver = (function () {
         if (!Car.body) return 'Not yet';
         if (window.Uber && Uber.phase !== 'idle') return 'Finish with your Uber first';
         if (window.Train && Train.riding) return 'Get off the train first';
-        if (window.Walk && Walk.active) return 'Get in the car first (G)';
+        if (window.Walk && Walk.active) return 'Get in the car first (V)';
         if (Car.towed || Car.frozen) return 'Not right now';
         return null;
     }

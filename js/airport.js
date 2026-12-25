@@ -709,7 +709,7 @@ window.Airport = (function () {
         const l = A.left;
         if (l && l.id === f.to.id) {                                           // back where the car was left: there it stands
             A.left = null; Car.frozen = false; Car.teleport(l.x, l.y + 0.3, l.z, l.yaw); hideCar(false);
-            UI.toast('Welcome back to ' + f.to.city + '. Your car is where you parked it: walk to it and press G.', 6000);
+            UI.toast('Welcome back to ' + f.to.city + '. Your car is where you parked it: walk to it and press V.', 6000);
         } else UI.toast('Welcome to ' + f.to.city + '. Look around on foot: your car is back at ' + byId(l.id).name + '.', 6000);
     }
     // the car comes back to you by itself when something else takes over (fast travel, GO THERE,

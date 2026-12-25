@@ -1,5 +1,5 @@
 // tokyo-driver1 v2 — ROBBERY mode (Settings > Game mode). The same world, but each level is a
-// city with houses to rob: a glowing marker stands at each front door, you park, get out (G),
+// city with houses to rob: a glowing marker stands at each front door, you park, get out (V),
 // walk up and press E to go in. Inside, a house is played like the owner's game Night Heist
 // (heist.js): officers with flashlights, a gun in your hand, glowing things to rob. Rob every
 // house in the level, then the police station, and the next city opens.
@@ -79,7 +79,7 @@ window.Robbery = (function () {
         if (on && !(World.freeways && World.freeways.length && World.freeways[0].cities.length)) { setTimeout(() => R.setEnabled(true), 500); return; }
         R.on = !!on; Save.set('mode', R.on ? 'robbery' : 'drive');
         ['friends-btn', 'msg-btn'].forEach(id => { const b = document.getElementById(id); if (b) b.style.display = R.on ? '' : 'none'; });
-        if (R.on) { load(); setup(); UI.toast('ROBBERY mode. Level ' + R.level + ': ' + R.city.name + '. Fast travel there, find the glowing doors, get out (G), go in with E. Inside: stay out of the police flashlights, rob the glowing things, SPACE shoots.', 6500); }
+        if (R.on) { load(); setup(); UI.toast('ROBBERY mode. Level ' + R.level + ': ' + R.city.name + '. Fast travel there, find the glowing doors, get out (V), go in with E. Inside: stay out of the police flashlights, rob the glowing things, SPACE shoots.', 6500); }
         else { leaveHouse(true); R.levelDone = false; if (R.jail) R.escape(); showNextCity(false); if (CARS[Game.state.selectedCar] && CARS[Game.state.selectedCar].robberyOnly) Game.selectCar('starter'); /* the Robber's Car stays in the garage outside the mode */ const gm = document.getElementById('getmoney-big'); if (gm) gm.classList.remove('on'); clearMarkers(); dismissFriends(); R.targets = []; R.active = null; updateHud(); UI.toast('Back to driving.'); }
     };
     R.isOn = function () { return R.on; };
@@ -434,7 +434,7 @@ window.Robbery = (function () {
         // the house named in full first ("Rob 105 Elm St"), else the first free one on the street named
         const free = t => !t.robbed && !t.spooked && !t.big && !t.station && (!t.crewOf || t.crewOf === f);
         const house = R.targets.find(t => free(t) && lower.includes(t.name.toLowerCase())) || R.targets.find(t => free(t) && lower.includes(t.name.toLowerCase().replace(/^\d+ /, '')));
-        if (f === R.borrowed) { say(f, pick(['I\'m riding with you, boss. Swap back first (G by your car).', 'Can\'t, you\'ve got my wheels. I\'m in the passenger seat.'])); return; }   // (his car is the one you're driving)
+        if (f === R.borrowed) { say(f, pick(['I\'m riding with you, boss. Swap back first (V by your car).', 'Can\'t, you\'ve got my wheels. I\'m in the passenger seat.'])); return; }   // (his car is the one you're driving)
         const meP = (window.Walk && Walk.active) ? Walk.pos : carPos();
         if (/\b(police|cops?|patrol|5-0|feds)\b/.test(lower) && /\b(kill|ram|chase|get|stop|block|deal|take out|lose|wreck|smash|crash|run)\b/.test(lower)) {
             f.order = 'police'; if (f.target) { f.target.crewOf = null; f.target = null; }
@@ -789,7 +789,7 @@ window.Robbery = (function () {
         R.escaping = true;
         if (R.friends.length) {
             R.friends.forEach(f => { if (f === R.borrowed) return; f.order = null; if (f.target) { f.target.crewOf = null; f.target = null; } f.route = [Walk.pos.clone()]; f.state = 'come'; f.mesh.visible = false; say(f, 'Saw you slip out — on my way!'); });
-            UI.toast('Out of the station! Albert and Benny are racing over — run to a black car and press G to take the wheel.', 5000);
+            UI.toast('Out of the station! Albert and Benny are racing over — run to a black car and press V to take the wheel.', 5000);
         } else UI.toast('Out of the station! Your car is back where you left it — run.', 4000);
         updateHud();
     };
@@ -815,7 +815,7 @@ window.Robbery = (function () {
         Car.spawn(friendCarData(f), new THREE.Vector3(pos.x, pos.y + 0.6, pos.z), yaw);
         Walk.getIn(); R.borrowed = f; R.escaping = false;
         if (window.Police) Police.wanted = false;
-        UI.toast('You take the wheel of ' + f.name + '\'s car — he rides along. G by your own car to get it back.', 4000);
+        UI.toast('You take the wheel of ' + f.name + '\'s car — he rides along. V by your own car to get it back.', 4000);
         say(f, pick(['Easy on her, boss.', 'She pulls a little to the left.', 'Don\'t scratch it. Go!']));
         updateHud();
     };
@@ -845,8 +845,8 @@ window.Robbery = (function () {
     // the on-foot hint line: what G would get you into from here
     R.carNearby = function () {
         if (!R.on || !window.Walk || !Walk.active || Walk.room) return '';
-        if (R.ownCar && R.ownCar.pos.distanceTo(Walk.pos) < CAR_REACH) return 'Your car: press G to get back in';
-        const f = friendCarNear(); if (f) return f.name + '\'s car: press G to drive it (he rides along)';
+        if (R.ownCar && R.ownCar.pos.distanceTo(Walk.pos) < CAR_REACH) return 'Your car: press V to get back in';
+        const f = friendCarNear(); if (f) return f.name + '\'s car: press V to drive it (he rides along)';
         return '';
     };
     R.onEscaped = function () { if (!R.on || !R.loot) return; UI.toast('You got away with ' + R.loot + ' coins of loot!', 3500); R.loot = 0; };

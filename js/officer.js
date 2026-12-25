@@ -73,7 +73,7 @@ window.Officer = (function () {
             if (window.SelfDrive && SelfDrive.active) SelfDrive.cancel(true);
             Car.spawn(carData(), at, s.yaw);
         } else swap(carData());
-        UI.toast('Here is your POLICE CAR. Get in (G), drive up to any car or anybody walking and press CATCH.', 6000);
+        UI.toast('Here is your POLICE CAR. Get in (V), drive up to any car or anybody walking and press CATCH.', 6000);
     };
     O.giveBack = function () {
         const no = busy(); if (no) { UI.toast(no); return; }

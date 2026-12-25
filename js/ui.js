@@ -53,10 +53,17 @@ window.UI = (function () {
             if (e.code === 'KeyZ') Car.gearUp();
             if (e.code === 'KeyX') Car.gearDown();
             if (e.code === 'KeyC') { if (window.Train && Train.riding) Train.toggleView(); else Car.toggleView(); }
-            if (e.code === 'KeyG' && window.Walk) Walk.toggle();
             // V is the two walking buttons on one key (the owner asked, Dec 25 2026): in the car it is WALK,
             // on foot it is GET INTO YOUR CAR, which brings you to the car from anywhere
-            if (e.code === 'KeyV' && window.Walk) { if (Walk.active) $('getin-btn').onclick(); else Walk.toggle(); }
+            if (e.code === 'KeyV' && window.Walk) {
+                // (G did the same and was taken out, the owner asked the same day. Beside a robber friend's
+                // car or another player's car V gets you into that one, as G did.)
+                const W = Walk;
+                if (!W.active || W.room || W.ride || W.cuffed || W.passenger) W.toggle();
+                else if (window.Robbery && Robbery.jumpInNearby && Robbery.jumpInNearby()) { /* in a friend's car */ }
+                else if (W.rideOffer()) W.toggle();
+                else $('getin-btn').onclick();
+            }
             if (e.code === 'KeyN') Sky.speed = Sky.speed === 1 ? 240 : 1;   // (a day in a minute, to look at dusk and night)
             if (e.code === 'KeyK') Features.toggleCruise();
             if (e.code === 'KeyQ') Features.setSignal('left');

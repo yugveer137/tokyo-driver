@@ -44,15 +44,15 @@ window.Walk = (function () {
             if (W.passenger) { W.stepOut(); return; }
             // the car is in your garage: G by the garage drives it out
             const garaged = window.Shop && Shop.garaged ? Shop.garaged() : null;
-            if (garaged && !W.room) { if (W.pos.distanceTo(Car.body.position) < 9) Shop.driveOut(); else UI.toast('Your car is in your garage at ' + garaged.o.address + '. Walk to the garage door and press G.'); return; }
+            if (garaged && !W.room) { if (W.pos.distanceTo(Car.body.position) < 9) Shop.driveOut(); else UI.toast('Your car is in your garage at ' + garaged.o.address + '. Walk to the garage door and press V.'); return; }
             if (W.room) { UI.toast(W.room.jail ? 'The cell is locked. ESCAPE jumps out the window.' : 'Leave by the door first: E at the door'); return; }
             const other = W.rideOffer();
             if (other) W.rideWith(other);
             else if (W.pos.distanceTo(Car.body.position) < 5) W.getIn();
-            else UI.toast('Walk back to your car to get in (G)');
+            else UI.toast('Walk back to your car to get in (V)');
             return;
         }
-        if (Car.mph > 3) { UI.toast('Stop the car first, then press G'); return; }
+        if (Car.mph > 3) { UI.toast('Stop the car first, then press V'); return; }
         W.getOut();
     };
     W.getOut = function () {
@@ -69,7 +69,7 @@ window.Walk = (function () {
         W.avatar.position.copy(W.pos); W.avatar.rotation.y = W.yaw;
         scene.add(W.avatar); W.active = true;
         camPos.copy(camera.position);
-        UI.toast('On foot. W/A/S/D walk, Space run, G get back in, T boards a train', 3500);
+        UI.toast('On foot. W/A/S/D walk, Space run, V get back in, T boards a train', 3500);
     };
     // Riding in another player's car (multiplayer). You sit in theirs and see it from behind;
     // your own car comes along out of sight, frozen underneath (as it does under a train), so the
@@ -86,7 +86,7 @@ window.Walk = (function () {
         Car.frozen = true; Car.group.visible = false; Car.wheels.forEach(w => { w.visible = false; });
         W.hideGuide();
         Multiplayer.tell(c.id, 'I got in your car!');
-        UI.toast('Riding with ' + c.label + '. G gets you out.', 3500);
+        UI.toast('Riding with ' + c.label + '. V gets you out.', 3500);
     };
     W.stepOut = function (why) {
         const p = W.passenger; if (!p) return;
@@ -99,7 +99,7 @@ window.Walk = (function () {
         W.pos.x += Math.cos(W.yaw) * 2.4 - Math.sin(W.yaw) * 7; W.pos.z += -Math.sin(W.yaw) * 2.4 - Math.cos(W.yaw) * 7;
         W.pos.y = W.groundY(W.pos.x, W.pos.z, W.pos.y); W.vy = 0;
         if (W.avatar) W.avatar.visible = true;
-        UI.toast(why || 'Out of ' + p.label + '\'s car. Your own car is right here: G gets in.', 3500);
+        UI.toast(why || 'Out of ' + p.label + '\'s car. Your own car is right here: V gets in.', 3500);
     };
     // each frame as a passenger: go where their car goes (false once it is gone)
     function rideAlong() {
@@ -185,7 +185,7 @@ window.Walk = (function () {
         if (now - lastHint > 4000) {
             if (riding || W.room) { /* (nothing to point out) */ }
             else if (window.Airport && Airport.left) { /* (the car is at another airport) */ }
-            else if (W.pos.distanceTo(Car.body.position) < 5) { UI.toast('G: get back in the car', 1500); lastHint = now; }
+            else if (W.pos.distanceTo(Car.body.position) < 5) { UI.toast('V: get back in the car', 1500); lastHint = now; }
             else if (window.Train && Train.near(W.pos)) { UI.toast('T: board the train', 1500); lastHint = now; }
         }
     };
