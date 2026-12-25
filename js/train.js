@@ -175,6 +175,7 @@ window.Train = (function () {
         const fr = fw.frames.filter(f => { const s = f.t * fw.length; return s >= s0 - fw.segLen && s <= Math.min(s1, line.sEnd) + fw.segLen; });
         if (fr.length < 2) return;
         const g = new THREE.Group(); g.userData.args = [fw, s0, s1, rawKey]; g.userData.cities = {};
+        g.loaded = true;                                                    // (walk.js skips a surface whose owner is not loaded)
         const sAt = fr.map(f => f.t * fw.length), high = sAt.map(s => T.lift(line, s)), top = sAt.map(s => railY(line, s));
         const rowOf = (x, z) => { let best = 0, bd = Infinity; for (let i = 0; i < fr.length; i++) { const d = (fr[i].p.x - x) * (fr[i].p.x - x) + (fr[i].p.z - z) * (fr[i].p.z - z); if (d < bd) { bd = d; best = i; } } return best; };
         if (!deckMat) deckMat = new THREE.MeshStandardMaterial({ color: 0xb4b4ad, roughness: 0.95, side: THREE.DoubleSide });
@@ -199,6 +200,12 @@ window.Train = (function () {
                 const a = edge[i], b = edge[i + 1];
                 quad(a.lt, a.rt, b.rt, b.lt); quad(a.lb, a.rb, b.rb, b.lb);
                 quad(a.lb, a.lw, b.lw, b.lb); quad(a.rb, a.rw, b.rw, b.rb);
+            }
+            // you can walk on it (the owner stepped off the platform onto the track and fell through)
+            if (window.Walk) for (let i = 0; i + 1 < fr.length; i += 3) {
+                const j = Math.min(i + 3, fr.length - 1);
+                if (high[i] < 0.3 && high[j] < 0.3) continue;
+                Walk.addSurface(Road.at(fw, sAt[i], lat).p.setY(top[i]), Road.at(fw, sAt[j], lat).p.setY(top[j]), DECK, g);
             }
             // a column with a wide head, every SPAN metres
             for (let i = 0; i < fr.length; i++) {
@@ -230,7 +237,7 @@ window.Train = (function () {
             if (T.chunks[key]) T.chunks[key].userData.cities = seen;
         });
     };
-    T.dropRange = function (fw, key) { key = fw.index + ':' + key; const g = T.chunks[key]; if (!g) return; if (window.Solids) Solids.drop(g); scene.remove(g); g.children.forEach(m => m.geometry.dispose()); delete T.chunks[key]; };
+    T.dropRange = function (fw, key) { key = fw.index + ':' + key; const g = T.chunks[key]; if (!g) return; if (window.Solids) Solids.drop(g); g.loaded = false; if (window.Walk) Walk.surfaces = Walk.surfaces.filter(x => x.city !== g); scene.remove(g); g.children.forEach(m => m.geometry.dispose()); delete T.chunks[key]; };
 
     // station: platform + sign beside the track at a city
     T.station = function (city) {
