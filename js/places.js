@@ -1182,7 +1182,7 @@ window.Places = (function () {
             r.actions.forEach(x => { const d = flat(me, x.at); if (d < x.reach && d < best) { best = d; a = x; } });
             return a ? { label: a.label, run: a.run } : r.anywhere || { label: '', run: () => UI.toast(r.hint, 2500) };
         }
-        if (Walk.passenger) return { label: 'GET OUT', run: () => Walk.toggle(), key: 'G' };
+        if (Walk.passenger) return { label: 'GET OUT', run: () => Walk.toggle(), key: 'V' };
         if (Walk.room || Walk.ride || Walk.cuffed) return null;
         const view = window.Shop ? Shop.viewNear(Walk.pos, REACH + 1) : null;   // a house for sale you came to see: the realtor is at the door
         if (view) return { label: 'SEE THE HOUSE WITH THE REALTOR', run: () => enterViewing(view) };
@@ -1197,7 +1197,7 @@ window.Places = (function () {
         const pl = P.near(Walk.pos, REACH);
         if (pl) return { label: window.Job && Job.owns(pl) ? 'GO TO WORK: ' + Job.title() : 'GO INTO THE ' + (SAID[pl.name] || pl.name), run: () => enter(pl) };
         const c = Walk.rideOffer();                                         // another player's car right here: G rides along
-        return c ? { label: 'RIDE WITH ' + c.label, run: () => Walk.toggle(), key: 'G' } : null;
+        return c ? { label: 'RIDE WITH ' + c.label, run: () => Walk.toggle(), key: 'V' } : null;
     };
     // E on foot. True if there was something here to do (else the key goes on to the robbery).
     P.use = function () {
