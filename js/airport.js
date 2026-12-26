@@ -33,13 +33,16 @@ window.Airport = (function () {
     // blue engines and winglets, and a tail from light blue at the top to navy with the globe.
     const AIRLINES = {
         united: { name: 'United', word: 'UNITED', body: 0xf6f7f8, tail: 0x06308f, eng: 0x1247b8, cheat: 0x000038, belly: 0xb4b7ba, title: 0x1247b8, big: true, globe: true },
-        alaska: { name: 'Alaska', word: 'Alaska', body: 0xf4f6f8, tail: 0x0a2d4d, eng: 0x1e9e8a },
-        delta: { name: 'Delta', word: 'DELTA', body: 0xf4f6f8, tail: 0xc01933, eng: 0x0b2a5c, belly: 0x0b2a5c, title: 0x0b2a5c },
-        american: { name: 'American', word: 'American', body: 0xc9cfd5, tail: 0xb5202e, eng: 0xc9cfd5, title: 0x2a3a4a },
-        southwest: { name: 'Southwest', word: 'Southwest', body: 0x2a4bd0, tail: 0xf2b710, eng: 0x2a4bd0, belly: 0xc8102e, title: 0xffffff },
-        jetblue: { name: 'JetBlue', word: 'jetBlue', body: 0xf4f6f8, tail: 0x0f4fbf, eng: 0x0f4fbf, belly: 0x0f2a5c },
-        hawaiian: { name: 'Hawaiian', word: 'HAWAIIAN', body: 0xf4f6f8, tail: 0x6b2d8f, eng: 0x6b2d8f },
-        frontier: { name: 'Frontier', word: 'FRONTIER', body: 0xf4f6f8, tail: 0x1f7a3c, eng: 0x1f7a3c },
+        // The other airlines are painted after their real planes too (looked up, Dec 26 2026, and drawn
+        // again here, not pasted). `rear` is paint that sweeps up over the back of the body to the tail,
+        // `rearEdge` the stripe along its front; `tip` the winglets; the tail's picture is in FINS.
+        alaska: { name: 'Alaska', word: 'Alaska', font: 'italic 900 96px Georgia, serif', body: 0xf6f7f8, tail: 0x01426a, eng: 0xf6f7f8, tip: 0x01426a, title: 0x01426a, rear: 0x01426a, rearEdge: 0x7ac143 },
+        delta: { name: 'Delta', word: 'DELTA', body: 0xf6f7f8, tail: 0x0b2a5c, eng: 0x0b2a5c, belly: 0x0b2a5c, title: 0x0b2a5c, mark: true },
+        american: { name: 'American', word: 'American', body: 0xc9cfd5, tail: 0xc9cfd5, eng: 0xc9cfd5, title: 0x35506b },
+        southwest: { name: 'Southwest', word: 'Southwest', body: 0x304cb2, tail: 0x304cb2, eng: 0x304cb2, belly: 0x304cb2, title: 0xffffff, big: true, rear: 0xe31837, rearEdge: 0xffbf27 },
+        jetblue: { name: 'JetBlue', word: 'jetBlue', body: 0xf6f7f8, tail: 0x0033a0, eng: 0x0033a0, belly: 0x0f2a5c, title: 0x0033a0 },
+        hawaiian: { name: 'Hawaiian', word: 'HAWAIIAN', body: 0xf6f7f8, tail: 0x4b2a85, eng: 0xf6f7f8, tip: 0x4b2a85, title: 0x4b2a85, rear: 0x4b2a85, rearEdge: 0xc2188b },
+        frontier: { name: 'Frontier', word: 'FRONTIER', body: 0xf6f7f8, tail: 0x1f7a3c, eng: 0x1f7a3c, title: 0x1f7a3c, big: true },
         // the cargo plane of a pilot's Level 2 (pilot.js): no windows, a big cargo door, never at a gate
         cargo: { name: 'Bay Area Cargo', word: 'BAY AREA CARGO', body: 0xf2f2f0, tail: 0xe8731a, eng: 0x8a9099, belly: 0x9aa0a8, title: 0x4a2a12, cargo: true }
     };
@@ -223,6 +226,12 @@ window.Airport = (function () {
                 return [[0, w0, 9, k.body], [w0, w1, 3, cockpit ? 0x15191f : k.body], [w1, aLine, 5, k.body],
                         [aLine, aEnd, 1, k.cheat], [aEnd, PI, 8, belly]];
             }
+            if (k.rear && z < -8.5) {
+                // paint that comes up from the belly behind the wing and covers the body under the fin
+                const line = Math.min(0.9, -1 + 1.9 * (-8.5 - z) / 7), aR = Math.acos(line), aE = Math.max(0, aR - 0.2);
+                return [[0, aE * 0.5, 9, k.body], [aE * 0.5, aE * 0.65, 3, k.body], [aE * 0.65, aE, 5, k.body],
+                        [aE, aR, 5, k.rearEdge || k.rear], [aR, PI, 4, k.rear]];
+            }
             const line = k.sweep ? (z > -4 ? -0.16 : -0.16 + (-4 - z) / 15.7 * 0.8) : -0.62;   // (the blue sweep climbs toward the tail)
             const aLine = Math.acos(line), aBelly = Math.max(aLine, Math.acos(-0.86));
             const w0 = Math.min(Math.acos(0.5), aLine), w1 = Math.min(Math.acos(0.12), aLine);
@@ -258,6 +267,85 @@ window.Airport = (function () {
     const FIN = [[-12.2, 0], [-19.4, 0], [-21.0, 6.4], [-18.7, 6.4]];         // the fin's outline: [z, height over its root]
     const SIDE_Z0 = -8.4, SIDE_Z1 = 15.5, SIDE_A = [0.6, 1.95];                 // (round from the top: just above the windows to just under the middle)
     const liveries = {};
+    // The tails of the other airlines, each drawn after its real plane. A tail's picture is 100 px
+    // a metre: the fin's front foot is at (0, 1024), its top from (650, 384) to (880, 384), and
+    // it is cut to the fin's shape, so a painter may fill past the edges.
+    const disc = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+    const poly = (ctx, color, pts) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach(([x, y], i) => ctx[i ? 'lineTo' : 'moveTo'](x, y)); ctx.closePath(); ctx.fill(); };
+    const fill = (ctx, color) => { ctx.fillStyle = color; ctx.fillRect(0, 384, 1024, 640); };
+    // a band up the fin, leaning back with its front edge, from a to b pixels behind that edge
+    const lean = (ctx, color, a, b) => poly(ctx, color, [[a, 1024], [b, 1024], [b + 650, 384], [a + 650, 384]]);
+    const FINS = {
+        // Alaska: navy, the smiling face in a fur hood in white, green and blue ribbons at the foot
+        alaska(ctx) {
+            fill(ctx, '#01426a');
+            poly(ctx, '#00a8e0', [[0, 1024], [900, 1024], [900, 930], [0, 985]]);
+            poly(ctx, '#7ac143', [[0, 1024], [900, 1024], [900, 975], [0, 1005]]);
+            const cx = 545, cy = 700;
+            for (let q = 0; q < 18; q++) disc(ctx, cx + Math.cos(q / 18 * 6.283) * 150, cy + Math.sin(q / 18 * 6.283) * 150, 36, '#ffffff');   // the fur
+            disc(ctx, cx, cy, 150, '#ffffff'); disc(ctx, cx + 8, cy + 6, 112, '#01426a');
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 12; ctx.lineCap = 'round';
+            [-42, 46].forEach(d => { ctx.beginPath(); ctx.arc(cx + 8 + d, cy - 8, 22, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); });      // eyes, smiling
+            ctx.beginPath(); ctx.arc(cx + 8, cy + 14, 62, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();                                     // the smile
+            ctx.beginPath(); ctx.moveTo(cx + 10, cy - 4); ctx.lineTo(cx + 2, cy + 30); ctx.lineTo(cx + 18, cy + 30); ctx.stroke();             // the nose
+        },
+        // Delta: navy, with the big red triangle in two reds
+        delta(ctx) {
+            fill(ctx, '#0b2a5c');
+            poly(ctx, '#98002e', [[330, 960], [850, 960], [640, 420]]);
+            poly(ctx, '#e01933', [[477, 660], [745, 660], [640, 420]]);
+            poly(ctx, '#0b2a5c', [[470, 960], [710, 960], [590, 780]]);
+        },
+        // American: silver, with the flag's stripes leaning across it, red, white and blue
+        american(ctx) {
+            fill(ctx, '#d8dde2');
+            ctx.save(); ctx.translate(0, 1024); ctx.transform(1, -0.12, 0, 1, 0, 0);
+            ['#0a3a7a', '#f4f6f8', '#c8102e', '#f4f6f8'].forEach((color, n) => {
+                for (let y = -30 - n * 44; y > -900; y -= 176) {
+                    const g = ctx.createLinearGradient(0, 0, 900, 0);
+                    g.addColorStop(0, color); g.addColorStop(0.55, n % 2 ? '#ffffff' : color); g.addColorStop(1, n % 2 ? '#d8dde2' : color);
+                    ctx.fillStyle = g; ctx.fillRect(-50, y - 44, 1100, 44);
+                }
+            });
+            ctx.restore();
+        },
+        // Southwest: blue in front, then a yellow and a red band leaning back, blue again behind
+        southwest(ctx) { fill(ctx, '#304cb2'); lean(ctx, '#ffbf27', 300, 370); lean(ctx, '#e31837', 370, 540); lean(ctx, '#ffbf27', 540, 575); },
+        // JetBlue: dark blue with rows of lighter dots
+        jetblue(ctx) {
+            fill(ctx, '#0033a0');
+            for (let row = 0; row < 12; row++) for (let n = 0; n < 16; n++)
+                disc(ctx, n * 62 + (row % 2) * 31, 1000 - row * 54, 9 + (row + n) % 4 * 5, (row + n) % 3 ? '#2f6fd6' : '#6fb1ff');
+        },
+        // Hawaiian: purple into pink, and the island girl with a red flower in her hair
+        hawaiian(ctx) {
+            const g = ctx.createLinearGradient(0, 1024, 600, 384);
+            g.addColorStop(0, '#3a1d70'); g.addColorStop(0.6, '#6a2a96'); g.addColorStop(1, '#c2188b');
+            ctx.fillStyle = g; ctx.fillRect(0, 384, 1024, 640);
+            ctx.fillStyle = '#1d0b3a';                                             // her hair, blowing back
+            ctx.beginPath(); ctx.ellipse(600, 720, 170, 190, 0.3, 0, Math.PI * 2); ctx.fill();
+            poly(ctx, '#1d0b3a', [[640, 560], [900, 640], [900, 980], [560, 900]]);
+            ctx.fillStyle = '#e9b98f'; ctx.beginPath(); ctx.ellipse(520, 730, 92, 122, -0.12, 0, Math.PI * 2); ctx.fill();   // her face
+            poly(ctx, '#e9b98f', [[500, 830], [590, 820], [600, 960], [520, 960]]);                                           // her neck
+            ctx.strokeStyle = '#1d0b3a'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.arc(480, 715, 20, Math.PI * 0.1, Math.PI * 0.9); ctx.stroke();                               // her eye, shut
+            ctx.strokeStyle = '#c2185b'; ctx.beginPath(); ctx.arc(478, 790, 22, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+            for (let q = 0; q < 5; q++) disc(ctx, 590 + Math.cos(q * 1.257) * 42, 630 + Math.sin(q * 1.257) * 42, 34, '#e8204f');   // the flower
+            disc(ctx, 590, 630, 18, '#ffd23f');
+        },
+        // Frontier: an animal on every tail. Ours is a fox against the sky
+        frontier(ctx) {
+            const g = ctx.createLinearGradient(0, 384, 0, 1024);
+            g.addColorStop(0, '#5db7e8'); g.addColorStop(1, '#dff3ff');
+            ctx.fillStyle = g; ctx.fillRect(0, 384, 1024, 640);
+            poly(ctx, '#1f7a3c', [[0, 1024], [1000, 1024], [1000, 900], [500, 940], [0, 990]]);
+            poly(ctx, '#e8731a', [[410, 620], [700, 620], [555, 880]]);                                       // the head
+            poly(ctx, '#e8731a', [[410, 630], [500, 630], [425, 500]]); poly(ctx, '#e8731a', [[610, 630], [700, 630], [685, 500]]);
+            poly(ctx, '#3a2414', [[428, 600], [470, 620], [432, 530]]); poly(ctx, '#3a2414', [[640, 620], [682, 600], [678, 530]]);
+            poly(ctx, '#ffffff', [[430, 660], [530, 760], [555, 880]]); poly(ctx, '#ffffff', [[680, 660], [580, 760], [555, 880]]);
+            disc(ctx, 500, 700, 15, '#1d1a18'); disc(ctx, 610, 700, 15, '#1d1a18'); disc(ctx, 555, 868, 20, '#1d1a18');
+        }
+    };
     function livery(air) {
         if (liveries[air]) return liveries[air];
         const k = AIRLINES[air], hex = (c) => '#' + new THREE.Color(c).getHexString();
@@ -288,11 +376,16 @@ window.Airport = (function () {
                 ctx.restore();
                 if (k.big) continue;
                 // the name above the windows, toward the front, never mirrored
-                ctx.save(); ctx.fillStyle = hex(k.title || k.tail); ctx.font = '900 86px Arial, Helvetica, sans-serif'; ctx.textBaseline = 'middle';
+                ctx.save(); ctx.fillStyle = hex(k.title || k.tail); ctx.font = k.font || '900 86px Arial, Helvetica, sans-serif'; ctx.textBaseline = 'middle';
                 const word = k.word, wide = Math.min(ctx.measureText(word).width, along(4) - along(12.5)), y = row * 192 + round(0.98);
                 ctx.textAlign = row === 0 ? 'left' : 'right';
                 ctx.translate(row === 0 ? along(12.8) : w - along(12.8), y); ctx.scale(wide / ctx.measureText(word).width, 1);
                 ctx.fillText(word, 0, 0); ctx.restore();
+                if (k.mark) {                                                      // Delta's red triangle, in front of the name
+                    const x = (row === 0 ? along(12.8) : w - along(12.8) - wide) - 78;
+                    poly(ctx, '#98002e', [[x, y + 34], [x + 64, y + 34], [x + 32, y - 34]]);
+                    poly(ctx, '#e01933', [[x + 14, y + 4], [x + 50, y + 4], [x + 32, y - 34]]);
+                }
             }
             // United's fin, drawn whole under the rows (FIN, 100 px a metre), after a photo of the
             // real plane (Wikimedia Commons, "New United Livery.jpg"): bright blue all over, and the
@@ -323,6 +416,10 @@ window.Airport = (function () {
                 }
                 ctx.lineWidth = 14; ctx.beginPath(); ctx.arc(0, 0, r - 7, 0, Math.PI * 2); ctx.stroke();
                 ctx.restore();
+            } else if (FINS[air]) {
+                ctx.save(); ctx.beginPath(); FIN.forEach(([fz, y], i) => ctx[i ? 'lineTo' : 'moveTo']((-fz - 12.2) * 100, 1024 - y * 100)); ctx.closePath(); ctx.clip();
+                FINS[air](ctx);
+                ctx.restore();
             }
         });
         tex.encoding = THREE.sRGBEncoding;                                     // (painted colours: or they come out pale)
@@ -351,7 +448,7 @@ window.Airport = (function () {
         const tailGeom = new THREE.ExtrudeGeometry(tailShape, { depth: 0.2, bevelEnabled: false }).rotateX(Math.PI / 2);
         [1, -1].forEach(s => {
             const w = part(wingGeom, 0xd9dde2, 0, 1.95, 0); w.scale.x = s; w.rotation.z = s * 0.1;
-            part(new THREE.BoxGeometry(0.14, 2.3, 1.5), k.eng, s * 18.0, 4.85, -8.6).rotation.x = -0.45;   // the winglet
+            part(new THREE.BoxGeometry(0.14, 2.3, 1.5), k.tip || k.eng, s * 18.0, 4.85, -8.6).rotation.x = -0.45;   // the winglet
             const t = part(tailGeom, 0xd9dde2, 0, 4.15, 0); t.scale.x = s; t.rotation.z = s * 0.12;          // the small wing at the tail
             // the engine under the wing, a pylon up to it, the dark intake in front
             const nac = new THREE.LatheGeometry([[0.45, -2.1], [0.7, -1.7], [0.98, -0.6], [1.02, 1.2], [0.98, 1.9], [0.78, 2.2]].map(([r, y]) => new THREE.Vector2(r, y)), 20).rotateX(Math.PI / 2);
@@ -371,7 +468,7 @@ window.Airport = (function () {
         fin.setAttribute('color', new THREE.Float32BufferAttribute(fc, 3));
         const finBase = CY + R * SQ - 0.38;
         part(fin, null, 0, finBase, 0);
-        if (k.globe) [1, -1].forEach(s => {
+        if (k.globe || FINS[air]) [1, -1].forEach(s => {
             // the fin's picture: a sheet the fin's own shape on each side (the far side mirrored)
             const g = new THREE.ShapeGeometry(finShape), uv = g.attributes.uv, p = g.attributes.position;
             for (let i = 0; i < uv.count; i++) uv.setXY(i, (p.getX(i) - 12.2) * 100 / 2048, p.getY(i) * 100 / 1024);
