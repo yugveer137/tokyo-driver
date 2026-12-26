@@ -777,10 +777,10 @@ window.Car = (function () {
         if (C.view === 'cockpit') {
             // (in an Uber you sit in the back, between the front seats, and somebody else drives: CarModels' backSeatView)
             const back = !!(C.data && C.data.isUber) || !!C.chauffeur;             // (...and so does a driver you hired, while she is driving)
-            if (back) tmpV.set(0.02, 0.86, -1.0); else tmpV.set(0.3, 0.74, -0.08);
+            if (back) tmpV.set(0.02, 0.86, -1.0); else tmpV.set(0.3, 0.86, -0.08);       // (the driver's eyes: at 0.74 the dash hid most of the road, the owner said)
             tmpV.applyQuaternion(tmpQ).add(b.position);
             camera.position.copy(tmpV);
-            if (back) camLook.set(0.25, 0.55, 8); else camLook.set(0.3, 0.52, 8);
+            if (back) camLook.set(0.25, 0.55, 8); else camLook.set(0.3, 0.5, 8);
             camLook.applyQuaternion(tmpQ).add(b.position);
             camera.lookAt(camLook);
             camera.fov += ((80 + 12 * Math.min(C.mph / 200, 1)) - camera.fov) * (1 - Math.exp(-dt * 5));
