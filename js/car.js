@@ -299,7 +299,13 @@ window.Car = (function () {
         else if (i === 2) press('map-btn');
         else if (i === 3) press('music-btn');
         else if (i === 4) UI.toast('Setup: SETTINGS is on the start menu (Esc).', 3000);
-        else if (i === 5) { camUntil = camUntil > performance.now() ? 0 : performance.now() + 15000; UI.toast(camUntil ? 'Camera on for 15 seconds' : 'Camera off', 2000); }
+        else if (i === 5) {
+            // the Camera card goes round: the front camera, the back camera, off
+            const now = performance.now(), showing = camUntil > now ? camPick : frontAuto ? 'front' : null;
+            if (!showing) { camPick = 'front'; camUntil = now + 15000; UI.toast('Front camera', 2000); }
+            else if (showing === 'front') { camPick = 'rear'; camUntil = now + 15000; frontAuto = false; UI.toast('Back camera', 2000); }
+            else { camUntil = 0; frontAuto = false; UI.toast('Camera off', 2000); }
+        }
     }
     function climateButton(i, x) {
         if (x > 880) return;
@@ -326,6 +332,20 @@ window.Car = (function () {
         mirrorCam = new THREE.PerspectiveCamera(55, 2, 0.5, 400); mirrorCam.updateProjectionMatrix();
         return mirrorRT.texture;
     }
+    // The front camera (the owner asked, Dec 26 2026: a front view on the screen as in his Genesis,
+    // switched from the screen, or by itself after backing up until the car passes 15 mph). It
+    // looks ahead from the nose, low down, as a parking camera does. Its picture is turned over
+    // left to right, because the screen is seen from behind (the back camera's is a mirror image
+    // on purpose, as in a real car).
+    let frontRT = null, frontCam = null, camPick = 'rear', frontAuto = false, wasReversing = false;
+    const FRONT_CAM_OFF = 15;             // mph
+    function frontTexture() {
+        if (frontRT) return frontRT.texture;
+        frontRT = new THREE.WebGLRenderTarget(256, 128);
+        frontRT.texture.wrapS = THREE.RepeatWrapping; frontRT.texture.repeat.x = -1; frontRT.texture.offset.x = 1;
+        frontCam = new THREE.PerspectiveCamera(78, 2, 0.3, 400); frontCam.updateProjectionMatrix();
+        return frontRT.texture;
+    }
     C.boost = { active: 0, cooldown: 0 };
     // Boost was taken out at the owner's request (Dec 25 2026): no button, no B key. `C.boost`
     // stays at nothing, so the code that asks about it goes on working. Do not add it back unasked.
@@ -348,9 +368,16 @@ window.Car = (function () {
         if (!clickHooked && window.game && game.renderer) { clickHooked = true; game.renderer.domElement.addEventListener('pointerdown', cockpitClick); }
         // the back-up camera on the home screen while reversing, or for a while after its card is pressed
         if (u.homeScreen && mirrorRT && infoTex) {
-            const cam = C.reversing || camUntil > performance.now(), want = cam ? mirrorRT.texture : infoTex;
+            // (after backing up the front camera stays on until the car has passed 15 mph)
+            if (wasReversing && !C.reversing) frontAuto = true;
+            if (C.reversing || C.mph > FRONT_CAM_OFF) frontAuto = false;
+            wasReversing = C.reversing;
+            const picked = camUntil > performance.now() ? camPick : null;
+            const cam = C.reversing ? 'rear' : picked || (frontAuto ? 'front' : null);
+            const want = cam === 'rear' ? mirrorRT.texture : cam === 'front' ? frontTexture() : infoTex;
             if (u.homeScreen.material.map !== want) { u.homeScreen.material.map = want; u.homeScreen.material.needsUpdate = true; }
-            if (u.camLines) u.camLines.visible = cam;
+            if (u.camLines) u.camLines.visible = cam === 'rear';
+            C.frontCamOn = cam === 'front';
         }
         if (u.crystal) { const want = (C.mph < 1 && !keys.fwd && !keys.back) ? 0 : Math.PI; u.crystal.rotation.x += (want - u.crystal.rotation.x) * Math.min(1, dt * 4); }
         if (u.boostBtn) u.boostBtn.material.color.setHex(C.boost.active > 0 ? (Math.floor(performance.now() / 150) % 2 ? 0xff5566 : 0x7a0010) : C.boost.cooldown > 0 ? 0x5a1a20 : 0x8fa3b8);
@@ -386,6 +413,17 @@ window.Car = (function () {
             I.visible = false;
             const sm = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
             r.setRenderTarget(mirrorRT); r.render(scene, mirrorCam); r.setRenderTarget(null);
+            r.shadowMap.autoUpdate = sm; I.visible = true;
+        }
+        // the front camera's picture, only while it is on the screen
+        if (C.frontCamOn && frontRT && window.game && mirrorFrame % 4 === 2) {
+            const r = game.renderer;
+            tmpQ.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+            frontCam.position.set(0, 0.75, 2.3).applyQuaternion(tmpQ).add(b.position);
+            camLook.set(0, 0.1, 14).applyQuaternion(tmpQ).add(b.position); frontCam.lookAt(camLook);
+            I.visible = false;
+            const sm = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false;
+            r.setRenderTarget(frontRT); r.render(scene, frontCam); r.setRenderTarget(null);
             r.shadowMap.autoUpdate = sm; I.visible = true;
         }
     }
