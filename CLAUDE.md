@@ -30,6 +30,16 @@ page of the GitHub repository with the name and the link to play. At the top of 
 the same in all of them. A search engine still has to be told about the site by somebody signed
 in to it (Google Search Console, Bing Webmaster Tools): that is the owner's dad's to do.
 
+## The game as an app
+
+The owner asked for an app (Dec 26 2026). The App Store needs a grown-up's $99-a-year developer account, so
+for now it is a home-screen app: `assets/app/manifest.webmanifest` (name, full screen, landscape, start at the
+site's root) and `icon-180/192/512.png`, with the manifest, `apple-touch-icon` and `apple-mobile-web-app-*`
+tags in index.html's head. Share > Add to Home Screen on an iPhone or iPad (File > Add to Dock in Safari on a
+Mac) then gives the game its icon and opens it without browser bars. The icon is a photo of a red sports car with white stripes that the
+owner says he took himself (a picture of a truck from the internet that he sent first was not used: not ours
+to put on the site), cut square. No service worker: the game still needs the internet.
+
 ## Files (`js/`, load order as in index.html)
 
 | File | Owns |
