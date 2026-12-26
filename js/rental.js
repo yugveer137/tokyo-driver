@@ -24,7 +24,10 @@ window.Rental = (function () {
         { key: 'mustang', base: 'muscle', name: 'Ford Mustang GT', what: 'Loud colour, big engine', model: 'sedan-sports', color: 0xf0c832, day: 11, speed: 210, accel: 50, handling: 0.014 },
         { key: 'genesis', base: 'genesisveet', name: 'Genesis G80', what: 'A big, smooth luxury car', model: 'sedan', color: 0x2c4a3a, day: 12, speed: 200, accel: 45, handling: 0.016 },
         { key: 'porsche', base: 'porsche', name: 'Porsche 911', what: 'The quick one', model: 'race', color: 0xc8102e, day: 20, speed: 260, accel: 60, handling: 0.019 },
-        { key: 'lambo', base: 'aventador', name: 'Lamborghini Huracán', what: 'The fastest car on the lot', model: 'race-future', color: 0x3fa24a, day: 30, speed: 300, accel: 72, handling: 0.02 }
+        { key: 'lambo', base: 'aventador', name: 'Lamborghini Huracán', what: 'The fastest car on the lot', model: 'race-future', color: 0x3fa24a, day: 30, speed: 300, accel: 72, handling: 0.02 },
+        // the green truck of the freeway traffic (the owner asked to drive it, Dec 26 2026): the kit's
+        // truck on the box truck's chassis and wheels (`extra` goes onto the car's data as it is)
+        { key: 'truck', base: 'starter', name: 'Green Truck', what: 'The big green truck from the freeway', model: 'truck', color: 0x3fa85a, day: 9, speed: 110, accel: 30, handling: 0.011, extra: { isBoxTruck: true } }
     ];
     const LENGTHS = [[1, 1], [3, 3], [7, 6]];                            // days, and how many of them you pay for (a week: one day free)
     let state, loaded = false, last = null, saved = 0, warned = false, due = false;
@@ -50,7 +53,7 @@ window.Rental = (function () {
             cars[f.key] = Object.assign({}, base, {
                 id: f.base, name: f.name + ' (rented)', rental: f.key, model: f.model, color: f.color, bodyColor: f.color,
                 maxSpeed: f.speed, acceleration: f.accel, handling: f.handling, isDrift: false, price: 0
-            });
+            }, f.extra || {});
         }
         return cars[f.key];
     };
