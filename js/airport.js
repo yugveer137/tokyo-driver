@@ -36,7 +36,7 @@ window.Airport = (function () {
         // The other airlines are painted after their real planes too (looked up, Dec 26 2026, and drawn
         // again here, not pasted). `rear` is paint that sweeps up over the back of the body to the tail,
         // `rearEdge` the stripe along its front; `tip` the winglets; the tail's picture is in FINS.
-        alaska: { name: 'Alaska', word: 'Alaska', font: 'italic 900 96px Georgia, serif', body: 0xf6f7f8, tail: 0x01426a, eng: 0xf6f7f8, tip: 0x01426a, title: 0x01426a, rear: 0x01426a, rearEdge: 0x7ac143 },
+        alaska: { name: 'Alaska', word: 'Alaska', font: 'italic 900 122px Georgia, serif', body: 0xf6f7f8, tail: 0x01426a, eng: 0xf6f7f8, tip: 0x01426a, title: 0x01426a, big: true, rear: 0x01426a, rearEdge: 0x7ac143, rearFrom: -0.5, rearBend: 2.2, rearThin: 0.09 },
         delta: { name: 'Delta', word: 'DELTA', body: 0xf6f7f8, tail: 0x0b2a5c, eng: 0x0b2a5c, belly: 0x0b2a5c, title: 0x0b2a5c, mark: true },
         american: { name: 'American', word: 'American', body: 0xc9cfd5, tail: 0xc9cfd5, eng: 0xc9cfd5, title: 0x35506b },
         southwest: { name: 'Southwest', word: 'Southwest', body: 0x304cb2, tail: 0x304cb2, eng: 0x304cb2, belly: 0x304cb2, title: 0xffffff, big: true, rear: 0xe31837, rearEdge: 0xffbf27 },
@@ -226,9 +226,12 @@ window.Airport = (function () {
                 return [[0, w0, 9, k.body], [w0, w1, 3, cockpit ? 0x15191f : k.body], [w1, aLine, 5, k.body],
                         [aLine, aEnd, 1, k.cheat], [aEnd, PI, 8, belly]];
             }
-            if (k.rear && z < -8.5) {
+            const from = k.rearFrom === undefined ? -8.5 : k.rearFrom;
+            if (k.rear && z < from) {
                 // paint that comes up from the belly behind the wing and covers the body under the fin
-                const line = Math.min(0.9, -1 + 1.9 * (-8.5 - z) / 7), aR = Math.acos(line), aE = Math.max(0, aR - 0.2);
+                // (`rearFrom`: where it starts; `rearBend`: over 1 it stays low for longer, as Alaska's does)
+                const t = Math.min(1, (from - z) / (from + 15.5)), line = Math.min(0.9, -1 + 1.9 * Math.pow(t, k.rearBend || 1));
+                const aR = Math.acos(line), aE = Math.max(0, aR - (k.rearThin || 0.2));
                 return [[0, aE * 0.5, 9, k.body], [aE * 0.5, aE * 0.65, 3, k.body], [aE * 0.65, aE, 5, k.body],
                         [aE, aR, 5, k.rearEdge || k.rear], [aR, PI, 4, k.rear]];
             }
@@ -276,18 +279,40 @@ window.Airport = (function () {
     // a band up the fin, leaning back with its front edge, from a to b pixels behind that edge
     const lean = (ctx, color, a, b) => poly(ctx, color, [[a, 1024], [b, 1024], [b + 650, 384], [a + 650, 384]]);
     const FINS = {
-        // Alaska: navy, the smiling face in a fur hood in white, green and blue ribbons at the foot
+        // Alaska: navy, a green line up the front, and filling the tail the smiling man in his fur
+        // hood, drawn in white with navy lines (after photos of the real 737s, looked at, not pasted)
         alaska(ctx) {
             fill(ctx, '#01426a');
-            poly(ctx, '#00a8e0', [[0, 1024], [900, 1024], [900, 930], [0, 985]]);
-            poly(ctx, '#7ac143', [[0, 1024], [900, 1024], [900, 975], [0, 1005]]);
-            const cx = 545, cy = 700;
-            for (let q = 0; q < 18; q++) disc(ctx, cx + Math.cos(q / 18 * 6.283) * 150, cy + Math.sin(q / 18 * 6.283) * 150, 36, '#ffffff');   // the fur
-            disc(ctx, cx, cy, 150, '#ffffff'); disc(ctx, cx + 8, cy + 6, 112, '#01426a');
-            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 12; ctx.lineCap = 'round';
-            [-42, 46].forEach(d => { ctx.beginPath(); ctx.arc(cx + 8 + d, cy - 8, 22, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); });      // eyes, smiling
-            ctx.beginPath(); ctx.arc(cx + 8, cy + 14, 62, Math.PI * 0.18, Math.PI * 0.82); ctx.stroke();                                     // the smile
-            ctx.beginPath(); ctx.moveTo(cx + 10, cy - 4); ctx.lineTo(cx + 2, cy + 30); ctx.lineTo(cx + 18, cy + 30); ctx.stroke();             // the nose
+            lean(ctx, '#7ac143', 30, 52);
+            const cx = 560, cy = 700;
+            // the fur of the hood: a shaggy white ring, open at the chin
+            ctx.fillStyle = '#ffffff';
+            for (let q = 0; q < 26; q++) {
+                const a = Math.PI * (0.78 + 1.44 * q / 25), r = 196 + (q % 2) * 26;
+                ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * 172, cy - 10 + Math.sin(a) * 188, 44, r - 172, a, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.fillStyle = '#01426a'; ctx.beginPath(); ctx.ellipse(cx, cy, 150, 172, 0, 0, Math.PI * 2); ctx.fill();   // the dark of the hood
+            // his face, a little to one side, with a strong jaw
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath(); ctx.moveTo(cx - 108, cy - 40);
+            ctx.bezierCurveTo(cx - 112, cy - 150, cx + 112, cy - 150, cx + 110, cy - 30);
+            ctx.bezierCurveTo(cx + 108, cy + 70, cx + 60, cy + 150, cx - 6, cy + 152);
+            ctx.bezierCurveTo(cx - 70, cy + 150, cx - 106, cy + 60, cx - 108, cy - 40); ctx.fill();
+            ctx.fillStyle = '#01426a';                                             // his hair, a fringe across the brow
+            ctx.beginPath(); ctx.moveTo(cx - 112, cy - 60); ctx.bezierCurveTo(cx - 100, cy - 160, cx + 104, cy - 160, cx + 114, cy - 50);
+            ctx.bezierCurveTo(cx + 70, cy - 104, cx + 20, cy - 70, cx - 20, cy - 96); ctx.bezierCurveTo(cx - 60, cy - 70, cx - 90, cy - 86, cx - 112, cy - 60); ctx.fill();
+            ctx.strokeStyle = '#01426a'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            ctx.lineWidth = 13;                                                    // brows, and eyes narrowed by the smile
+            [[-56, 1], [44, -1]].forEach(([d]) => { ctx.beginPath(); ctx.moveTo(cx + d - 30, cy - 44); ctx.quadraticCurveTo(cx + d, cy - 60, cx + d + 32, cy - 44); ctx.stroke(); });
+            ctx.lineWidth = 10;
+            [-56, 44].forEach(d => { ctx.beginPath(); ctx.arc(cx + d, cy - 4, 24, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke(); disc(ctx, cx + d, cy - 16, 8, '#01426a'); });
+            ctx.beginPath(); ctx.moveTo(cx - 2, cy - 22); ctx.quadraticCurveTo(cx - 16, cy + 28, cx - 26, cy + 40); ctx.lineTo(cx + 14, cy + 44); ctx.stroke();   // the nose
+            ctx.lineWidth = 12;                                                    // the wide smile, with a crease in each cheek
+            ctx.beginPath(); ctx.moveTo(cx - 62, cy + 70); ctx.quadraticCurveTo(cx - 4, cy + 116, cx + 60, cy + 66); ctx.stroke();
+            ctx.lineWidth = 8;
+            ctx.beginPath(); ctx.moveTo(cx - 62, cy + 70); ctx.quadraticCurveTo(cx - 6, cy + 84, cx + 60, cy + 66); ctx.stroke();
+            ctx.beginPath(); ctx.arc(cx - 86, cy + 52, 30, -0.9, 0.7); ctx.stroke(); ctx.beginPath(); ctx.arc(cx + 86, cy + 48, 30, Math.PI - 0.7, Math.PI + 0.9); ctx.stroke();
+            ctx.beginPath(); ctx.arc(cx - 2, cy + 128, 22, Math.PI * 1.2, Math.PI * 1.8); ctx.stroke();                        // the chin
         },
         // Delta: navy, with the big red triangle in two reds
         delta(ctx) {
@@ -355,8 +380,12 @@ window.Airport = (function () {
             for (const row of [0, 1]) {
                 if (k.big) {
                     // United: the big letters first, across the windows, from behind the door to the wing
-                    ctx.save(); ctx.fillStyle = hex(k.title); ctx.font = '900 104px Arial Black, Arial, Helvetica, sans-serif'; ctx.textBaseline = 'middle';
+                    ctx.save(); ctx.fillStyle = hex(k.title); ctx.font = k.font || '900 104px Arial Black, Arial, Helvetica, sans-serif'; ctx.textBaseline = 'middle';
                     const x0 = row === 0 ? along(13.9) : w - along(3.2), x1 = row === 0 ? along(3.2) : w - along(13.9), step = (x1 - x0) / k.word.length;
+                    if (k.font) {                                                  // (a name in its own handwriting: one word, leaning forward)
+                        ctx.save(); ctx.translate((x0 + x1) / 2, row * 192 + round(1.38)); ctx.transform(1, 0, -0.18, 1, 0, 0);
+                        ctx.scale((x1 - x0) * 0.8 / ctx.measureText(k.word).width, 1.25); ctx.textAlign = 'center'; ctx.fillText(k.word, 0, 0); ctx.restore();
+                    } else
                     [...k.word].forEach((ch, i) => { ctx.save(); ctx.translate(x0 + step * (i + 0.5), row * 192 + round(1.42)); ctx.scale(1.35, 1.05); ctx.textAlign = 'center'; ctx.fillText(ch, 0, 0); ctx.restore(); });
                     ctx.restore();
                 }
