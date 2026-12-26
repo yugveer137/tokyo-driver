@@ -172,7 +172,7 @@ window.Car = (function () {
     function cabin(data, who) {
         let interior = null;
         if (window.CarModels && CarModels.buildInterior) {
-            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: infoTexture(), climateTexture: climateTexture(), linesTexture: linesTexture(), hudTexture: hudTexture(), mirrorTexture: mirrorTexture(), passenger: who || false }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
+            try { interior = CarModels.buildInterior(data.id, dashTexture(), { mapTexture: infoTexture(), climateTexture: climateTexture(), linesTexture: linesTexture(), mirrorTexture: mirrorTexture(), passenger: who || false }); } catch (e) { console.warn('interior failed for ' + data.id, e); }
             if (interior) { interior.visible = false; interior.renderOrder = 999; scene.add(interior); }
         }
         return interior;
@@ -218,6 +218,8 @@ window.Car = (function () {
     // GV60 extras: the centre screen shows the live minimap, a head-up display floats on the
     // windscreen, and the door screens show a rear camera rendered into a small texture.
     let hudCanvas, hudCtx, hudTex, mapTex, mirrorRT, mirrorCam, mirrorFrame = 0;
+    // (the speed floating on the windscreen: the owner had it taken out, Dec 26 2026, so nothing asks
+    // for this any more. Do not put it back unasked.)
     function hudTexture() {
         if (hudTex) return hudTex;
         hudCanvas = document.createElement('canvas'); hudCanvas.width = 384; hudCanvas.height = 128;
