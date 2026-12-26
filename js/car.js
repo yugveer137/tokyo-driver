@@ -615,7 +615,7 @@ window.Car = (function () {
     }
 
     C.gearUp = function () { if (C.gear < CFG.GEARS.length - 1) C.gear++; C.manualTimer = 4; };
-    C.gearDown = function () { if (C.gear > 0) C.gear--; C.manualTimer = 4; };
+    C.gearDown = function () { if (C.gear > 1) C.gear--; C.manualTimer = 4; };   // (never down into R: see the gear stick below)
     // C cycles the camera: behind the car, the driver's seat, in front of the car looking back at it
     C.toggleView = function () { C.view = C.view === 'chase' ? 'cockpit' : C.view === 'cockpit' ? 'front' : 'chase'; };
 
@@ -688,8 +688,14 @@ window.Car = (function () {
         C.mph = Math.hypot(vel.x, vel.z) * CFG.MPH;
         C.manualTimer = Math.max(0, (C.manualTimer || 0) - dt);
         // the gear stick: R is reverse, 1 to 6 the gears, out of gear is neutral (no power)
-        const neutral = !!(wh && wh.gear === 'N');
-        if (wh && wh.gear !== null && wh.gear !== 'N') { C.gear = wh.gear === 'R' ? 0 : Math.min(CFG.GEARS.length - 1, wh.gear); C.manualTimer = 4; }
+        // Only the stick itself, held in R, is reverse gear, and only while the pedals are driving:
+        // the Z key used to shift down into R, where the car stayed for good and W drove it
+        // backwards, and a stick left in R did the same to somebody on the keys (the owner: "it
+        // keeps going back", Dec 26 2026). On the keys W is always forward and S backs up.
+        const stick = wh && !keys.fwd && !keys.back ? wh.gear : null;
+        const neutral = stick === 'N';
+        if (stick !== null && stick !== 'N') { C.gear = stick === 'R' ? 0 : Math.min(CFG.GEARS.length - 1, stick); C.manualTimer = 4; }
+        if (C.gear === 0 && stick !== 'R') C.gear = 1;
         if (C.manualTimer === 0 && C.gear > 0) {
             const upCap = d.maxSpeed * CFG.GEARS[C.gear].speedFrac;
             if (C.mph > upCap * 0.92 && C.gear < CFG.GEARS.length - 1) C.gear++;
