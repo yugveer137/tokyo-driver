@@ -221,6 +221,39 @@ window.UI = (function () {
             go.onclick = () => { Game.save(); const link = Save.carryLink(); if (link) window.open(link, '_blank'); };
             row.appendChild(text); row.appendChild(go); body.appendChild(row);
         }
+        // The game as an app (Add to Dock, Add to Home Screen) keeps its own saves, apart from
+        // Safari's: the owner opened the app and found a new game (Dec 2026). So the creator can
+        // copy his game here and paste it there. What is copied is the same link `#bring=` takes.
+        if (Save.isCreator()) {
+            const row = document.createElement('div'); row.className = 'own-row';
+            const text = document.createElement('span'); text.textContent = 'Move this game between Safari and the app: COPY MY GAME where your game is, then PASTE MY GAME in the other one.';
+            const copy = document.createElement('button'); copy.className = 'toggle-btn'; copy.textContent = 'COPY MY GAME';
+            copy.onclick = () => {
+                Game.save();
+                const link = Save.carryLink();
+                if (!link) return;
+                navigator.clipboard.writeText(link).then(() => U.toast('Copied. Now open the other one, go to SAVES and press PASTE MY GAME.', 5000),
+                    () => U.toast('Could not copy it here.', 3000));
+            };
+            const paste = document.createElement('button'); paste.className = 'toggle-btn'; paste.textContent = 'PASTE MY GAME';
+            const bring = (pasted) => {
+                const m = String(pasted || '').match(/#bring=([A-Za-z0-9_-]+)/);
+                if (!m) { U.toast('That is not a copied game. Press COPY MY GAME in the other one first.', 4000); return; }
+                location.hash = 'bring=' + m[1]; location.reload();          // (the game asks before it takes it, and keeps a copy of this one)
+            };
+            paste.onclick = () => {
+                // a browser may not let a page read what was copied: then a box to paste into (Cmd+V)
+                const box = () => {
+                    if (row.querySelector('input')) return;
+                    const input = document.createElement('input'); input.placeholder = 'Click here and press Cmd+V'; input.style.cssText = 'width:100%;margin-top:8px;padding:8px;border-radius:8px;border:1px solid #ffffff55;background:#0008;color:#fff';
+                    input.addEventListener('paste', (e) => { e.preventDefault(); bring((e.clipboardData || window.clipboardData).getData('text')); });
+                    input.addEventListener('keydown', (e) => e.stopPropagation());
+                    row.appendChild(input); input.focus();
+                };
+                if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(bring, box); else box();
+            };
+            row.appendChild(text); row.appendChild(copy); row.appendChild(paste); body.appendChild(row);
+        }
         const today = new Date().toDateString();
         list.forEach(b => {
             const d = new Date(b.at), day = d.toDateString() === today ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });

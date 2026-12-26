@@ -38,7 +38,11 @@ site's root) and `icon-180/192/512.png`, with the manifest, `apple-touch-icon` a
 tags in index.html's head. Share > Add to Home Screen on an iPhone or iPad (File > Add to Dock in Safari on a
 Mac) then gives the game its icon and opens it without browser bars. The icon is a photo of a red sports car with white stripes that the
 owner says he took himself (a picture of a truck from the internet that he sent first was not used: not ours
-to put on the site), cut square. No service worker: the game still needs the internet.
+to put on the site), cut square. No service worker: the game still needs the internet. The app keeps its own saves, apart from Safari's
+(the owner opened it and found a new game), so the SAVES panel has two creator-only buttons, COPY MY GAME
+(`Save.carryLink()` onto the clipboard) and PASTE MY GAME (reads the clipboard, or gives a box for Cmd+V
+where the browser will not let it; then `#bring=` and a reload, which asks before it takes the save and backs
+up the one there). Tested on localhost through the box; not tried in the real app.
 
 ## Files (`js/`, load order as in index.html)
 
