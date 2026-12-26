@@ -27,7 +27,7 @@ window.Rental = (function () {
         { key: 'lambo', base: 'aventador', name: 'Lamborghini Huracán', what: 'The fastest car on the lot', model: 'race-future', color: 0x3fa24a, day: 30, speed: 300, accel: 72, handling: 0.02 },
         // the green truck of the freeway traffic (the owner asked to drive it, Dec 26 2026): the kit's
         // truck on the box truck's chassis and wheels (`extra` goes onto the car's data as it is)
-        { key: 'truck', base: 'starter', name: 'Green Truck', what: 'The big green truck from the freeway', model: 'truck', color: 0x3fa85a, day: 9, speed: 110, accel: 30, handling: 0.011, extra: { isBoxTruck: true } }
+        { key: 'truck', base: 'starter', name: 'T-520', what: 'A big pickup truck', model: 'truck', color: 0x3fa24a, day: 9, speed: 110, accel: 30, handling: 0.011, extra: { isPickup: true } }
     ];
     const LENGTHS = [[1, 1], [3, 3], [7, 6]];                            // days, and how many of them you pay for (a week: one day free)
     let state, loaded = false, last = null, saved = 0, warned = false, due = false;
