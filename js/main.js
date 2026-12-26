@@ -303,6 +303,7 @@
             Nav.update(dt);
             Freeze.part('the driver, the truck and multiplayer');
             Rental.update(dt);
+            if (window.TruckJob) TruckJob.update(dt);                          // (the delivery job with the rented truck: truckjob.js)
             Driver.update(dt);
             if (window.Airport) Airport.update(dt, Walk.active ? Walk.pos : focus);                // (after Walk.update: a flight takes the camera)
             if (window.Pilot) Pilot.update(dt);                                // (a flying lesson: after the airport, it takes the camera)
