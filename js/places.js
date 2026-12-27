@@ -992,10 +992,12 @@ window.Places = (function () {
     // aisle, the first five rows (Economy Plus, our premium economy) with more room for the legs.
     // Four lavatories (two by the front door, two at the back) and two galleys (front and back).
     // Your seat has nothing in the way; sit down and the plane takes off; the meal comes up the aisle.
-    function plane(place) {
-        const t = Airport.ticket, W = 3.6, D = 33;
+    // With `work` it is the same cabin for the air hostess's job (job.js): no ticket and no seat of
+    // your own, more passengers, and `hostess` below runs the serving.
+    function plane(place, work) {
+        const t = work ? { seat: '', cls: '', gate: '' } : Airport.ticket, W = 3.6, D = 33;
         const room = startRoom(place, W, D, 2.3, 0xeeeeea, 0x3a4a63, { below: 30, noDoor: true, lamps: [[0, -9], [0, 9]], lampReach: 20 });
-        room.airport = true;
+        room.airport = !work;
         const say = (text) => UI.toast(text, 4500);
         // the bins over the seats, the blue light under them, a window by every row
         [-1, 1].forEach(s => {
@@ -1028,7 +1030,7 @@ window.Places = (function () {
         const rows = [];                                                                   // { row, z, xs, w, color, block }
         for (let r = 1; r <= 2; r++) rows.push({ row: r, z: 13.2 - r * 1.0, xs: [-1.36, -0.64, 0.64, 1.36], w: 0.68, color: 0x2a2f38, block: 0.31, first: true });
         for (let r = 3; r <= 29; r++) rows.push({ row: r, z: r <= 7 ? 9.8 - (r - 3) * 0.86 : 5.5 - (r - 8) * 0.79, xs: [-1.51, -1.01, -0.51, 0.51, 1.01, 1.51], w: 0.48, color: r <= 7 ? 0x23406e : 0x2b3a55, block: 0.31 });
-        const mine = rows.find(q => q.row === parseInt(t.seat, 10)), myX = mine.xs[0], myZ = mine.z;
+        const mine = work ? null : rows.find(q => q.row === parseInt(t.seat, 10)), myX = mine ? mine.xs[0] : 0, myZ = mine ? mine.z : 0;
         const sitting = [];
         rows.forEach(q => q.xs.forEach((x, i) => {
             room.box(q.w, 0.14, 0.5, q.color, x, 0.46, q.z);                                 // the cushion
@@ -1036,7 +1038,7 @@ window.Places = (function () {
             room.box(q.w * 0.8, 0.12, 0.11, q.first ? 0xd9d6cf : 0xe8eef6, x, q.first ? 1.1 : 1.05, q.z - 0.28);   // the cover on the headrest
             room.box(q.w, 0.38, 0.4, 0x23272e, x, 0.2, q.z - 0.02);                          // the legs and the frame
             room.glow(q.first ? 0.3 : 0.22, q.first ? 0.18 : 0.14, 0.02, 0x2b5fa8, x, 0.88, q.z - 0.34);   // the screen on the back
-            if (!(q === mine && i === 0) && (q.row * 7 + i * 3) % 5 < 2) sitting.push([x, q.z]);
+            if (!(q === mine && i === 0) && (q.row * 7 + i * 3) % 5 < (work ? 3 : 2)) sitting.push([x, q.z, q.row]);
         }));
         // armrests between the seats and at the ends of each block of three or two
         rows.forEach(q => [-1, 1].forEach(s => {
@@ -1060,10 +1062,10 @@ window.Places = (function () {
         [-1.3, 1.3].forEach(x => room.solid(0.32, 1.0, 0.8, 0xa9adb4, x, 0.5, -15.2));      // the meal carts
         room.box(0.04, 1.85, 0.85, 0xc9ccd2, -1.735, 0.95, -14.4);
         room.box(W, 2.3, 0.1, 0xdedcd5, 0, 1.15, -16.45);
-        lavs.forEach(l => room.actions.push({ x: l.x, z: l.z, reach: 0.9, get label() { return seated ? '' : 'USE THE LAVATORY'; },
+        if (!work) lavs.forEach(l => room.actions.push({ x: l.x, z: l.z, reach: 0.9, get label() { return seated ? '' : 'USE THE LAVATORY'; },
             run: () => say(l.n === 2 ? 'OCCUPIED: somebody is in there. Try another one.' : 'You used the lavatory and washed your hands.') }));
         let seated = false, served = false, ate = false, tray = null, crew = null;
-        room.actions.push({ x: myX, z: myZ, reach: 2.3, get label() { return !seated ? 'SIT DOWN IN ' + t.seat : served && !ate ? 'EAT THE MEAL' : ''; }, run: () => {
+        if (!work) room.actions.push({ x: myX, z: myZ, reach: 2.3, get label() { return !seated ? 'SIT DOWN IN ' + t.seat : served && !ate ? 'EAT THE MEAL' : ''; }, run: () => {
             if (!seated) {
                 seated = true;
                 const o = room.group.localToWorld(new THREE.Vector3(myX, 0, myZ)); Walk.pos.x = o.x; Walk.pos.z = o.z; Walk.yaw = place.yaw;
@@ -1076,7 +1078,7 @@ window.Places = (function () {
                 say(t.cls === 'business' ? 'Yum: steak, salad and chocolate cake on a real plate.' : t.cls === 'premium' ? 'Yum: chicken curry and a brownie.' : 'Yum: pasta, a roll and a cookie in a little tray.');
             }
         } });
-        room.actions.push({ x: -1.1, z: 13.9, reach: 1.0, label: 'GET OFF THE PLANE', run: () => {
+        if (!work) room.actions.push({ x: -1.1, z: 13.9, reach: 1.0, label: 'GET OFF THE PLANE', run: () => {
             if (seated) return;
             const c = concourse(place, t.gate[0]); moveTo(c, c.actions.find(q => q.gateNo === t.gate).at);
         } });
@@ -1090,14 +1092,96 @@ window.Places = (function () {
             tray = room.box(0.45, 0.04, 0.32, 0xd9d4c7, myX, 0.78, myZ + 0.45);
             say('"Would you like your meal?" Here it is. E: EAT THE MEAL');
         };
+        const job = work ? hostess(room, sitting, say) : null;
         const r = finishRoom(room, () => {
             sitting.forEach(([x, z], i) => stander(room, x, z + 0.05, 0, Peds.lookFor('passenger ' + i), true));
-            crew = stander(room, 0, 14.9, Math.PI, { shirt: 0x061a40, pants: 0x05080f, woman: true });   // (United's crew in navy; colours here are linear)
+            if (!work) crew = stander(room, 0, 14.9, Math.PI, { shirt: 0x061a40, pants: 0x05080f, woman: true });   // (United's crew in navy; colours here are linear)
             stander(room, 0, -14.6, 0, { shirt: 0x061a40, pants: 0x05080f });                 // (the other one, in the back galley)
         });
         r.doorIn = room.group.localToWorld(new THREE.Vector3(-0.9, 0.1, 13.9));
+        if (job) job.built();
         return r;
     }
+    // The air hostess at work (the owner asked, Dec 2026: a job where you serve on the 737). One
+    // passenger at a time rings: a yellow light bobs over their head and a line says the row and
+    // what they want. Drinks and snacks are in the front galley, hot meals in the back one; you
+    // fetch the thing and give it to them from the aisle beside their row. A tip for each, more if
+    // you were quick, and after eight the flight is over: a bonus at the front door.
+    const WANTS = [
+        { what: 'a glass of water', kind: 'drink' }, { what: 'an orange juice', kind: 'drink' }, { what: 'a coffee', kind: 'drink' },
+        { what: 'a cup of tea', kind: 'drink' }, { what: 'a bag of pretzels', kind: 'drink' }, { what: 'a cookie', kind: 'drink' },
+        { what: 'the pasta', kind: 'meal' }, { what: 'the chicken curry', kind: 'meal' }, { what: "a kid's meal", kind: 'meal' }
+    ];
+    const WHERE = { drink: 'front', meal: 'back' };
+    function hostess(room, sitting, say) {
+        const TOTAL = 8, TIP = 8, QUICK = 12, BONUS = 30;
+        let hand = null, want = null, done = 0, pause = 2.5, clock = 0, earned = 0, marker = null;
+        const hint = () => {
+            room.hint = done >= TOTAL ? 'Everybody is served. Go to the front door to finish the flight.'
+                : !want ? 'Wait for a passenger to ring. Served: ' + done + ' of ' + TOTAL + '.'
+                : hand ? 'Take ' + want.what + ' to row ' + want.row + ' (the yellow light).'
+                : 'Row ' + want.row + ' wants ' + want.what + ': fetch it in the ' + WHERE[want.kind] + ' galley.';
+        };
+        const take = (kind) => () => {
+            if (done >= TOTAL) return say(room.hint);
+            if (!want) return say('Nobody is asking for anything yet.');
+            if (want.kind !== kind) return say('Row ' + want.row + ' wants ' + want.what + ': that is in the ' + WHERE[want.kind] + ' galley.');
+            hand = kind; hint(); say('You have ' + want.what + '. Take it to row ' + want.row + '.');
+        };
+        room.actions.push({ x: 0.1, z: 15.4, reach: 1.0, get label() { return want && !hand && want.kind === 'drink' ? 'TAKE ' + want.what.toUpperCase() : ''; }, run: take('drink') });
+        room.actions.push({ x: 0, z: -14.9, reach: 1.3, get label() { return want && !hand && want.kind === 'meal' ? 'TAKE ' + want.what.toUpperCase() : ''; }, run: take('meal') });
+        // the spot in the aisle by whoever rang: moved to each new passenger (reach 0 until then)
+        const serve = { x: 0, z: 0, reach: 0, get label() { return want && hand ? 'GIVE ROW ' + want.row + ' ' + want.what.toUpperCase() : ''; }, run: () => {
+            if (!want) return;
+            if (!hand) return say(room.hint);
+            const tip = clock < 25 ? QUICK : TIP;
+            Job.paid('hostess', tip); earned += tip; done++;
+            say('"Thank you!" +' + tip + ' coins' + (tip === QUICK ? ' (that was quick)' : '') + '. Served ' + done + ' of ' + TOTAL + '.');
+            hand = null; want = null; pause = 3; serve.reach = 0; marker.visible = false;
+            hint(); if (done >= TOTAL) UI.toast('Everybody is served and the plane is landing. Go to the front door.', 6000);
+        } };
+        room.actions.push(serve);
+        room.actions.push({ x: -1.1, z: 13.9, reach: 1.0, get label() { return done >= TOTAL ? 'FINISH THE FLIGHT' : 'STOP WORK AND LEAVE THE PLANE'; }, run: () => {
+            const all = done >= TOTAL;
+            if (all) { Game.addCoins(BONUS); earned += BONUS; }
+            leave();
+            UI.toast(all ? 'Flight finished: a bonus of ' + BONUS + ' coins. You earned ' + earned + ' coins on this flight.' : 'You left the plane with ' + earned + ' coins earned.', 5000);
+        } });
+        room.tick = (dt) => {
+            if (done >= TOTAL || !marker) return;
+            if (want) { clock += dt; marker.children.forEach(m => { m.rotation.y += dt * 3; }); marker.children[0].position.y = 1.98 + Math.sin(clock * 4) * 0.06; return; }
+            pause -= dt; if (pause > 0) return;
+            const s = sitting[Math.floor(Math.random() * sitting.length)];
+            want = Object.assign({ row: s[2] }, WANTS[Math.floor(Math.random() * WANTS.length)]); clock = 0;
+            serve.at = room.group.localToWorld(new THREE.Vector3(0, 0.1, s[1])); serve.reach = 0.7;
+            marker.position.set(0, 0, s[1]); marker.children[1].position.set(s[0], 1.62, 0); marker.visible = true;
+            hint(); UI.toast('Ding! ' + room.hint, 6000);
+        };
+        hint();
+        return { built: () => {
+            // a big light over the aisle at their row, seen from either end of the plane, and a small one over their head
+            const yellow = new THREE.MeshBasicMaterial({ color: 0xffd21e });
+            marker = new THREE.Group();
+            const big = new THREE.Mesh(new THREE.OctahedronGeometry(0.17), yellow); big.position.y = 1.98; marker.add(big);
+            marker.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.1), yellow));
+            marker.visible = false; room.group.add(marker);
+            room.hint = 'You are the air hostess on this 737. Wait for a passenger to ring, fetch what they want from a galley and take it to their row.';
+        } };
+    }
+    // start a flight of work from wherever you are: the cabin is built under your feet (job.js)
+    P.cabinJob = function () {
+        if (P.inside || Walk.room || Walk.passenger || Walk.ride || Walk.cuffed) return 'Step outside first.';
+        if (!Walk.active) {
+            if (Math.abs(Car.mph) > 3) return 'Stop the car first.';
+            Walk.toggle(); if (!Walk.active) return 'Not right now.';
+        }
+        const at = Walk.pos.clone();
+        const place = { kind: 'cabin', name: 'THE 737', p: at.clone(), centre: at.clone(), yaw: 0 };
+        const room = plane(place, true);
+        P.inside = { place, room }; Walk.enterRoom(room);
+        UI.toast(room.hint, 8000);
+        return null;
+    };
 
     // ---------- going in and out ----------
     // your own workplace (job.js): the building you rent for your job. Your job's name on the back
