@@ -13,6 +13,12 @@ window.Car = (function () {
 
     C.keys = keys;
 
+    // In a big truck you sit higher (the owner asked, Dec 2026): the eyes and the whole cabin
+    // round them go up by this much, so the dash stays where it was in the view.
+    const SEAT_UP = () => { const d = C.data; return !d ? 0 : d.seatUp !== undefined ? d.seatUp : (d.isBoxTruck || d.isTruck) ? 0.5 : 0; };
+    const seatLift = new THREE.Vector3();
+    function seatUp(cabin) { const up = SEAT_UP(); if (up) cabin.position.add(seatLift.set(0, up, 0).applyQuaternion(cabin.quaternion)); }
+
     // Chassis + suspension per car variant (old createCar, index.html ~10353-10448)
     function tuning(d) {
         const truckish = d.isTruck || d.isPickup || d.isBoxTruck;
@@ -680,7 +686,7 @@ window.Car = (function () {
             const vel = b.velocity; C.mph = C.parked ? 0 : Math.hypot(vel.x, vel.z) * CFG.MPH;
             C.group.position.copy(b.position); C.group.quaternion.copy(b.quaternion);
             for (let i = 0; i < 4; i++) { v.updateWheelTransform(i); const tr = v.wheelInfos[i].worldTransform; C.wheels[i].position.copy(tr.position); C.wheels[i].quaternion.copy(tr.quaternion); }
-            if (C.interior) { C.interior.position.copy(b.position); C.interior.quaternion.copy(b.quaternion); C.interior.visible = !C.parked && C.view === 'cockpit'; }
+            if (C.interior) { C.interior.position.copy(b.position); C.interior.quaternion.copy(b.quaternion); seatUp(C.interior); C.interior.visible = !C.parked && C.view === 'cockpit'; }
             if (C.parked) { if (!C.group.visible) { C.group.visible = true; C.wheels.forEach(w => w.visible = true); } return; }
             drawDash();
             updateCamera(dt);
@@ -804,7 +810,7 @@ window.Car = (function () {
         // Visuals follow physics
         C.group.position.copy(b.position);
         C.group.quaternion.copy(b.quaternion);
-        if (C.interior) { C.interior.position.copy(b.position); C.interior.quaternion.copy(b.quaternion); C.interior.visible = C.view === 'cockpit'; }
+        if (C.interior) { C.interior.position.copy(b.position); C.interior.quaternion.copy(b.quaternion); seatUp(C.interior); C.interior.visible = C.view === 'cockpit'; }
         drawDash();
         updateCockpitExtras(dt);
         for (let i = 0; i < 4; i++) {
@@ -826,9 +832,11 @@ window.Car = (function () {
             // (in an Uber you sit in the back, between the front seats, and somebody else drives: CarModels' backSeatView)
             const back = !!(C.data && C.data.isUber) || !!C.chauffeur;             // (...and so does a driver you hired, while she is driving)
             if (back) tmpV.set(0.02, 0.86, -1.0); else tmpV.set(0.3, 0.86, -0.08);       // (the driver's eyes: at 0.74 the dash hid most of the road, the owner said)
+            tmpV.y += SEAT_UP();
             tmpV.applyQuaternion(tmpQ).add(b.position);
             camera.position.copy(tmpV);
             if (back) camLook.set(0.25, 0.55, 8); else camLook.set(0.3, 0.5, 8);
+            camLook.y += SEAT_UP();
             camLook.applyQuaternion(tmpQ).add(b.position);
             camera.lookAt(camLook);
             camera.fov += ((80 + 12 * Math.min(C.mph / 200, 1)) - camera.fov) * (1 - Math.exp(-dt * 5));
