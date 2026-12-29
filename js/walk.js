@@ -65,7 +65,7 @@ window.Walk = (function () {
         W.pos.set(tmp.x, Car.body.position.y - 0.6, tmp.z);
         W.pos.y = W.groundY(W.pos.x, W.pos.z, Car.body.position.y);
         W.yaw = Car.yaw(); W.vy = 0;
-        W.avatar = Peds.person({ shirt: 0x1d6fd6, pants: 0x1d1d1d, hair: 0x1a1a1a });
+        W.avatar = Peds.person(W.look());
         W.avatar.position.copy(W.pos); W.avatar.rotation.y = W.yaw;
         scene.add(W.avatar); W.active = true;
         camPos.copy(camera.position);
@@ -128,6 +128,23 @@ window.Walk = (function () {
 
     // inside a house (robbery): the room keeps you within its walls and the camera comes in close
     // (inside you see through your own eyes: the rooms are too small for the camera behind you)
+    // What you wear (the owner asked for ten outfits of his own, Dec 2026): a T-shirt and pants
+    // each, picked in the bathroom of a house you own (places.js) and kept in the save key
+    // `outfit`. The first is what the walker always wore.
+    W.OUTFITS = [{ name: 'a blue T-shirt and black pants', shirt: 0x1d6fd6, pants: 0x1d1d1d }, { name: 'a red T-shirt and jeans', shirt: 0xd2202f, pants: 0x2f4f8a },
+        { name: 'a white T-shirt and grey shorts', shirt: 0xf2f2f2, pants: 0x70757c }, { name: 'a green hoodie and black joggers', shirt: 0x2f8a4f, pants: 0x1d1d1d },
+        { name: 'a yellow racing top and red pants', shirt: 0xf2c21e, pants: 0xc0202a }, { name: 'a black suit', shirt: 0x15151a, pants: 0x15151a },
+        { name: 'an orange T-shirt and khaki pants', shirt: 0xff7a1e, pants: 0xa8946a }, { name: 'a football kit', shirt: 0x1f9a3f, pants: 0xffffff },
+        { name: 'blue pyjamas', shirt: 0x9fc4ea, pants: 0x9fc4ea }, { name: 'a purple T-shirt and white pants', shirt: 0x7a2fb8, pants: 0xf2efe6 }];
+    W.outfit = () => { const n = Number(Save.get('outfit', 0)); return isFinite(n) ? Math.abs(Math.floor(n)) % W.OUTFITS.length : 0; };
+    W.look = () => { const o = W.OUTFITS[W.outfit()]; return { shirt: o.shirt, pants: o.pants, hair: 0x1a1a1a }; };
+    // put on the next outfit; the person the others see is made again in it
+    W.wearNext = function () {
+        const n = (W.outfit() + 1) % W.OUTFITS.length;
+        Save.set('outfit', n);
+        if (W.avatar) { const was = W.avatar; W.avatar = Peds.person(W.look()); W.avatar.position.copy(was.position); W.avatar.rotation.y = was.rotation.y; W.avatar.visible = was.visible; was.parent.add(W.avatar); was.parent.remove(was); Peds.dispose(was); }
+        return W.OUTFITS[n];
+    };
     W.enterRoom = function (room) {
         W.room = room; W.pos.copy(room.doorIn); W.pos.y = room.floorY; W.vy = 0; W.hideGuide(); if (W.avatar) W.avatar.visible = false;
         const at = room.loot || room.bed || room.lookAt; if (at) W.yaw = Math.atan2(at.x - W.pos.x, at.z - W.pos.z);   // in through the door, facing into the room

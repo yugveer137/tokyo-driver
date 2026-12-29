@@ -437,7 +437,7 @@ window.Places = (function () {
     // sides and a gap to step in by: E in there runs the water for a few seconds and the screen
     // fills with steam. Your girlfriend comes in too (marry.js, `room.herSpot`) and waits at the
     // sink; she showers after you, behind the steam.
-    let steam = null, showering = false;
+    let steam = null, showering = false, cover = null, dressing = false;
     function bathroom(place, back) {
         const room = startRoom(place, 4.2, 3.6, 2.8, 0xe6eff2, 0x9fb4bc, Object.assign({ noDoor: true }, HOUSE_ROOM));
         const WHITE = 0xf7f7f4, CHROME = 0xb9c2c8;
@@ -482,6 +482,21 @@ window.Places = (function () {
                 if (water) water.visible = false;
                 UI.toast(her ? 'All clean! ' + her + ': "My turn! No peeking."' : 'All clean!', 4000);
             }, 6000);
+        } });
+        // your own clothes hang by the towel: E there and you change, behind the same kind of screen as she does
+        room.box(0.5, 0.03, 0.04, CHROME, -1.3, 1.75, 1.74); [0x1d6fd6, 0xd2202f, 0x2f8a4f].forEach((c, k) => room.box(0.13, 0.4, 0.03, c, -1.46 + k * 0.16, 1.52, 1.72));
+        room.actions.push({ x: -1.3, z: 1.05, reach: 0.55, get label() { return dressing ? '' : 'CHANGE YOUR CLOTHES'; }, run: () => {
+            if (dressing) return;
+            dressing = true;
+            if (!cover) {
+                cover = document.createElement('div');
+                cover.style.cssText = 'position:fixed;inset:0;z-index:40;background:#3f6a8a;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font-size:1.8rem;font-weight:800;letter-spacing:0.05em;opacity:0;pointer-events:none;transition:opacity 0.5s';
+                document.body.appendChild(cover);
+            }
+            const o = Walk.wearNext(), her = window.Marry && Marry.homeName && Marry.homeName();
+            cover.textContent = 'You grab the pants and put them on...'; cover.style.opacity = '1';
+            setTimeout(() => { cover.textContent = '...then the top, and put it on.'; }, 1500);
+            setTimeout(() => { cover.style.opacity = '0'; dressing = false; UI.toast('You are wearing ' + o.name + ' now.' + (her ? ' ' + her + ': "Looks good on you!"' : ''), 4500); }, 3000);
         } });
         room.herSpot = { x: 0.75, z: 0.95, yaw: 0, change: true, lines: ['"I am just doing my hair."', '"You first. Do not use all the hot water!"', '"I love our bathroom."', '"Did you brush your teeth?"'] };
         room.mine = true;
