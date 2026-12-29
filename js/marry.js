@@ -697,8 +697,18 @@ window.Marry = (function () {
     const talks = [];                   // the conversation so far: [who, text]
     let lastSaid = 0, nextWord = 60;
     const any = (a) => a[Math.floor(Math.random() * a.length)];
-    const pet = () => state.stage === 'married' ? any(['my love', 'husband', 'honey']) : any(['honey', 'you', 'sweetie']);
+    const pet = () => state.stage === 'married' ? any(['my love', 'husband', 'honey']) : any(['honey', 'love', 'sweetie']);
     const FLOWERS = 10;
+    // every job you have: the two JOB slots, and truck driver while the truck job runs or the T-520 is yours
+    function myJobs() {
+        const all = (window.Job && Job.names ? Job.names() : []).map(n => String(n).toLowerCase());
+        const truck = (window.TruckJob && TruckJob.active && TruckJob.active()) || (window.Car && Car.data && Car.data.rental === 'truck');
+        if (truck && !all.some(n => /truck/.test(n))) all.push('truck driver');
+        return all;
+    }
+    // one of a few answers, never the one she gave last time
+    let lastLine = '';
+    function fresh(lines) { const other = lines.filter(l => l !== lastLine); lastLine = other[Math.floor(Math.random() * other.length)] || lines[0]; return lastLine; }
     // presents from the panel, and a game of rock paper scissors (the answers go into the chat log)
     const GIFTS = { chocolate: { name: 'chocolates', cost: 15, hearts: 1, says: 'Chocolates! My favourite. I will share. Maybe.' }, teddy: { name: 'a teddy bear', cost: 40, hearts: 1, says: 'A teddy! I am calling him Mr Wheels.' }, necklace: { name: 'a necklace', cost: 120, hearts: 2, says: 'Oh! It is beautiful. Help me put it on.' } };
     const tell = (you, she) => { talks.push(['You', you], [state.name, she]); if (talks.length > 40) talks.splice(0, talks.length - 40); if (document.getElementById('love-modal').classList.contains('open')) M.render(); else says(she, 4000); };
@@ -761,7 +771,20 @@ window.Marry = (function () {
         [/\bmy name is (\w+)/, (m) => 'I know, ' + m[1] + '. I like saying it.'],
         [/\bwhere are we\b|\bwhere am i\b|\bwhat (city|town|place)\b/, () => { const p = window.Walk && Walk.active ? Walk.pos : Car.body.position; return 'This is ' + World.areaAt(p) + '.'; }],
         [/\b(coins?|money|rich|poor)\b/, () => 'You have ' + Math.floor(Game.state.coins) + ' coins. ' + (Game.state.coins > 500 ? 'We are doing well!' : 'Maybe do a shift at work?')],
-        [/\b(job|work)\b/, () => { const j = window.Job && Job.kind && Job.title(); return j && j !== 'MY JOB' ? 'How is work as ' + j.toLowerCase() + '? I am proud of you.' : 'You should get a job! Press the JOB button.'; }],
+        // your work: every job you have counts (both JOB slots, and the truck job with the rented truck), and
+        // she takes your word for it when you say you have one. She used to say "get a job" to everything
+        // with the word job in it, over and over (the owner: "It's so dumb, man").
+        [/\b(jobs?|work(ing)?|shift|truck(er|ing)?|deliver(y|ies|ing)?)\b/, (m, text) => {
+            const mine = myJobs(), what = mine.length ? mine.join(' and ') : '';
+            const going = /\b(going|go|off|leaving|heading|late|start|got to|gotta|have to)\b/.test(text), have = /\b(have|got|already|i am a|i'm a|im a|my job)\b/.test(text);
+            const want = /\b(get|want|need|find|looking)\b/.test(text) && !have && !going;
+            if (going) return fresh(what ? ['Have a good shift as ' + what + '! I will be here when you are done.', 'Off you go, ' + pet() + '. Drive safely and come home soon.', 'Go and earn those coins! I am proud of you.']
+                : ['Have a good day at work! Come home soon.', 'Off you go then. Drive safely!', 'Work hard, ' + pet() + '. I will be waiting.']);
+            if (want && !mine.length) return fresh(['The JOB button has lots: a pilot, a chef, a police officer... What would you like to be?', 'Rent the T-520 truck and you can do the TRUCK JOB too.']);
+            if (what) return fresh(['How is work as ' + what + '? I am proud of you.', 'You work so hard as ' + what + '. Tell me about your day.', 'My ' + (state.stage === 'married' ? 'husband' : 'boyfriend') + ', the ' + mine[0] + '. I like the sound of that.']);
+            if (have) return fresh(['Oh, you do? Sorry! What is your job?', 'Of course you do. I am proud of you. What do you do there?', 'You are right, I forgot. Have a good day at work!']);
+            return fresh(['What do you do for work, ' + pet() + '?', 'Do you like your work? Tell me about it.', 'If you ever want a new job, the JOB button has lots.']);
+        }],
         [/\b(house|live|move in)\b/, () => (window.Shop && Shop.homes().length) ? 'I love our house. My spot is the sofa.' : 'One day we will have a house of our own. BUY A HOUSE has some nice ones.'],
         [/\b(bab(y|ies)|kids?|children)\b/, () => 'One day, maybe. Let us get the house right first.'],
         [/\b(fast|faster|speed)\b/, () => 'Not too fast! The police are everywhere.'],

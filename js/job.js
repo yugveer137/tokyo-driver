@@ -44,6 +44,8 @@ window.Job = (function () {
     // the job of a kind ('engineer', 'pilot'...), whichever of the two it is; one with a building first
     J.find = (kind) => { load(); slots[cur] = st; const of = slots.filter(s => s && s.name && kindOf(s.name).kind === kind); return of.find(s => s.key) || of[0] || null; };
     J.keyOf = (pl) => keyOf(pl);
+    // the names of the jobs you have, both of them (marry.js: she asks about your work)
+    J.names = () => { load(); slots[cur] = st; return slots.filter(x => x && x.name).map(x => x.name); };
     const keyOf = (pl) => pl.city.id + ':' + Math.round(pl.p.x) + ':' + Math.round(pl.p.z);
     // a day's rent: dearer in the big cities
     const rentIn = (city) => city.id === 'sf' || city.id === 'sanjose' ? 150 : city.town ? 40 : 80;
