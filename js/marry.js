@@ -488,8 +488,8 @@ window.Marry = (function () {
             else { m.position.set(-2.3, -0.3, 2.2); m.rotation.y = Math.PI; Peds.sit(m); }
             room.group.add(m); room.her = m;
             let k = 0;
-            const tx = at ? at.x : -2.3, tz = at ? at.z - 0.2 : 1.2;
-            room.actions.push({ x: tx, z: tz, reach: at ? 0.75 : 1.2, at: room.group.localToWorld(new THREE.Vector3(tx, 0.1, tz)), label: 'TALK TO ' + state.name.toUpperCase(), run: () => says(lines[k++ % lines.length]) });
+            const tx = at ? at.x : -2.3, tz = at ? at.z - 0.2 : 1.2;          // (in the pool the room's tick floats her)
+            room.actions.push({ x: tx, z: tz, reach: at ? (at.reach || 0.75) : 1.2, at: room.group.localToWorld(new THREE.Vector3(tx, 0.1, tz)), label: 'TALK TO ' + state.name.toUpperCase(), run: () => says(lines[k++ % lines.length]) });
         }
         Peds.animate(room.her, dt, false);
     }

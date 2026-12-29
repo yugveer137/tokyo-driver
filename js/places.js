@@ -378,6 +378,9 @@ window.Places = (function () {
             // the bathroom door, in the left wall between the shelf and the window
             room.box(0.06, 2.1, 0.8, 0xf4f1ea, -4.24, 1.05, -0.35); room.box(0.05, 0.08, 0.08, 0xc9a23a, -4.2, 1.0, -0.05);
             room.actions.push({ x: -3.6, z: -0.2, reach: 1.0, bath: true, label: 'GO INTO THE BATHROOM', run: () => { const b = bathroom(place, () => { const r = ownHouse(place); return [r, r.actions.find(a => a.bath).at]; }); moveTo(b); UI.toast(b.hint, 5000); } });
+            // the glass door to the pool, in the back wall between the kitchen counter and the fridge
+            room.box(0.8, 2.1, 0.06, 0x8a8f94, 2.7, 1.05, -3.04); room.glow(0.66, 1.9, 0.04, 0x9fdcf5, 2.7, 1.05, -3.02);
+            room.actions.push({ x: 2.7, z: -2.3, reach: 0.8, pool: true, label: 'GO OUT TO THE POOL', run: () => { const b = pool(place, () => { const r = ownHouse(place); return [r, r.actions.find(a => a.pool).at]; }); moveTo(b); UI.toast(b.hint, 5000); } });
             return finishRoom(room, () => {});
         }
         // a viewing: the papers are on the table (E there to bid), and E anywhere else asks the realtor
@@ -494,6 +497,62 @@ window.Places = (function () {
             room.group.add(water);
         });
         room.doorIn = room.group.localToWorld(new THREE.Vector3(1.4, 0.1, 1.0));
+        return room;
+    }
+    // The pool of a house you own (the owner asked, Dec 2026): a pool house through the glass
+    // door at the back of the living room. The room's real floor is the bottom of the pool; a
+    // deck 0.9 m high is built over all the rest of it, and since a walker always stands on the
+    // room's one floor, it is the eyes that go up and down (`room.eye`, eased in `tick`): up on
+    // the deck, down to just over the water in the pool. So you walk off the edge and are in.
+    const POOL = { x0: -3.5, x1: 3.5, z0: -2.5, z1: 1.5, deck: 0.9, water: 0.78 };
+    function pool(place, back) {
+        const W = 12, D = 9, K = POOL.deck;
+        const room = startRoom(place, W, D, 5, 0xdfeef2, 0x7fd4ee, { noDoor: true, below: HOUSE_ROOM.below, lamps: [[-3, 0], [3, 0]], lampReach: 16 });
+        const TILE = 0xe9e2d2, WOOD = 0x8a6a48;
+        // the deck: four slabs round the pool, with a darker edge stone and blue tiles down the pool's sides
+        room.box(W / 2 + POOL.x0, K, D, TILE, (POOL.x0 - W / 2) / 2, K / 2 + 0.1, 0); room.box(W / 2 - POOL.x1, K, D, TILE, (POOL.x1 + W / 2) / 2, K / 2 + 0.1, 0);
+        room.box(POOL.x1 - POOL.x0, K, D / 2 + POOL.z0, TILE, 0, K / 2 + 0.1, (POOL.z0 - D / 2) / 2); room.box(POOL.x1 - POOL.x0, K, D / 2 - POOL.z1, TILE, 0, K / 2 + 0.1, (POOL.z1 + D / 2) / 2);
+        [POOL.z0 - 0.15, POOL.z1 + 0.15].forEach(z => room.box(POOL.x1 - POOL.x0 + 0.6, 0.04, 0.3, 0xb9b2a2, 0, K + 0.12, z));
+        [POOL.x0 - 0.15, POOL.x1 + 0.15].forEach(x => room.box(0.3, 0.04, POOL.z1 - POOL.z0, 0xb9b2a2, x, K + 0.12, (POOL.z0 + POOL.z1) / 2));
+        for (let x = POOL.x0 + 1; x < POOL.x1; x += 1) room.box(0.05, 0.012, POOL.z1 - POOL.z0, 0x5fbfe0, x, 0.115, (POOL.z0 + POOL.z1) / 2);   // (lines on the bottom)
+        // the steps down into the shallow end, a ladder at the other, and a diving board over the deep end
+        for (let k = 0; k < 3; k++) room.box(0.3, K - (k + 1) * 0.22, 1.4, 0xcfe9f2, POOL.x0 + 0.15 + k * 0.3, (K - (k + 1) * 0.22) / 2 + 0.1, 0.6);
+        [-0.25, 0.25].forEach(dz => room.box(0.05, 0.9, 0.05, 0xb9c2c8, POOL.x1 - 0.05, K + 0.3, -1.8 + dz));
+        room.box(1.9, 0.07, 0.5, 0x3f8a5a, POOL.x1 - 0.2, K + 0.45, -0.4); room.box(0.3, 0.4, 0.4, 0x8a8f94, POOL.x1 + 0.55, K + 0.25, -0.4);
+        room.actions.push({ x: POOL.x1 + 0.9, z: -0.4, reach: 0.9, label: 'DIVE IN', run: () => { const w = room.group.localToWorld(new THREE.Vector3(POOL.x1 - 1.6, 0.1, -0.4)); Walk.pos.x = w.x; Walk.pos.z = w.z; UI.toast('SPLASH!', 2000); } });
+        // on the deck (everything there stands 0.9 up): two sun loungers with a little table, a parasol, plants, a ball, towels on a rail
+        const up = (w, h, d, c, x, y, z) => room.box(w, h, d, c, x, K + 0.1 + y, z);
+        [-4.3, -2.6].forEach(x => { room.blocks.push({ x, z: 3.2, hx: 0.35, hz: 0.95 }); up(0.7, 0.3, 1.9, 0xf2efe6, x, 0.15, 3.2); up(0.7, 0.5, 0.12, 0xf2efe6, x, 0.45, 4.05); up(0.6, 0.05, 1.2, 0x2f8fd0, x, 0.33, 3.0); });
+        up(0.4, 0.4, 0.4, WOOD, -3.45, 0.2, 3.6); up(0.1, 0.16, 0.1, 0xffb03a, -3.45, 0.48, 3.6);
+        up(0.06, 2.3, 0.06, 0x6b4f3a, -3.45, 1.15, 4.1); room.shape(new THREE.ConeGeometry(1.6, 0.5, 8), 0xff5f4a, -3.45, K + 0.1 + 2.5, 4.1);
+        room.actions.push({ x: -3.45, z: 2.5, reach: 1.0, label: 'LIE IN THE SUN', run: () => UI.toast('You lie back on the lounger. Ahh.', 3000) });
+        [[-5.4, -3.9], [5.4, -3.9], [5.4, 3.9]].forEach(([x, z]) => { room.blocks.push({ x, z, hx: 0.3, hz: 0.3 }); up(0.5, 0.5, 0.5, 0xb5651d, x, 0.25, z); room.shape(new THREE.SphereGeometry(0.55, 8, 6), 0x3f9a4f, x, K + 0.1 + 1.0, z); });
+        room.shape(new THREE.SphereGeometry(0.28, 10, 8), 0xff3a3a, 2.2, K + 0.38, 3.0);
+        up(1.6, 0.04, 0.04, 0xb9c2c8, 3.6, 1.1, -4.38); [0x2f8fd0, 0xffd24a, 0xff5fa2].forEach((c, k) => up(0.4, 0.7, 0.04, c, 3.1 + k * 0.5, 0.75, -4.36));
+        // big windows full of sky along the back and the left, and the door back into the house (right-hand wall)
+        room.glow(9, 2.6, 0.04, 0xbfe9ff, 0, K + 2.2, -D / 2 + 0.07); room.glow(0.04, 2.6, 6, 0xbfe9ff, -W / 2 + 0.07, K + 2.2, 0);
+        room.box(0.06, 2.1, 0.9, 0x8a8f94, W / 2 - 0.08, K + 1.15, 2.2); room.glow(0.04, 1.9, 0.76, 0xfff0c8, W / 2 - 0.1, K + 1.15, 2.2);
+        room.actions.push({ x: W / 2 - 1.0, z: 2.2, reach: 0.9, label: 'GO BACK INTO THE HOUSE', run: () => { const to = back(); moveTo(to[0], to[1]); } });
+        const inPool = () => { const l = room.group.worldToLocal(Walk.pos.clone()); return l.x > POOL.x0 && l.x < POOL.x1 && l.z > POOL.z0 && l.z < POOL.z1; };
+        let wet = false, eye = 1.5 + K, t = 0;
+        room.eye = eye;
+        room.tick = (dt) => {
+            const now = inPool();
+            if (now && !wet) UI.toast('Splash! You are in the pool. Walk about to swim.', 3000);
+            wet = now; t += dt;
+            eye += ((now ? POOL.water + 0.42 + Math.sin(t * 2.2) * 0.04 : 1.5 + K) - eye) * Math.min(1, dt * 5);
+            room.eye = eye;
+            if (room.her) room.her.position.y = POOL.water - 1.33 + Math.sin(t * 1.7) * 0.05;   // (she floats, the water up to her shoulders)
+        };
+        room.herSpot = { x: -1.6, z: -0.8, yaw: 0.6, reach: 1.3, lines: ['The water is so warm! Come in.', 'Race you to the other end!', 'I love our pool.', 'Watch out, I am going to splash you!'] };
+        room.mine = true;
+        room.hint = 'Your pool. Walk off the edge to get in and swim, or E on the diving board. E at the door on the right goes back into the house.';
+        finishRoom(room, () => {
+            // the water is see-through: a sheet of its own, added after the merge
+            const water = new THREE.Mesh(new THREE.PlaneGeometry(POOL.x1 - POOL.x0, POOL.z1 - POOL.z0), new THREE.MeshBasicMaterial({ color: 0x2fb4ea, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }));
+            water.rotation.x = -Math.PI / 2; water.position.set(0, POOL.water + 0.1, (POOL.z0 + POOL.z1) / 2); room.group.add(water);
+        });
+        room.doorIn = room.group.localToWorld(new THREE.Vector3(W / 2 - 1.0, 0.1, 2.2));
         return room;
     }
     function enterViewing(view) {
