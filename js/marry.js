@@ -53,7 +53,11 @@ window.Marry = (function () {
     // clothes as her file has them, the rest are those clothes painted. She changes behind a
     // screen: the picture is covered while it happens, and nothing of it is shown.
     const OUTFITS = [{ name: 'her everyday clothes' }, { name: 'a red dress', shirt: 0xd2202f, pants: 0xd2202f }, { name: 'a yellow top and jeans', shirt: 0xf2c21e, pants: 0x2f4f8a },
-        { name: 'blue pyjamas', shirt: 0x9fc4ea, pants: 0x9fc4ea }, { name: 'a black evening dress', shirt: 0x1a1a1f, pants: 0x1a1a1f }, { name: 'a green jumper and white trousers', shirt: 0x2f8a4f, pants: 0xf2efe6 }];
+        { name: 'blue pyjamas', shirt: 0x9fc4ea, pants: 0x9fc4ea }, { name: 'a black evening dress', shirt: 0x1a1a1f, pants: 0x1a1a1f }, { name: 'a green jumper and white trousers', shirt: 0x2f8a4f, pants: 0xf2efe6 },
+        { name: 'a pink princess dress', shirt: 0xff8fc8, pants: 0xffb8dc }, { name: 'a red racing suit', shirt: 0xe01f1f, pants: 0xe01f1f }, { name: 'a police uniform', shirt: 0x1f2f5a, pants: 0x1a2440 },
+        { name: 'a football kit', shirt: 0x1f9a3f, pants: 0xffffff }, { name: 'a purple party dress', shirt: 0x7a2fb8, pants: 0x7a2fb8 }, { name: 'a gold dress', shirt: 0xe0b020, pants: 0xe0b020 },
+        { name: 'an orange hoodie and grey joggers', shirt: 0xff7a1e, pants: 0x70757c }, { name: 'a white doctor coat', shirt: 0xf7f7f4, pants: 0x3f6a8a }, { name: 'a sky blue summer dress', shirt: 0x6fc4f2, pants: 0x6fc4f2 },
+        { name: 'a pilot uniform', shirt: 0xf2f2f2, pants: 0x14203a }];
     let screen = null, changing = false;
     function change(room) {
         if (changing) return;
