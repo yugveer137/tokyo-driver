@@ -512,8 +512,23 @@ window.Marry = (function () {
         if (Car.towed || Car.frozen) return 'Not right now.';
         return null;
     }
+    // She is your wife, not a hired driver (the owner asked): asked to drive, she sometimes says
+    // no, about one time in three and never twice running. A yes holds for a few seconds, so the
+    // answer she typed and the trip that starts a moment later are one and the same answer.
+    const NOES = ['No, you drive today. I want to look out of the window.', 'Not now, I am tired. You drive.',
+        'No! You drive, I like watching you drive.', 'Hmm, no. I just did my nails.', 'Not this time. Ask me again later.'];
+    let saidNo = false, yesTill = 0;
+    function agrees(hold) {
+        const now = performance.now();
+        if (now < yesTill) return true;
+        if (!saidNo && Math.random() < 0.35) { saidNo = true; return false; }
+        saidNo = false; yesTill = now + (hold || 4000);
+        return true;
+    }
+    const noLine = () => NOES[Math.floor(Math.random() * NOES.length)];
     function driveTo(spot, label) {
         const no = cannotDrive(); if (no) { UI.toast(no, 3000); return false; }
+        if (!agrees()) { says(noLine(), 3500); return false; }
         UI.closeModals();
         SelfDrive.setPin(spot, label, true);
         SelfDrive.goTo(spot, { label, wife: true, who: state.name, top: FAST });
@@ -536,6 +551,7 @@ window.Marry = (function () {
     // the map, to pick where she should drive: the next address set there is where she goes
     M.driveWhere = function () {
         const no = cannotDrive(); if (no) { UI.toast(no, 3000); return; }
+        if (!agrees(180000)) { says(noLine(), 3500); return; }      // (her yes lasts while you pick on the map)
         wantDrive = { was: SelfDrive.pin, t: 0 };
         SelfDrive.pick = null; SelfDrive.mode = 'pin';
         if (window.Uber) Uber.hideOptions();
@@ -577,6 +593,7 @@ window.Marry = (function () {
         [/\b(stop|pull over|i('?ll| will) drive|my turn)\b/, () => { if (M.driving()) { setTimeout(M.driveStop, 500); return 'Stopping.'; } return 'I am not driving, ' + pet() + '.'; }],
         [/\b(you drive|drive (us|me|to|home|there|on)|take the wheel|can you drive|your turn to drive|drive fast)\b/, (m, text) => {
             const no = cannotDrive(); if (no) return 'I would love to drive! ' + no;
+            if (!agrees()) return noLine();
             if (/\bhome\b/.test(text)) return (window.Shop && Shop.homes().length) ? (setTimeout(M.driveHome, 600), 'Home, at full speed. Hold on!') : 'We have no house yet. Tell me a city.';
             const city = World.cities.slice().sort((a, b) => b.name.length - a.name.length).find(c => text.indexOf(c.name.toLowerCase()) !== -1);
             if (city) { setTimeout(() => driveToCity(text), 600); return 'To ' + city.name + '! Seat belt on, I drive fast.'; }
