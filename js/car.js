@@ -613,6 +613,19 @@ window.Car = (function () {
         if (!quiet && window.UI) UI.toast('Back on the road');
     };
     C.stuckTimer = 0;
+    // Drift mode of a wife at the wheel (selfdrive.js `S.slide`): the car is shown turned a little
+    // about its middle, nose into the lane change, wheels and all. Only the picture: the physics
+    // body drives straight on. Not in the view from inside, whose cabin is not turned.
+    let slideNow = 0;
+    const slideQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+    function slideLook(dt, b) {
+        const want = (window.SelfDrive && SelfDrive.active && C.view !== 'cockpit' && SelfDrive.slide) || 0;
+        slideNow += (want - slideNow) * Math.min(1, dt * 4);
+        if (Math.abs(slideNow) < 0.004) return;
+        slideQ.setFromAxisAngle(UP, slideNow);
+        C.group.quaternion.premultiply(slideQ);
+        C.wheels.forEach(w => { w.position.sub(b.position).applyQuaternion(slideQ).add(b.position); w.quaternion.premultiply(slideQ); });
+    }
     function watchStuck(dt) {
         const b = C.body;
         tmpQ.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
@@ -819,6 +832,7 @@ window.Car = (function () {
             C.wheels[i].position.copy(tr.position);
             C.wheels[i].quaternion.copy(tr.quaternion);
         }
+        slideLook(dt, b);
         const night = window.Sky ? Sky.night : 0;
         C.headlights.forEach(l => l.intensity = 3.2 * Math.max(0, night - 0.1));   // (dark asphalt needs a strong beam to show a pool)
 

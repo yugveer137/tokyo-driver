@@ -830,6 +830,14 @@ window.SelfDrive = (function () {
                 const enough = works ? 25 + Car.mph / CFG.MPH : mine + 30;
                 const beside = [here - 1, here + 1].filter(i => i >= 0 && i < ours.length).map(i => ({ i, gap: room(i) })).filter(o => o.gap > 25 && o.gap > enough).sort((a, b) => b.gap - a.gap);
                 if (beside.length) { S.laneIndex = beside[0].i; S.laneWait = 1.2; }
+            } else if (S.opts && S.opts.drift && onFreeway && S.exitDist > 2000) {
+                // drift mode (marry.js): with the road clear she still swings from lane to lane every few seconds
+                S.weave = (S.weave || 2) - dt;
+                if (S.weave <= 0) {
+                    const beside = [here - 1, here + 1].filter(i => i >= 0 && i < ours.length && room(i) > reach + 30);
+                    if (beside.length) { S.laneIndex = beside[Math.floor(Math.random() * beside.length)]; S.laneWait = 1.2; }
+                    S.weave = 2.5 + Math.random() * 2.5;
+                }
             }
         }
         // steer toward a point ahead in our lane (further ahead at speed); firm gain like Debug.drive
@@ -845,7 +853,11 @@ window.SelfDrive = (function () {
             const fr = n.frame, lat = (pos.x - fr.p.x) * fr.right.x + (pos.z - fr.p.z) * fr.right.z;
             if (S.offTurn && Math.abs(S.off - lat) < 2.5 && alignedWith(n) > 0.9) S.offTurn = false;   // (the turn round at I-580's end is done: in the lane and facing along it)
             if (S.offRoad !== S.road || S.offDir !== S.dir || (Math.abs(S.off - lat) > 5 && !S.offTurn)) { S.off = lat; S.offRoad = S.road; S.offDir = S.dir; S.offTurn = false; }   // (or put somewhere else: a new trip, a knock)
-            S.off += Math.max(-3 * dt, Math.min(3 * dt, lane.offset - S.off));
+            const across = S.opts && S.opts.drift ? 4.5 : 3;                   // (drift mode swings across faster)
+            S.off += Math.max(-across * dt, Math.min(across * dt, lane.offset - S.off));
+            // ...and the car is shown sliding, its nose turned into the swing (car.js `slideLook`:
+            // only the picture is turned, the driving stays as safe as ever)
+            S.slide = S.opts && S.opts.drift && Math.abs(lane.offset - S.off) > 0.4 && Car.mph > 40 ? (lane.offset > S.off ? -0.3 : 0.3) : 0;
             off = S.off;
         } else S.offRoad = null;
         const look = Road.at(S.road, ahead1, off).p;
@@ -876,6 +888,8 @@ window.SelfDrive = (function () {
         const top = (S.opts && S.opts.top) || 200;                               // (an Uber's top speed depends on the ride you paid for)
         const limit = S.road.type === 'freeway' ? top : (tow ? 90 : 40);
         let target = limit;
+        if (S.opts && S.opts.slow) target = Math.min(target, World.speedLimitAt(pos) || 65);       // (her slow mode: never over the speed limit)
+        if (!onFreeway) S.slide = 0;
         const laneP = Road.at(S.road, Road.nearest(S.road, pos).s, off).p, laneErr = Math.hypot(laneP.x - pos.x, laneP.z - pos.z);   // (n may still be the road we just left)
         // (first across to the exit lane, then the brakes: both at once made it slide)
         const crossing = S.exitDist > 500 && Math.abs(lane.offset - off) > 0.5;
