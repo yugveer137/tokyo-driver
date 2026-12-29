@@ -528,6 +528,60 @@ window.Marry = (function () {
             if (at && at.change) { const cx = at.x, cz = at.z - 0.95; room.actions.push({ x: cx, z: cz, reach: 0.55, hers: true, at: room.group.localToWorld(new THREE.Vector3(cx, 0.1, cz)), label: 'ASK ' + state.name.toUpperCase() + ' TO CHANGE CLOTHES', run: () => change(room) }); }
         }
         Peds.animate(room.her, dt, false);
+        if (!room.together) { room.together = true; doTogether(room); }
+        if (room.race) keepRace(room, dt);
+    }
+    // More to do together (the owner asked, Dec 2026). In the living room: COOK DINNER WITH HER
+    // at the kitchen counter (three presses, then a dinner in your bag and a heart) and WATCH A
+    // MOVIE WITH HER by the TV (the screen is covered for a few seconds, a heart). In the pool:
+    // RACE HER to the far end, on foot through the water; she swims at a steady pace of her own.
+    // A heart from each only once in a while (`gladAgain`), or hearts would cost nothing.
+    const DISHES = ['pasta', 'pizza', 'curry', 'tacos', 'pancakes', 'noodle soup'], FILMS = ['a funny film about a dog', 'a space adventure', 'a scary film (she hid behind a cushion)', 'a film about racing cars', 'a love story'];
+    let gladAt = {}, movie = null;
+    function gladAgain(what) {
+        const now = performance.now();
+        if (gladAt[what] && now - gladAt[what] < 120000) return false;
+        gladAt[what] = now; state.hearts = Math.min(MAX_HEARTS, state.hearts + 1); store();
+        return true;
+    }
+    function doTogether(room) {
+        const add = (x, z, reach, a) => room.actions.push(Object.assign(a, { x, z, reach, hers: true, at: room.group.localToWorld(new THREE.Vector3(x, 0.1, z)) }));   // (onto `a`, so its label stays a getter)
+        const N = state.name.toUpperCase();
+        if (room.pool) {
+            add(-2.9, -1.9, 0.9, { get label() { return room.race ? '' : 'RACE ' + N + ' TO THE OTHER END'; }, run: () => {
+                if (room.race) return;
+                room.race = { x: -2.9, t: 0 };
+                room.her.position.x = -2.9; room.her.position.z = -0.8; room.her.rotation.y = Math.PI / 2;
+                says('Ready, steady, GO!', 2000);
+            } });
+            return;
+        }
+        if (room.herSpot) return;                                   // (the bathroom has its own)
+        let step = 0, dish = '';
+        const COOK = ['COOK DINNER WITH ' + N, 'CHOP THE VEGETABLES', 'STIR THE POT', 'PUT IT ON THE PLATES'];
+        add(0.6, -1.9, 0.9, { get label() { return COOK[step]; }, run: () => {
+            if (step === 0) { dish = DISHES[Math.floor(Math.random() * DISHES.length)]; says('Let us make ' + dish + '! You chop, I will stir.', 3000); step = 1; }
+            else if (step === 1) { says('Nice chopping. Mind your fingers!', 2500); step = 2; }
+            else if (step === 2) { says('Mmm, it smells so good.', 2500); step = 3; }
+            else { step = 0; if (window.Shop) Shop.add('Home-made ' + dish, true); says('Dinner is ready! We make a good team.' + (gladAgain('cook') ? '  ' + hearts() : ''), 4000); UI.toast('Home-made ' + dish + ' is in your bag (SHOP).', 3000); }
+        } });
+        add(-1.4, 0.6, 0.8, { get label() { return movie ? '' : 'WATCH A MOVIE WITH ' + N; }, run: () => {
+            if (movie) return;
+            if (!screen) { screen = document.createElement('div'); screen.style.cssText = 'position:fixed;inset:0;z-index:40;background:#ff8fbf;color:#fff;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;letter-spacing:0.06em;opacity:0;pointer-events:none;transition:opacity 0.5s'; document.body.appendChild(screen); }
+            const film = FILMS[Math.floor(Math.random() * FILMS.length)];
+            movie = film; screen.style.background = '#101522'; screen.textContent = 'You watch ' + film + ' together...'; screen.style.opacity = '0.96';
+            setTimeout(() => { screen.style.opacity = '0'; movie = null; says('That was great! I love movie nights with you.' + (gladAgain('movie') ? '  ' + hearts() : ''), 4000); setTimeout(() => { screen.style.background = '#ff8fbf'; }, 600); }, 5000);
+        } });
+    }
+    // the race in the pool: she swims from one end to the other at 1.5 m a second; be at the far end first
+    function keepRace(room, dt) {
+        const r = room.race, l = room.group.worldToLocal(Walk.pos.clone());
+        r.t += dt; r.x += 1.5 * dt; room.her.position.x = Math.min(2.9, r.x);
+        const me = l.x > 2.7 && l.z > -2.5 && l.z < 1.5, she = r.x >= 2.9;
+        if (!me && !she && r.t < 30) return;
+        room.race = null;
+        if (me && !she) says('You win! You are so fast.' + (gladAgain('race') ? '  ' + hearts() : ''), 4000);
+        else says(she ? 'I win! Again?' : 'Too slow!', 3500);
     }
 
     M.homeName = () => (state && together()) ? state.name : null;
@@ -645,6 +699,23 @@ window.Marry = (function () {
     const any = (a) => a[Math.floor(Math.random() * a.length)];
     const pet = () => state.stage === 'married' ? any(['my love', 'husband', 'honey']) : any(['honey', 'you', 'sweetie']);
     const FLOWERS = 10;
+    // presents from the panel, and a game of rock paper scissors (the answers go into the chat log)
+    const GIFTS = { chocolate: { name: 'chocolates', cost: 15, hearts: 1, says: 'Chocolates! My favourite. I will share. Maybe.' }, teddy: { name: 'a teddy bear', cost: 40, hearts: 1, says: 'A teddy! I am calling him Mr Wheels.' }, necklace: { name: 'a necklace', cost: 120, hearts: 2, says: 'Oh! It is beautiful. Help me put it on.' } };
+    const tell = (you, she) => { talks.push(['You', you], [state.name, she]); if (talks.length > 40) talks.splice(0, talks.length - 40); if (document.getElementById('love-modal').classList.contains('open')) M.render(); else says(she, 4000); };
+    M.gift = function (g) {
+        const G = GIFTS[g]; if (!state || !G || !together()) return;
+        if (Game.state.coins < G.cost) { UI.toast('Not enough coins.', 2500); return; }
+        Game.addCoins(-G.cost); state.hearts = Math.min(MAX_HEARTS, state.hearts + G.hearts); store();
+        tell('I got you ' + G.name + '.', G.says + '  ' + hearts());
+    };
+    const BEATS = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
+    let score = [0, 0];
+    M.rps = function (mine) {
+        if (!state || !BEATS[mine] || !together()) return;
+        const hers = Object.keys(BEATS)[Math.floor(Math.random() * 3)];
+        const out = mine === hers ? 'A draw!' : BEATS[mine] === hers ? (score[0]++, 'You win.') : (score[1]++, 'I win!');
+        tell(mine.charAt(0).toUpperCase() + mine.slice(1) + '!', hers.charAt(0).toUpperCase() + hers.slice(1) + '! ' + out + ' That is ' + score[0] + ' to you, ' + score[1] + ' to me.');
+    };
     const ANSWERS = [
         [/\b(stop|pull over|i('?ll| will) drive|my turn)\b/, () => { if (M.driving()) { setTimeout(M.driveStop, 500); return 'Stopping.'; } return 'I am not driving, ' + pet() + '.'; }],
         [/\b(drift|slide)/, () => { setTimeout(() => M.driveMode('drift'), 300); return 'Ooh, yes!'; }],
@@ -795,7 +866,7 @@ window.Marry = (function () {
         modal.querySelector('#love-close').onclick = () => modal.classList.remove('open');
         const body = modal.querySelector('#love-body');
         const send = () => { const box = body.querySelector('#love-text'); if (box && box.value.trim()) { M.talk(box.value); box.value = ''; box.focus(); } };
-        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-say') send(); else if (id.indexOf('love-mode-') === 0) { M.driveMode(id.slice(10)); M.render(); } else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
+        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-say') send(); else if (id.indexOf('love-mode-') === 0) { M.driveMode(id.slice(10)); M.render(); } else if (id.indexOf('love-rps-') === 0) { M.rps(id.slice(9)); } else if (id.indexOf('love-gift-') === 0) { M.gift(id.slice(10)); } else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
         body.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'love-text') { e.stopPropagation(); if (e.key === 'Enter') send(); } });
     }
     M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); const log = modal.querySelector('#love-log'); if (log) log.scrollTop = log.scrollHeight; };
@@ -827,6 +898,7 @@ window.Marry = (function () {
             if (dr) h += small('love-dstop', 'STOP, I WILL DRIVE', true);
             else h += small('love-dmap', 'PICK A PLACE ON THE MAP', true) + small('love-don', pin ? 'DRIVE TO ' + esc(String(pin.label || 'THE ADDRESS')).toUpperCase() : 'NO ADDRESS SET', !!pin) + small('love-dhome', 'DRIVE HOME', !!(window.Shop && Shop.homes().length));
             h += '</p><p style="margin:2px 0 6px">How she drives: ' + Object.keys(MODES).map(m => '<button class="toggle-btn" id="love-mode-' + m + '" style="margin:3px;background:' + (mode() === m ? '#ff5fa2' : '#39404d') + ';color:#fff">' + MODES[m] + '</button>').join('') + '</p>';
+            h += '<p style="margin:2px 0 6px">Play: ' + ['rock', 'paper', 'scissors'].map(x => small('love-rps-' + x, x.toUpperCase(), true)).join('') + ' &nbsp; Give: ' + Object.keys(GIFTS).map(g => small('love-gift-' + g, GIFTS[g].name.toUpperCase() + ' · ' + GIFTS[g].cost, Game.state.coins >= GIFTS[g].cost)).join('') + '</p>';
             h += '<div id="love-log" style="background:#0b1420;border-radius:8px;padding:8px 10px;height:120px;overflow:auto;font-size:14px">' + logHtml() + '</div>';
             h += '<p style="display:flex;gap:6px;margin-top:6px"><input id="love-text" maxlength="120" placeholder="Say anything to ' + n + '..." style="flex:1;padding:8px;border-radius:8px;border:0;font-size:15px"><button class="toggle-btn" id="love-say" style="background:#d6337a;color:#fff">SAY</button></p>';
         }

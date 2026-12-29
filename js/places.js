@@ -559,6 +559,7 @@ window.Places = (function () {
             room.eye = eye;
             if (room.her) room.her.position.y = POOL.water - 1.18 + Math.sin(t * 1.7) * 0.05;   // (she floats, the water up to her shoulders)
         };
+        room.pool = true;
         room.herSpot = { x: -1.6, z: -0.8, yaw: 0.6, reach: 1.3, swim: true, lines: ['The water is so warm! Come in.', 'Race you to the other end!', 'I love our pool.', 'Watch out, I am going to splash you!'] };
         room.mine = true;
         room.hint = 'Your pool. Walk off the edge to get in and swim, or E on the diving board. E at the door on the right goes back into the house.';
