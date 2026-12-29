@@ -178,7 +178,7 @@ window.Marry = (function () {
 
         const talks = TALK.slice().sort(() => Math.random() - 0.5).slice(0, 3);
         let step = 0, her = null, done = false;
-        const ask = () => state.stage === 'met' && state.hearts + D.hearts >= GIRLFRIEND_AT ? 'girl' : state.stage === 'girlfriend' && state.ring && state.hearts + D.hearts >= PROPOSE_AT ? 'marry' : null;
+        const ask = () => state.ring && state.stage !== 'engaged' && state.stage !== 'married' ? 'marry' : state.stage === 'met' && state.hearts + D.hearts >= GIRLFRIEND_AT ? 'girl' : null;   // (with a ring you can ask at any time: the owner asked)
         room.actions.push({
             x: mine[0], z: mine[1], reach: 1.6,
             get label() {
@@ -201,7 +201,7 @@ window.Marry = (function () {
                 done = true;
                 state.hearts = Math.min(MAX_HEARTS, state.hearts + D.hearts); state.dates++; state.date = null; store();
                 says('That was lovely. Thank you for ' + D.what + '!  ' + hearts(), 6000);
-                if (state.stage === 'girlfriend' && state.hearts >= PROPOSE_AT && !state.ring) setTimeout(() => UI.toast('She loves you. Buy a ring (LOVE button) and ask her on your next date.', 7000), 6200);
+                if (false) setTimeout(() => UI.toast('She loves you. Buy a ring (LOVE button) and ask her on your next date.', 7000), 6200);
                 room.hint = 'The date is over. E at the door to leave.';
             },
         });
@@ -242,79 +242,141 @@ window.Marry = (function () {
         room.box(0.9, 0.3, 0.9, 0xfff3f7, 4.4, 0.95, 9.4); room.box(0.62, 0.28, 0.62, 0xffd7e6, 4.4, 1.24, 9.4); room.box(0.36, 0.26, 0.36, 0xfff3f7, 4.4, 1.51, 9.4);
 
         const guests = state.guests.slice(), witness = guests[0] || 'a friend';
-        let step = 0, bride = null, officiant = null, groom = null, kiss = 0;
-        const KISS = 5;                                                     // seconds the kiss is shown for
+        // The wedding is a long one (the owner asked): the bride comes in, the officiant speaks, a
+        // friend reads, the vows, I do, the rings, the kiss with everybody cheering under confetti,
+        // the licence, then the party: the first dance, a toast, the cake and the bouquet.
+        // `step` is where it has got to; `show` is a scene being watched (the kiss, the dance).
+        let step = 0, bride = null, officiant = null, groom = null, show = null, cheer = 0, time = 0, sureOff = 0;
+        const crowd = [];                                                   // the guests on the benches
         const off = (text, ms) => UI.toast('Officiant: "' + text + '"', ms || 5500);
-        const LABEL = ['TELL THE OFFICIANT YOU ARE READY', '', 'SAY YOUR VOWS', 'SAY "I DO"', 'PUT THE RING ON HER FINGER', 'KISS THE BRIDE'];
+        const later = (s, f) => setTimeout(() => { if (Places.inside && Places.inside.room === room) f(); }, s * 1000);
+        const hooray = (s, words) => { cheer = Math.max(cheer, s); if (words) UI.toast(words, 4500); };
+        const LABEL = ['TELL THE OFFICIANT YOU ARE READY', '', 'LISTEN TO THE OFFICIANT', 'LISTEN TO YOUR FRIEND READ', 'SAY YOUR VOWS', 'LISTEN TO HER VOWS', 'SAY "I DO"', 'PUT THE RING ON HER FINGER', 'KISS THE BRIDE'];
+        const KISS_AT = 8, WED = 9;                                         // (step 9: pronounced, the licence is next)
         room.actions.push({
             x: 0.8, z: -8.1, reach: 1.9,
-            get label() { return LABEL[step] || ''; },
+            get label() { return show ? '' : LABEL[step] || ''; },
             run: () => {
-                if (step === 0) { step = 1; off('Everybody, please stand. Here comes the bride!'); }
-                else if (step === 2) { step = 3; UI.toast('You: "' + state.name + ', I promise to love you, to make you laugh, and to drive you anywhere you want to go."', 6500); setTimeout(() => says('And I promise to love you, and to always be in the seat beside you.', 6000), 3500); }
-                else if (step === 3) { step = 4; off('Do you take ' + state.name + ' to be your wife? ... And do you, ' + state.name + ', take him to be your husband?'); setTimeout(() => says('I do!'), 3200); }
-                else if (step === 4) { step = 5; UI.toast('You put the ring on her finger, and she puts one on yours.', 4500); }
-                else if (step === 5) { step = 6; kiss = KISS; off('I now pronounce you husband and wife! You may kiss the bride.', 5000); setTimeout(() => UI.toast('Everybody claps and cheers! Now sign the marriage licence at the table on the left.', 6500), 5200); }
+                if (show) return;
+                if (step === 0) { step = 1; off('Everybody, please stand. Here comes the bride!'); hooray(3); }
+                else if (step === 2) { step = 3; off('Friends and family, welcome. We are here today because these two found each other on a sidewalk, and have not stopped smiling since.', 7000); later(7, () => off('Marriage is a promise to be kind on the bad days too. Now, a friend has something to read.', 6000)); }
+                else if (step === 3) { step = 4; UI.toast(witness + ' reads: "Love is patient, love is kind. It is a long drive with the windows down, and nobody asking are we there yet."', 8000); later(8, () => { hooray(2.5, 'Everybody claps.'); }); }
+                else if (step === 4) { step = 5; UI.toast('You: "' + state.name + ', I promise to love you, to make you laugh, and to drive you anywhere you want to go."', 7000); }
+                else if (step === 5) { step = 6; says('I promise to love you, to laugh at your jokes, and to always be in the seat beside you.', 7000); }
+                else if (step === 6) { step = 7; off('Do you take ' + state.name + ' to be your wife? ... And do you, ' + state.name + ', take him to be your husband?', 5000); later(3.5, () => says('I do!')); }
+                else if (step === 7) { step = 8; UI.toast('You put the ring on her finger, and she puts one on yours.', 4500); hooray(2); }
+                else if (step === KISS_AT) {
+                    step = WED; show = { kind: 'kiss', t: 0, len: 7 };
+                    off('I now pronounce you husband and wife! You may kiss the bride.', 5000);
+                    later(2, () => hooray(9, 'Everybody jumps up and cheers: HOORAY!'));
+                    later(7.5, () => UI.toast('Now sign the marriage licence at the table on the left.', 6500));
+                }
             },
         });
         room.actions.push({
             x: -4.6, z: -7.4, reach: 1.6,
-            get label() { return step === 6 ? 'SIGN THE MARRIAGE LICENCE' : ''; },
+            get label() { return step === WED && !show ? 'SIGN THE MARRIAGE LICENCE' : ''; },
             run: () => {
-                if (step !== 6) return;
-                step = 7; state.stage = 'married'; state.licence = state.officiant = state.hall = false; store();
-                UI.toast('You, ' + state.name + ', the officiant and your witness ' + witness + ' sign. The officiant will send it to the County Clerk. You are married! Now cut the cake by the door.', 9000);
+                if (step !== WED || show) return;
+                step = 10; state.stage = 'married'; state.licence = state.officiant = state.hall = false; store();
+                hooray(4);
+                UI.toast('You, ' + state.name + ', the officiant and your witness ' + witness + ' sign. The officiant will send it to the County Clerk. You are married! Now the party: your first dance, in the middle of the aisle.', 10000);
+                room.hint = 'The party: your first dance in the middle of the aisle, then a toast and the cake by the door.';
             },
         });
         room.actions.push({
-            x: 4.4, z: 8.0, reach: 1.7,
-            get label() { return step === 7 ? 'CUT THE CAKE' : ''; },
+            x: 0, z: -1.2, reach: 1.8,
+            get label() { return step === 10 && !show ? 'HAVE YOUR FIRST DANCE' : ''; },
+            run: () => { if (step !== 10 || show) return; step = 11; show = { kind: 'dance', t: 0, len: 12 }; UI.toast('The music starts, and you dance with ' + state.name + '.', 5000); later(6, () => hooray(7, 'Everybody claps along.')); later(12.5, () => UI.toast('Now a toast: raise a glass by the cake, near the door.', 6000)); },
+        });
+        const PARTY = { 11: 'RAISE A GLASS: MAKE A TOAST', 12: 'CUT THE CAKE', 13: 'SHE THROWS THE BOUQUET' };
+        room.actions.push({
+            x: 4.4, z: 8.0, reach: 1.9,
+            get label() { return show ? '' : PARTY[step] || ''; },
             run: () => {
-                if (step !== 7) return;
-                step = 8; const gift = GIFT * Math.max(1, guests.length); Game.addCoins(gift);
-                UI.toast('You cut the cake together. Your guests brought presents: +' + gift + ' coins. Congratulations!', 8000);
-                room.hint = 'You are married to ' + state.name + '. E at the door to leave.';
+                if (show) return;
+                if (step === 11) { step = 12; UI.toast('You: "Thank you all for coming. To my wife, ' + state.name + '!"', 5500); later(2.5, () => hooray(5, 'Everybody: "TO ' + state.name.toUpperCase() + '! CHEERS!"')); }
+                else if (step === 12) { step = 13; const gift = GIFT * Math.max(1, guests.length); Game.addCoins(gift); hooray(4); UI.toast('You cut the cake together. Your guests brought presents: +' + gift + ' coins.', 7000); }
+                else if (step === 13) { step = 14; hooray(8); UI.toast(state.name + ' throws the bouquet over her shoulder... and ' + (guests[guests.length - 1] || 'her sister') + ' catches it! Everybody cheers. Congratulations!', 8000); room.hint = 'You are married to ' + state.name + '. E at the door to leave.'; }
             },
         });
+        // Not too late to say no (the owner asked): until the licence is signed, E away from
+        // everything calls the wedding off. Twice, so it cannot happen by a slip.
+        room.anywhere = {
+            get label() { return step >= 10 || show ? '' : performance.now() < sureOff ? 'SURE? PRESS AGAIN TO CALL OFF THE WEDDING' : 'CALL OFF THE WEDDING'; },
+            run: () => {
+                if (step >= 10 || show) { UI.toast(room.hint, 2500); return; }
+                if (performance.now() > sureOff) { sureOff = performance.now() + 4000; return; }
+                state.stage = 'girlfriend'; state.licence = state.officiant = state.hall = false; store();
+                UI.toast('You: "I am sorry. I cannot do this today." Everybody gasps. The wedding is off; ' + state.name + ' is still your girlfriend.', 8000);
+                Places.leave();
+            },
+        };
         room.hint = 'Walk up the aisle to the arch and tell the officiant you are ready.';
+        const confetti = (() => {
+            const N = 260, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), c = new THREE.Color();
+            for (let k = 0; k < N; k++) { pos[k * 3] = (Math.random() - 0.5) * 10; pos[k * 3 + 1] = Math.random() * 4.6; pos[k * 3 + 2] = -10 + Math.random() * 20; c.setHex([0xff5fa2, 0xffd21e, 0x4ad0ff, 0x7dffa0, 0xffffff][k % 5]); col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; }
+            const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+            const m = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.11, vertexColors: true })); m.visible = false; m.userData.keep = true; room.group.add(m); return m;
+        })();
+        const pose = (who, x, z, yaw, lean, up) => { who.position.set(x, 0.1 + (up || 0), z); who.rotation.set(lean || 0, yaw, 0); };
         room.tick = (dt) => {
             if (!bride) return;
+            time += dt;
             if (step === 1) {
                 const tx = -0.7, tz = -8.1, dx = tx - bride.position.x, dz = tz - bride.position.z, left = Math.hypot(dx, dz);
-                if (left < 0.1) { bride.rotation.y = Math.PI / 2; step = 2; room.hint = 'At the arch: say your vows.'; off('We are here today to marry these two. Please say your vows.'); }
+                if (left < 0.1) { bride.rotation.y = Math.PI / 2; step = 2; room.hint = 'At the arch: listen, say your vows, and say "I do".'; hooray(2); }
                 else { const go = Math.min(left, 1.5 * dt); bride.position.x += dx / left * go; bride.position.z += dz / left * go; bride.rotation.y = Math.atan2(dx, dz); }
                 Peds.animate(bride, dt, left >= 0.1);
             } else Peds.animate(bride, dt, false);
             Peds.animate(officiant, dt, false);
-            // The kiss, seen from the aisle (the owner asked to really see it): inside a room you
-            // look through your own eyes, so for these seconds a groom stands in for you, the two
-            // step together and lean in, and the camera looks on from among the guests.
-            if (kiss > 0) {
-                kiss -= dt;
-                const t = KISS - kiss, close = Math.min(1, t / 1.2) * Math.min(1, Math.max(0, kiss) / 0.6);   // (in over 1.2 s, apart again in the last 0.6)
+            // cheering: the guests bob up and down with their arms in the air, and confetti falls
+            if (cheer > 0 || confetti.visible) {
+                cheer -= dt; const on = cheer > 0;
+                crowd.forEach((m, k) => { m.position.y = m.userData.baseY + (on ? Math.abs(Math.sin(time * 7 + k * 1.3)) * 0.22 : 0); (m.userData.arms || []).forEach(a => { a.rotation.x = on ? -2.7 : 0; }); if (on || m.userData.folk) Peds.animate(m, dt, false); });
+                confetti.visible = on;
+                if (on) { const a = confetti.geometry.attributes.position; for (let k = 0; k < a.count; k++) { let y = a.getY(k) - dt * (0.9 + (k % 7) * 0.12); if (y < 0.1) y = 4.7; a.setY(k, y); a.setX(k, a.getX(k) + Math.sin(time * 2 + k) * dt * 0.3); } a.needsUpdate = true; }
+            }
+            // A scene to watch (the owner asked to really see the kiss): inside a room you look
+            // through your own eyes, so a groom stands in for you and the camera looks on from the aisle.
+            if (show) {
+                show.t += dt; const t = show.t, g = room.group, cam = game.camera, part = Math.min(1, t / show.len);
                 groom.visible = true; Peds.animate(groom, dt, false);
-                bride.position.set(-0.7 + 0.4 * close, 0.1, -8.1); groom.position.set(0.7 - 0.4 * close, 0.1, -8.1);   // (nearer and their bodies ran into each other)
-                bride.rotation.set(0.11 * close, Math.PI / 2, 0); groom.rotation.set(0.11 * close, -Math.PI / 2, 0);
-                const g = room.group, cam = game.camera;
-                cam.position.copy(g.localToWorld(new THREE.Vector3(0, 1.5, -5.6 - 0.6 * Math.min(1, t / KISS))));
-                cam.lookAt(g.localToWorld(new THREE.Vector3(0, 1.38, -8.1)));
-                if (kiss <= 0) { groom.visible = false; bride.position.set(-0.7, 0.1, -8.1); bride.rotation.set(0, Math.PI / 2, 0); }
+                if (show.kind === 'kiss') {
+                    // they step together, she goes up on her toes, he bends down to her, and their lips meet
+                    const close = Math.min(1, t / 1.4) * Math.min(1, Math.max(0, show.len - t) / 0.7);
+                    pose(bride, -0.7 + 0.42 * close, -8.1, Math.PI / 2, 0.1 * close, 0.05 * close);
+                    pose(groom, 0.7 - 0.42 * close, -8.1, -Math.PI / 2, 0.17 * close);
+                    cam.position.copy(g.localToWorld(new THREE.Vector3(0, 1.5, -4.6 - 1.7 * part)));
+                    cam.lookAt(g.localToWorld(new THREE.Vector3(0, 1.42, -8.1)));
+                } else {
+                    // the first dance: round and round each other in the middle of the aisle
+                    const a = t * 1.1, r = 0.33, cz = -1.2;
+                    pose(bride, Math.sin(a) * r, cz + Math.cos(a) * r, a + Math.PI); pose(groom, -Math.sin(a) * r, cz - Math.cos(a) * r, a);
+                    const ca = 0.6 + part * 1.6;
+                    cam.position.copy(g.localToWorld(new THREE.Vector3(Math.sin(ca) * 4.6, 2.8, cz + Math.cos(ca) * 4.6)));
+                    cam.lookAt(g.localToWorld(new THREE.Vector3(0, 1.1, cz)));   // (from above the benches: at head height a guest's head filled the picture)
+                }
+                if (t >= show.len) {
+                    const dance = show.kind === 'dance'; show = null; groom.visible = false;
+                    if (dance) pose(bride, 3.4, 8.3, -Math.PI / 2); else pose(bride, -0.7, -8.1, Math.PI / 2);   // (after the dance she waits by the cake)
+                }
             }
         };
         return K.finishRoom(room, () => {
             officiant = K.stander(room, 0, -9.0, 0, Object.assign(Peds.lookFor('the officiant'), { woman: false, shirt: lin(0x15171c), pants: lin(0x15171c) }), false);
             bride = makeHer(true); bride.position.set(0, 0.1, 10.2); bride.rotation.order = 'YXZ'; bride.rotation.y = Math.PI; bride.visible = true; room.group.add(bride);
-            // you, for the kiss: in a dark suit, hidden until then
-            groom = Peds.person(Object.assign(Peds.lookFor('the groom'), { woman: false, shirt: lin(0x1b2a4a), pants: lin(0x15171c), hair: lin(0x1a1a1a) }));
+            // you, for the scenes that are watched: in a dark suit, hidden until then
+            groom = Peds.person(Object.assign(Peds.lookFor('the groom'), { woman: false, tall: 1.0, shirt: lin(0x1b2a4a), pants: lin(0x15171c), hair: lin(0x1a1a1a) }));
             groom.rotation.order = 'YXZ'; groom.visible = false; room.group.add(groom);
             // your guests on the front benches, family and friends behind them
-            const names = guests.concat(['her mother', 'her father', 'your mother', 'your father', 'her sister', 'your cousin', 'an aunt', 'an uncle', 'a neighbour', 'an old friend']);
+            const names = guests.concat(['her mother', 'her father', 'your mother', 'your father', 'her sister', 'your cousin', 'an aunt', 'an uncle', 'a neighbour', 'an old friend', 'her best friend', 'your best friend', 'a workmate', 'her brother']);
             let i = 0;
             rows.slice().reverse().forEach(z => [-4.6, -3.4, -2.2, 2.2, 3.4, 4.6].forEach(x => {
-                if (i >= names.length || i >= 22) return;
+                if (i >= names.length || i >= 26) return;
                 const n = names[i++], look = Peds.lookFor('wedding ' + n);
-                if (/Albert|Benny|father|uncle|cousin/.test(n)) look.woman = false; else if (/Maya|Rita|mother|sister|aunt/.test(n)) look.woman = true;
-                K.stander(room, x, z, Math.PI, look, true);
+                if (/Albert|Benny|father|uncle|cousin|brother/.test(n)) look.woman = false; else if (/Maya|Rita|mother|sister|aunt/.test(n)) look.woman = true;
+                const m = K.stander(room, x, z, Math.PI, look, true); m.userData.baseY = m.position.y; crowd.push(m);
             }));
         });
     }
@@ -480,7 +542,7 @@ window.Marry = (function () {
         } else {
             if (state.stage === 'married') h += '<p>You are married. You can still take her out.</p>';
             else if (state.stage === 'met') h += '<p>Go on dates with her. After a couple of dates you can ask her to be your girlfriend.</p>';
-            else if (state.hearts < PROPOSE_AT) h += '<p>Keep going on dates. At ' + PROPOSE_AT + ' hearts you can buy a ring and ask her to marry you.</p>';
+            else h += '<p>Go on dates, and ask her to marry you whenever you like: buy a ring first.</p>';
             if (state.date) {
                 h += '<p style="color:#ffd21e">' + n + ' is waiting for you by the door, for ' + DATES[state.date.kind].what + '. The address is on your map. Walk up to her.</p>';
                 h += btn('love-way', 'SHOW ME THE WAY', true, '#1b4fd6') + btn('love-cancel', 'CANCEL THE DATE (coins back)', true, '#39404d');
@@ -488,8 +550,8 @@ window.Marry = (function () {
                 h += '<p><b>Pick a date.</b> She meets you at a door in the town you are in.</p>';
                 Object.keys(DATES).forEach(k => { const D = DATES[k]; h += btn('love-d-' + k, D.name + ' · ' + D.price + ' coins · ' + '♥'.repeat(D.hearts), coins >= D.price); });
             }
-            if (state.stage === 'girlfriend' && state.hearts >= PROPOSE_AT) {
-                if (state.ring) h += '<p style="color:#7dffa0">✔ You have the ring. Ask her on your next date.</p>';
+            if (state.stage !== 'married') {                                   // (at any time, the owner asked: no hearts to wait for)
+                if (state.ring) h += '<p style="color:#7dffa0">✔ You have the ring.</p>' + btn('love-propose', 'ASK ' + n.toUpperCase() + ' TO MARRY YOU NOW', true, '#c79a1e');
                 else h += btn('love-ring', 'BUY A RING · ' + RING + ' coins', coins >= RING, '#c79a1e');
             }
             h += byeButton();
@@ -498,7 +560,13 @@ window.Marry = (function () {
             const on = (id, f) => { const e = body.querySelector('#' + id); if (e) e.onclick = f; };
             on('love-way', () => { const d = state.date; if (window.SelfDrive) SelfDrive.setPin(new THREE.Vector3(d.x, Terrain.height(d.x, d.z), d.z), 'Date with ' + state.name, true); UI.closeModals(); });
             on('love-cancel', M.cancelDate);
-            on('love-ring', () => { if (Game.state.coins < RING) return; Game.addCoins(-RING); state.ring = true; store(); UI.toast('You bought a ring. Ask her on your next date.', 4500); M.render(); });
+            on('love-ring', () => { if (Game.state.coins < RING) return; Game.addCoins(-RING); state.ring = true; store(); UI.toast('You bought a ring. Ask her whenever you like.', 4500); M.render(); });
+            on('love-propose', () => {
+                state.stage = 'engaged'; state.date = null; store(); dropWaiting(); UI.closeModals();
+                UI.toast('You get down on one knee: "' + state.name + ', will you marry me?"', 4000);
+                setTimeout(() => { says('YES! Yes, I will marry you! Oh, the ring is beautiful!', 6000); }, 3000);
+                setTimeout(() => UI.toast('You are engaged! Open LOVE to plan the wedding.', 6000), 9200);
+            });
             on('love-bye', bye);
         }
     };
