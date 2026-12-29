@@ -160,7 +160,7 @@ window.Driver = (function () {
         }
         showLeft();
         // from the back seat while she drives, behind your own wheel when she does not
-        if (Car.setChauffeur) Car.setChauffeur(D.driving() && Car.data && !Car.data.isUber ? D.look() : null);
+        if (Car.setChauffeur) Car.setChauffeur(D.driving() && Car.data && !Car.data.isUber ? (SelfDrive.opts.wife && window.Marry ? Marry.driverLook() : D.look()) : null);   // (or your wife at the wheel: marry.js)
     };
 
     // ---------- the HIRE A DRIVER panel ----------

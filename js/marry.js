@@ -489,6 +489,79 @@ window.Marry = (function () {
         Peds.animate(room.her, dt, false);
     }
 
+    // ---------- she drives ----------
+    // She can drive your car, and fast (the owner asked): 200 mph on the freeway, where the
+    // hired driver does 120. It is selfdrive.js doing the driving, as for the hired driver, with
+    // `opts.wife` and her name; while she drives you sit in the back and she is at the wheel in
+    // the view from inside (driver.js asks `Marry.driverLook`). Touch the wheel and it is yours.
+    const FAST = 200;
+    let herLook = null, wantDrive = null, trip = null;
+    M.driverLook = function () {
+        // (the same woman as everywhere: `skin` here only picks which of folk.js's women, and is not painted)
+        if (!herLook || herLook.of !== state.name) herLook = { of: state.name, woman: true, tall: state.tall || 0.97, skin: state.n || 0, drew: { skin: state.n || 0 } };
+        return herLook;
+    };
+    M.driving = () => !!(window.SelfDrive && SelfDrive.active && SelfDrive.opts && SelfDrive.opts.wife);
+    function cannotDrive() {
+        if (!together()) return 'She has to be your girlfriend first.';
+        if (!Car.body) return 'Not yet.';
+        if (Car.data && Car.data.isUber) return 'Not in an Uber.';
+        if (window.Uber && Uber.phase !== 'idle') return 'Finish with your Uber first.';
+        if (window.Train && Train.riding) return 'Get off the train first.';
+        if (window.Walk && Walk.active) return 'Get in the car first (V).';
+        if (Car.towed || Car.frozen) return 'Not right now.';
+        return null;
+    }
+    function driveTo(spot, label) {
+        const no = cannotDrive(); if (no) { UI.toast(no, 3000); return false; }
+        UI.closeModals();
+        SelfDrive.setPin(spot, label, true);
+        SelfDrive.goTo(spot, { label, wife: true, who: state.name, top: FAST });
+        return SelfDrive.active;
+    }
+    M.driveOn = function () { const pin = SelfDrive.pin; if (pin) return driveTo(pin.p, pin.label); UI.toast('Set an address on the MAP first.', 3000); return false; };
+    M.driveHome = function () {
+        const homes = window.Shop ? Shop.homes() : [];
+        if (!homes.length) { UI.toast('You have no house yet.', 3000); return false; }
+        return driveTo(new THREE.Vector3(homes[0].spot.x, Terrain.height(homes[0].spot.x, homes[0].spot.z), homes[0].spot.z), 'home, ' + homes[0].address);
+    };
+    // a city or town by name ("drive to san jose")
+    function driveToCity(text) {
+        const m = text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
+        const city = World.cities.slice().sort((a, b) => b.name.length - a.name.length).find(c => m.indexOf(c.name.toLowerCase()) !== -1);
+        if (!city) return null;
+        const a = SelfDrive.addressAt(city, 0, 0);
+        return driveTo(city.toWorld(a.lx, a.lz), a.name + ', ' + city.name) ? city : false;
+    }
+    // the map, to pick where she should drive: the next address set there is where she goes
+    M.driveWhere = function () {
+        const no = cannotDrive(); if (no) { UI.toast(no, 3000); return; }
+        wantDrive = { was: SelfDrive.pin, t: 0 };
+        SelfDrive.pick = null; SelfDrive.mode = 'pin';
+        if (window.Uber) Uber.hideOptions();
+        UI.closeModals();
+        SelfDrive.showOverview(); document.getElementById('map-modal').classList.add('open');
+        UI.toast('Click a city, then a street corner: ' + state.name + ' drives you there, fast.', 4000);
+    };
+    M.driveStop = function () { if (M.driving()) { SelfDrive.cancel(true); says('Okay, okay. The wheel is yours.', 3000); } };
+    // stuck (selfdrive.js asks): back on the road and on, three times a trip
+    M.unstick = function () {
+        const pin = window.SelfDrive && SelfDrive.pin;
+        if (!state || !pin || cannotDrive()) return false;
+        if (!trip || trip.p !== pin.p) trip = { p: pin.p, tries: 0 };
+        if (++trip.tries > 3) return false;
+        Car.reset(true);
+        SelfDrive.goTo(pin.p, { label: pin.label, quiet: true, wife: true, who: state.name, top: FAST });
+        says('Oops. Back on the road!', 2500);
+        return SelfDrive.active;
+    };
+    function keepDrive(dt) {
+        if (!wantDrive) return;
+        const open = document.getElementById('map-modal').classList.contains('open');
+        if (SelfDrive.pin && SelfDrive.pin !== wantDrive.was) { const pin = SelfDrive.pin; wantDrive = null; driveTo(pin.p, pin.label); }
+        else if (!open) { wantDrive.t += dt; if (wantDrive.t > 1) wantDrive = null; }      // (the map was shut without picking)
+    }
+
     // ---------- talking to her ----------
     // Say anything to her (the owner asked): a line to type in on the LOVE panel, and she answers.
     // There is no AI behind it (the game is plain files on a website): `ANSWERS` is a list of
@@ -501,6 +574,15 @@ window.Marry = (function () {
     const pet = () => state.stage === 'married' ? any(['my love', 'husband', 'honey']) : any(['honey', 'you', 'sweetie']);
     const FLOWERS = 10;
     const ANSWERS = [
+        [/\b(stop|pull over|i('?ll| will) drive|my turn)\b/, () => { if (M.driving()) { setTimeout(M.driveStop, 500); return 'Stopping.'; } return 'I am not driving, ' + pet() + '.'; }],
+        [/\b(you drive|drive (us|me|to|home|there|on)|take the wheel|can you drive|your turn to drive|drive fast)\b/, (m, text) => {
+            const no = cannotDrive(); if (no) return 'I would love to drive! ' + no;
+            if (/\bhome\b/.test(text)) return (window.Shop && Shop.homes().length) ? (setTimeout(M.driveHome, 600), 'Home, at full speed. Hold on!') : 'We have no house yet. Tell me a city.';
+            const city = World.cities.slice().sort((a, b) => b.name.length - a.name.length).find(c => text.indexOf(c.name.toLowerCase()) !== -1);
+            if (city) { setTimeout(() => driveToCity(text), 600); return 'To ' + city.name + '! Seat belt on, I drive fast.'; }
+            if (SelfDrive.pin) { setTimeout(M.driveOn, 600); return 'Give me the keys. Hold on tight!'; }
+            return 'Where to? Say "drive to San Jose", or "drive home", or set an address on the MAP.';
+        }],
         [/\b(kiss|smooch)/, () => { setTimeout(M.kiss, 700); return 'Come here.'; }],
         [/\b(coffee|cafe)\b/, () => { setTimeout(() => M.plan('coffee'), 700); return 'Coffee? Yes please!'; }],
         [/\b(movie|cinema|film)/, () => { setTimeout(() => M.plan('movie'), 700); return 'Ooh, a movie! Let us go.'; }],
@@ -554,7 +636,7 @@ window.Marry = (function () {
     ];
     function answer(text) {
         const t = text.toLowerCase();
-        for (const [re, f] of ANSWERS) { const m = t.match(re); if (m) return f(m); }
+        for (const [re, f] of ANSWERS) { const m = t.match(re); if (m) return f(m, t); }
         const words = t.replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(w => w.length > 3);
         return words.length ? any(['Tell me more about ' + words[words.length - 1] + '.', 'Really? ' + words[words.length - 1][0].toUpperCase() + words[words.length - 1].slice(1) + '?', 'Mm-hm. Go on.']) : any(['Mm-hm.', 'Go on, I am listening.', 'Say that again?']);
     }
@@ -584,7 +666,8 @@ window.Marry = (function () {
         const driving = !(window.Walk && Walk.active);
         let line;
         if (driving && Car.interior && !Car.interior.userData.her) return;                // (she is not in this car: an Uber, a hired driver)
-        if (driving && Car.mph > 120) line = any(['Whoa, slow down a little!', 'You drive like a racing driver!']);
+        if (M.driving()) line = any(['Is this fast enough for you?', 'I love this car!', 'Wheee!', 'Do not tell the police.']);
+        else if (driving && Car.mph > 120) line = any(['Whoa, slow down a little!', 'You drive like a racing driver!']);
         else if (window.Sky && Sky.rain > 0.3) line = any(['I love the rain. From inside.', 'It is raining! Did you bring an umbrella?']);
         else if (window.Sky && Sky.night > 0.7) line = any(['Look at all the lights.', 'It is getting late. Shall we go home?']);
         else if (driving) line = any(['I like this road.', 'Where are we going?', 'Can we stop for a coffee?', 'Put some music on!']);
@@ -624,7 +707,7 @@ window.Marry = (function () {
         }
         keepWaiting(dt);
         if (smooch) kissScene(dt); else keepPal(dt);
-        keepSeat(); keepHome(dt); chatter(dt);
+        keepSeat(); keepHome(dt); chatter(dt); keepDrive(dt);
     };
 
     // ---------- the panel ----------
@@ -636,7 +719,7 @@ window.Marry = (function () {
         modal.querySelector('#love-close').onclick = () => modal.classList.remove('open');
         const body = modal.querySelector('#love-body');
         const send = () => { const box = body.querySelector('#love-text'); if (box && box.value.trim()) { M.talk(box.value); box.value = ''; box.focus(); } };
-        body.addEventListener('click', (e) => { if (!e.target) return; if (e.target.id === 'love-kiss') M.kiss(); else if (e.target.id === 'love-say') send(); });
+        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-say') send(); else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
         body.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'love-text') { e.stopPropagation(); if (e.key === 'Enter') send(); } });
     }
     M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); const log = modal.querySelector('#love-log'); if (log) log.scrollTop = log.scrollHeight; };
@@ -662,6 +745,12 @@ window.Marry = (function () {
         h += '<p style="color:#9fb3c8">Dates so far: ' + state.dates + '</p>';
         if (together()) {
             h += btn('love-kiss', 'KISS ' + n.toUpperCase(), true, '#ff5fa2');
+            const dr = M.driving(), pin = window.SelfDrive && SelfDrive.pin;
+            h += '<p style="margin:8px 0 4px"><b>' + n + ' drives your car, fast (' + FAST + ' mph).</b> ' + (dr ? 'She is driving now. Touch the wheel to take over.' : 'Be in the car, then:') + '</p><p>';
+            const small = (id, text, ok) => '<button class="toggle-btn" id="' + id + '" style="margin:3px;background:' + (ok ? '#1b4fd6' : '#39404d') + ';color:#fff"' + (ok ? '' : ' disabled') + '>' + text + '</button>';
+            if (dr) h += small('love-dstop', 'STOP, I WILL DRIVE', true);
+            else h += small('love-dmap', 'PICK A PLACE ON THE MAP', true) + small('love-don', pin ? 'DRIVE TO ' + esc(String(pin.label || 'THE ADDRESS')).toUpperCase() : 'NO ADDRESS SET', !!pin) + small('love-dhome', 'DRIVE HOME', !!(window.Shop && Shop.homes().length));
+            h += '</p>';
             h += '<div id="love-log" style="background:#0b1420;border-radius:8px;padding:8px 10px;height:120px;overflow:auto;font-size:14px">' + logHtml() + '</div>';
             h += '<p style="display:flex;gap:6px;margin-top:6px"><input id="love-text" maxlength="120" placeholder="Say anything to ' + n + '..." style="flex:1;padding:8px;border-radius:8px;border:0;font-size:15px"><button class="toggle-btn" id="love-say" style="background:#d6337a;color:#fff">SAY</button></p>';
         }

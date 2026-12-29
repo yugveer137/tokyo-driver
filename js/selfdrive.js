@@ -283,8 +283,9 @@ window.SelfDrive = (function () {
     S.goTo = function (point, opts) {
         S.offRoad = null;                                                  // (a new trip: the aim across the road starts from where the car is)
         opts = opts || {};
-        if (!opts.tow && !opts.ride && !canSelfDrive()) { UI.toast('Only the Waymo drives itself — pick it in the GARAGE', 3000); return; }   // (opts.ride: an Uber's driver is driving, see uber.js)
-        if (!opts.tow && !opts.ride && who()) opts = Object.assign({ top: Driver.TOP, who: who() }, opts);   // (a hired driver at the wheel: her speed, her words)
+        if (!opts.tow && !opts.ride && !opts.wife && !canSelfDrive()) {   // (opts.wife: your girlfriend or wife is driving, marry.js)
+        UI.toast('Only the Waymo drives itself — pick it in the GARAGE', 3000); return; }   // (opts.ride: an Uber's driver is driving, see uber.js)
+        if (!opts.tow && !opts.ride && !opts.wife && who()) opts = Object.assign({ top: Driver.TOP, who: who() }, opts);   // (a hired driver at the wheel: her speed, her words)
         // snap to the nearest built road
         let best = null, bd = Infinity;
         Road.all.forEach(r => { if (!Object.keys(r.chunks).length) return; const n = Road.nearest(r, point); if (n.dist < bd) { bd = n.dist; best = { r, n }; } });
@@ -624,7 +625,7 @@ window.SelfDrive = (function () {
             if (!S.active && idle > 2) { S.roam(); UI.toast('Waymo: self-driving. Pick a place on the MAP, or just ride along.', 2500); }
         }
         if (!S.active || !Car.body) return;
-        if (!waymo && !(S.opts && (S.opts.tow || S.opts.ride))) { S.cancel(true); S.roaming = false; return; }   // (changed car in the garage: only the Waymo drives itself; the tow truck pulls any car)
+        if (!waymo && !(S.opts && (S.opts.tow || S.opts.ride || S.opts.wife))) { S.cancel(true); S.roaming = false; return; }   // (changed car in the garage: only the Waymo drives itself; the tow truck pulls any car)
         if (hands) { S.cancel(S.roaming); S.roaming = false; return; }
         const pos = Car.body.position;
         if (S.real) { S.dest = S.real; S.real = null; }                     // (last frame's stand-in goal, see wayOut below)
@@ -925,7 +926,7 @@ window.SelfDrive = (function () {
         Car.cruise = target;
         // stuck watchdog: 4 s without moving -> give up rather than sit there
         S.stuck = Car.mph < 2 ? (S.stuck || 0) + dt : 0;
-        if (S.stuck > 4) { const ride = S.opts && S.opts.ride; const driver = S.opts && S.opts.who; S.cancel(true); if (driver && window.Driver && Driver.unstick()) return;   /* (a hired driver puts the car back on the road and carries on) */ if (!ride) UI.toast(driver ? driver + ': "I am stuck here. You take the wheel."' : 'Self-drive got stuck — you have the wheel', 3000); return; }   // (an Uber tries again by itself)
+        if (S.stuck > 4) { const ride = S.opts && S.opts.ride; const driver = S.opts && S.opts.who, wife = S.opts && S.opts.wife; S.cancel(true); if (wife && window.Marry && Marry.unstick()) return;   /* (so does she: marry.js) */ if (driver && !wife && window.Driver && Driver.unstick()) return;   /* (a hired driver puts the car back on the road and carries on) */ if (!ride) UI.toast(driver ? driver + ': "I am stuck here. You take the wheel."' : 'Self-drive got stuck — you have the wheel', 3000); return; }   // (an Uber tries again by itself)
         // traffic ahead in our lane on this road
         let ahead = null, lead = null;
         Traffic.cars.forEach(c => {
