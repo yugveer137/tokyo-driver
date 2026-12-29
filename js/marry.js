@@ -38,6 +38,7 @@ window.Marry = (function () {
     let state = null, loaded = false, modal = null, button = null;
     let chat = null;                    // the girl you are talking to on the street: { w, step, name }
     let waiting = null;                 // she, standing at the door for a date: { mesh, place, city }
+    let pal = null;                     // she, walking beside you once she is your girlfriend
     const no = {};                      // girls who said no (until the game is reloaded)
 
     function load() { if (loaded) return; loaded = true; const s = Save.get('love', null); state = s && s.name ? s : null; }
@@ -125,17 +126,21 @@ window.Marry = (function () {
         says('See you there for ' + D.what + '! I will wait by the door.', 5000);
     };
     M.cancelDate = function () { if (!state || !state.date) return; Game.addCoins(DATES[state.date.kind].price); state.date = null; store(); dropWaiting(); M.render(); };
-    function dropWaiting() { if (waiting) { game.scene.remove(waiting.mesh); Peds.dispose(waiting.mesh); waiting = null; } }
+    function dropWaiting() { if (waiting) { game.scene.remove(waiting.mesh); Peds.dispose(waiting.mesh); game.scene.remove(waiting.beam); waiting.beam.geometry.dispose(); waiting = null; } }
     // she stands beside the door while the town is built, and looks at you as you come
     function keepWaiting(dt) {
-        const d = state && state.date, at = d && !Places.inside ? placeOf(d) : null;
+        // (only before she is your girlfriend: after that she comes along with you)
+        const d = state && state.stage === 'met' && state.date, at = d && !Places.inside ? placeOf(d) : null;
         if (!at) { dropWaiting(); return; }
         if (!waiting || waiting.place !== at.place) {
             dropWaiting();
             const m = makeHer(false), pl = at.place;
             m.position.set(pl.p.x + Math.cos(pl.yaw) * 1.3, pl.p.y, pl.p.z - Math.sin(pl.yaw) * 1.3);
             m.rotation.y = pl.yaw; game.scene.add(m);
-            waiting = { mesh: m, place: pl, city: at.city };
+            // a tall pink light over her, to find her by (the owner could not find her)
+            const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 30, 8), new THREE.MeshBasicMaterial({ color: 0xff5fa2, transparent: true, opacity: 0.55, depthWrite: false }));
+            beam.position.set(m.position.x, m.position.y + 17.5, m.position.z); game.scene.add(beam);
+            waiting = { mesh: m, place: pl, city: at.city, beam };
         }
         const me = window.Walk && Walk.active ? Walk.pos : Car.body.position, m = waiting.mesh;
         if (flat(me, m.position) < 25) m.rotation.y = Math.atan2(me.x - m.position.x, me.z - m.position.z);
@@ -209,8 +214,8 @@ window.Marry = (function () {
             else [[-2, -2.5], [1, -2.5], [-3, -0.9], [3, -0.9], [-1, 0.7]].forEach(([x, z], i) => K.stander(room, x, z, Math.PI, Peds.lookFor('movie guest ' + i), true));
         });
     }
-    function startDate() {
-        const pl = waiting.place, kind = state.date.kind;
+    function startDate(at) {
+        const pl = at && at.kind ? at : waiting.place, kind = state.date.kind;
         dropWaiting();
         Places.go(pl, dateRoom(pl, kind));
         UI.toast('On a date with ' + state.name + '. Sit down with her.', 5000);
@@ -313,6 +318,56 @@ window.Marry = (function () {
         UI.toast(room.hint, 8000);
     };
 
+    // ---------- together ----------
+    // Once she is your girlfriend she stays with you (the owner asked): she walks beside you on
+    // foot, sits in the seat beside you in the car (seen in the view from inside), and is at home
+    // on the sofa in any house you own.
+    const together = () => !!state && state.stage !== 'met';
+    function dropPal() { if (pal) { game.scene.remove(pal); Peds.dispose(pal); pal = null; } }
+    function keepPal(dt) {
+        if (!together()) { dropPal(); return; }
+        const W = window.Walk;
+        const out = W && W.active && !W.room && !Places.inside && !W.passenger && !W.ride && !W.cuffed && !(window.Pilot && Pilot.on) && !(window.Airport && Airport.flight);
+        if (!out) { if (pal) pal.visible = false; return; }
+        // her place: at your side, half a step behind
+        const tx = W.pos.x + Math.cos(W.yaw) * 0.9 - Math.sin(W.yaw) * 0.5, tz = W.pos.z - Math.sin(W.yaw) * 0.9 - Math.cos(W.yaw) * 0.5;
+        if (!pal) { pal = makeHer(false); pal.visible = false; game.scene.add(pal); }
+        const p = pal.position, dx = tx - p.x, dz = tz - p.z, left = Math.hypot(dx, dz);
+        if (!pal.visible || left > 25) { pal.visible = true; p.set(tx, W.pos.y, tz); pal.rotation.y = W.yaw; Peds.animate(pal, dt, false); return; }
+        p.y += (W.pos.y - p.y) * Math.min(1, dt * 8);
+        if (left > 0.3) {
+            const speed = left > 3 ? 6 : Math.min(2.4, left * 2.5), go = Math.min(left, speed * dt);
+            p.x += dx / left * go; p.z += dz / left * go; pal.rotation.y = Math.atan2(dx, dz);
+            Peds.animate(pal, dt, true, speed > 3);
+        } else { pal.rotation.y += (W.yaw - pal.rotation.y) * Math.min(1, dt * 4); Peds.animate(pal, dt, false); }
+    }
+    // in the car: in the seat beside the driver's (not in an Uber, nor behind a hired driver)
+    function keepSeat() {
+        const cab = Car.interior; if (!cab) return;
+        const want = together() && !Car.chauffeur && !(Car.data && Car.data.isUber);
+        const her = cab.userData.her;
+        if (her && !want) { cab.remove(her); Peds.dispose(her); cab.userData.her = null; }
+        if (her || !want) return;
+        const m = makeHer(false);
+        m.position.set(-0.42, -0.73, -0.16); Peds.sit(m);
+        m.renderOrder = 999; m.traverse(o => { if (o.isMesh) o.renderOrder = 1004; else o.renderOrder = 999; });   // (drawn with the cabin: see car.js on the cockpit's draw order)
+        cab.add(m); cab.userData.her = m;
+    }
+    // at home: on the sofa in front of the TV, and E beside her has a word
+    const HOME_TALK = ['Welcome home! I missed you.', 'Shall we go out tonight? Pick a date on the LOVE button.', 'I love our house.', 'Come and watch this with me.', 'Did you drive safely today?'];
+    function keepHome(dt) {
+        const room = Places.inside && Places.inside.room;
+        if (!room || !room.mine || !together()) return;
+        if (!room.her) {
+            const m = makeHer(false);
+            m.position.set(-2.3, -0.3, 2.2); m.rotation.y = Math.PI; m.scale.set(1 / room.wider, 1, 1 / room.wider); Peds.sit(m);
+            room.group.add(m); room.her = m;
+            let k = 0;
+            room.actions.push({ x: -2.3, z: 1.2, reach: 1.2, at: room.group.localToWorld(new THREE.Vector3(-2.3, 0.1, 1.2)), label: 'TALK TO ' + state.name.toUpperCase(), run: () => says(HOME_TALK[k++ % HOME_TALK.length]) });
+        }
+        Peds.animate(room.her, dt, false);
+    }
+
     // ---------- what E does (asked by places.js) ----------
     M.prompt = function (pos) {
         load();
@@ -323,6 +378,10 @@ window.Marry = (function () {
             return { label: CHAT_LABEL[step], run: () => talkTo(w) };
         }
         if (waiting && flat(waiting.mesh.position, pos) < 3.5) return { label: 'GO ON THE DATE WITH ' + state.name.toUpperCase(), run: startDate };
+        if (together() && state.date) {                                     // she is with you: the date starts at the door itself
+            const at = placeOf(state.date);
+            if (at && flat(at.place.p, pos) < 3.5) return { label: 'GO ON THE DATE WITH ' + state.name.toUpperCase(), run: () => startDate(at.place) };
+        }
         return null;
     };
 
@@ -340,6 +399,7 @@ window.Marry = (function () {
             else m.rotation.y = Math.atan2(me.x - m.position.x, me.z - m.position.z);
         }
         keepWaiting(dt);
+        keepPal(dt); keepSeat(); keepHome(dt);
     };
 
     // ---------- the panel ----------
@@ -356,7 +416,7 @@ window.Marry = (function () {
     const byeButton = () => '<p style="margin-top:18px"><button class="toggle-btn" id="love-bye" style="background:#39404d;color:#fff">' + (sure ? 'SURE? PRESS AGAIN TO SAY GOODBYE FOR GOOD' : state.stage === 'married' ? 'BREAK UP (DIVORCE)' : 'BREAK UP') + '</button></p>';
     function bye() {
         if (!sure) { sure = true; M.render(); return; }
-        dropWaiting(); UI.toast('You and ' + state.name + ' said goodbye. You can meet somebody new on the street.', 5000); state = null; store(); sure = false; M.render();
+        dropWaiting(); dropPal(); UI.toast('You and ' + state.name + ' said goodbye. You can meet somebody new on the street.', 5000); state = null; store(); sure = false; M.render();
     }
     M.render = function () {
         if (!modal) return;
