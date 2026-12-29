@@ -1248,6 +1248,9 @@ window.Places = (function () {
         i.room.remove();
     }
     P.leave = leave;
+    // marry.js builds its own rooms (a date, the wedding) with the same kit, and walks you into them
+    P.kit = { startRoom, finishRoom, stander, nameBoard };
+    P.go = (place, room) => { P.inside = { place, room }; Walk.enterRoom(room); };
     P.goHome = (home) => enterHome(home);                                   // (shop.js: straight in from the garage)
 
     // how a place is called on the button where its board alone reads oddly ("go into the clothes")
@@ -1278,6 +1281,8 @@ window.Places = (function () {
         if (listing) return { label: 'SHOW THE HOUSE TO A BUYER', run: () => UI.toast(Job.show(listing), 3500) };
         const station = window.Officer && Officer.prompt(Walk.pos);           // (a police officer at a station's door: officer.js)
         if (station) return station;
+        const love = window.Marry && Marry.prompt(Walk.pos);                   // (a girl on the sidewalk, or your date waiting by a door: marry.js)
+        if (love) return love;
         const pl = P.near(Walk.pos, REACH);
         if (pl) return { label: window.Job && Job.owns(pl) ? 'GO TO WORK: ' + Job.title() : 'GO INTO THE ' + (SAID[pl.name] || pl.name), run: () => enter(pl) };
         const c = Walk.rideOffer();                                         // another player's car right here: G rides along

@@ -1,0 +1,427 @@
+// Getting married (the owner asked, Dec 2026: walk on the street, get a girlfriend, have dates
+// with her, then get married the way people really do, and invite your friends).
+//
+//   meet       on foot, walk up to a girl on a sidewalk: SAY HI, SAY SOMETHING NICE, ASK HER ON
+//              A DATE. Some say they have a boyfriend already.
+//   dates      the pink LOVE side button: coffee, a movie or dinner. She waits at the door of a
+//              shop in the town you are in (the address is set on the map); go in with her, sit
+//              down, talk, say goodbye. Every date is a heart. After two she can be your girlfriend.
+//   propose    at five hearts you buy a ring, and on the next date you ask her.
+//   wedding    as in California (looked up): a marriage licence from the County Clerk, an
+//              officiant to marry you, at least one witness, the guests you invite; then the
+//              ceremony (vows, I do, the ring, the kiss), signing the licence, and the cake.
+// Kept in the save key `love`. Each screen has its own; a player in your room who is invited
+// gets a chat message.
+window.Marry = (function () {
+    const M = {};
+    const NAMES = ['Emma', 'Olivia', 'Sofia', 'Mia', 'Ava', 'Lily', 'Zoe', 'Chloe', 'Hana', 'Nora', 'Ella', 'Ruby', 'Priya', 'Anna', 'Lucy', 'Grace'];
+    const DATES = {
+        coffee: { name: 'COFFEE', price: 5, hearts: 1, what: 'a coffee' },
+        movie: { name: 'A MOVIE', price: 10, hearts: 1, what: 'a movie' },
+        dinner: { name: 'DINNER', price: 25, hearts: 2, what: 'dinner' },
+    };
+    const RING = 300, LICENCE = 60, OFFICIANT = 50, HALL = 150, GIFT = 20;
+    const GIRLFRIEND_AT = 2, PROPOSE_AT = 5, MAX_HEARTS = 10;
+    const FRIENDS = ['Albert', 'Benny', 'Maya the driver', 'Rita the realtor'];
+    const TALK = [
+        ['What do you like to do?', 'I love driving over the Golden Gate at night. And you?'],
+        ['Tell her about your cars', 'Wow, you really have all those cars? Take me for a ride one day!'],
+        ['Tell her a joke', 'Ha ha ha! Stop, my drink is coming out of my nose!'],
+        ['Ask about her day', 'It was long. But it is good now that I am here with you.'],
+        ['Say she looks nice', 'Thank you! You look nice too.'],
+        ['Talk about the Bay Area', 'My favourite place is Half Moon Bay. We should go to the beach there.'],
+    ];
+    const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear().getHex();
+    const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    let state = null, loaded = false, modal = null, button = null;
+    let chat = null;                    // the girl you are talking to on the street: { w, step, name }
+    let waiting = null;                 // she, standing at the door for a date: { mesh, place, city }
+    const no = {};                      // girls who said no (until the game is reloaded)
+
+    function load() { if (loaded) return; loaded = true; const s = Save.get('love', null); state = s && s.name ? s : null; }
+    function store() { Save.set('love', state); }
+    const says = (text, ms) => UI.toast(state.name + ': "' + text + '"', ms || 4500);
+    const hearts = () => '♥'.repeat(Math.min(state.hearts, MAX_HEARTS)) + '♡'.repeat(Math.max(0, PROPOSE_AT - state.hearts));
+    const what = () => state.stage === 'married' ? 'your wife' : state.stage === 'engaged' ? 'your fiancée' : state.stage === 'girlfriend' ? 'your girlfriend' : 'your date';
+
+    // ---------- her ----------
+    // the same woman every time: which of folk.js's women she is was kept when you met her
+    function makeHer(bride) {
+        const look = { woman: true, tall: state.tall || 0.97 };
+        if (bride) { look.shirt = lin(0xffffff); look.pants = lin(0xffffff); }
+        const m = (window.Folk && Folk.ready && Folk.person(state.n || 0, look.tall, look)) || Peds.person(Object.assign(Peds.lookFor(state.name), look));
+        return m;
+    }
+    function isWoman(w) {
+        const f = w.mesh.userData && w.mesh.userData.folk;
+        return f ? !!f.kind.woman : w.k % 2 === 0;
+    }
+    function womanNumber(w) {
+        const f = w.mesh.userData && w.mesh.userData.folk; if (!f) return w.k;
+        return Math.max(0, Folk.kinds.filter(Boolean).filter(k => k.woman).indexOf(f.kind));
+    }
+
+    // ---------- meeting her on the street ----------
+    function girlNear(pos) {
+        let best = null, bd = 3.2;
+        Peds.walkers.forEach(w => {
+            if (w.idle || !w.mesh.visible || !w.city || !w.city.loaded || (w.held && !(chat && chat.w === w))) return;
+            if (!isWoman(w) || no[w.city.id + ':' + w.k]) return;
+            const d = flat(w.mesh.position, pos); if (d < bd) { bd = d; best = w; }
+        });
+        return best;
+    }
+    function endChat() { if (chat) { Peds.release(chat.w); chat = null; } }
+    function talkTo(w) {
+        if (!chat || chat.w !== w) {
+            endChat();
+            let h = 7; for (const ch of w.city.id + ':' + w.k) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+            h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0; h = (h ^ (h >>> 13)) >>> 0;       // (stirred: the plain sum said no four times in five)
+            chat = { w, step: 0, name: NAMES[h % NAMES.length], taken: (h >>> 9) % 4 === 0 };
+            Peds.hold(w);
+        }
+        const c = chat, t = (text, ms) => UI.toast(c.name + ': "' + text + '"', ms || 4500);
+        if (c.step === 0) {
+            if (c.taken) { t('Hi! That is kind of you, but I have a boyfriend. Have a nice day!'); no[w.city.id + ':' + w.k] = true; endChat(); return; }
+            t('Oh, hi! I am ' + c.name + '. Nice to meet you.'); c.step = 1;
+        } else if (c.step === 1) { t('Aw, thank you. You are sweet!'); c.step = 2; }
+        else {
+            state = { name: c.name, n: womanNumber(w), tall: 0.97, stage: 'met', hearts: 0, dates: 0, ring: false, licence: false, officiant: false, hall: false, guests: [], date: null };
+            store();
+            says('A date? I would love to! Pick a place and I will meet you there.', 5000);
+            setTimeout(() => UI.toast('Press the pink LOVE button to pick a date with ' + state.name + '.', 6000), 5200);
+            endChat();
+        }
+    }
+    const CHAT_LABEL = ['SAY HI', 'SAY SOMETHING NICE', 'ASK HER ON A DATE'];
+
+    // ---------- a date ----------
+    function cityHere() {
+        const p = window.Walk && Walk.active ? Walk.pos : Car.body.position; let best = null, bd = Infinity;      // (any town that is built: she waits there, and the map shows the way)
+        City.all.forEach(c => { if (!c.loaded || !c.places || !c.places.length) return; const d = flat(c.centre || c.places[0].p, p); if (d < bd) { bd = d; best = c; } });
+        return best;
+    }
+    function placeOf(d) {
+        const c = City.all.find(x => x.id === d.city); if (!c || !c.loaded || !c.places) return null;
+        let best = null, bd = 6; c.places.forEach(pl => { const q = Math.hypot(pl.p.x - d.x, pl.p.z - d.z); if (q < bd) { bd = q; best = pl; } });
+        return best && { place: best, city: c };
+    }
+    M.plan = function (kind) {
+        const D = DATES[kind], c = cityHere();
+        if (!c) { UI.toast('Drive into a city or a town first: ' + state.name + ' will meet you there.', 4000); return; }
+        if (Game.state.coins < D.price) { UI.toast('You need ' + D.price + ' coins for ' + D.what + '.', 3000); return; }
+        const p = window.Walk && Walk.active ? Walk.pos : Car.body.position;
+        const shops = c.places.filter(pl => pl.kind === 'shop' && !(window.Job && Job.owns(pl)));
+        if (!shops.length) { UI.toast('There is nowhere to go here. Try another town.', 3000); return; }
+        shops.sort((a, b) => flat(a.p, p) - flat(b.p, p));
+        const pl = shops[Math.min(shops.length - 1, 1 + Math.floor(Math.random() * 3))];      // near, but not always the same door
+        Game.addCoins(-D.price);
+        state.date = { kind, city: c.id, x: pl.p.x, z: pl.p.z };
+        store(); dropWaiting();
+        if (window.SelfDrive) SelfDrive.setPin(pl.p.clone(), 'Date with ' + state.name, true);
+        UI.closeModals();
+        says('See you there for ' + D.what + '! I will wait by the door.', 5000);
+    };
+    M.cancelDate = function () { if (!state || !state.date) return; Game.addCoins(DATES[state.date.kind].price); state.date = null; store(); dropWaiting(); M.render(); };
+    function dropWaiting() { if (waiting) { game.scene.remove(waiting.mesh); Peds.dispose(waiting.mesh); waiting = null; } }
+    // she stands beside the door while the town is built, and looks at you as you come
+    function keepWaiting(dt) {
+        const d = state && state.date, at = d && !Places.inside ? placeOf(d) : null;
+        if (!at) { dropWaiting(); return; }
+        if (!waiting || waiting.place !== at.place) {
+            dropWaiting();
+            const m = makeHer(false), pl = at.place;
+            m.position.set(pl.p.x + Math.cos(pl.yaw) * 1.3, pl.p.y, pl.p.z - Math.sin(pl.yaw) * 1.3);
+            m.rotation.y = pl.yaw; game.scene.add(m);
+            waiting = { mesh: m, place: pl, city: at.city };
+        }
+        const me = window.Walk && Walk.active ? Walk.pos : Car.body.position, m = waiting.mesh;
+        if (flat(me, m.position) < 25) m.rotation.y = Math.atan2(me.x - m.position.x, me.z - m.position.z);
+        Peds.animate(m, dt, false);
+    }
+
+    // The place for a date: a café, a cinema or a restaurant, built where the shop's room would be.
+    // One action at your seat takes you through it: sit down, three things to talk about, then
+    // the question if it is time for one, and goodbye.
+    function dateRoom(place, kind) {
+        const K = Places.kit, D = DATES[kind];
+        const dark = kind !== 'coffee';
+        const room = K.startRoom(place, 9, 9, 3.3, kind === 'coffee' ? 0xf1e4cf : kind === 'movie' ? 0x2a2233 : 0x5a2a2a, kind === 'coffee' ? 0x9a7650 : 0x7a5a48);
+        room.love = true;
+        let seat, mine;                                                      // where she sits, where you do
+        if (kind === 'movie') {
+            room.glow(6.4, 2.5, 0.05, 0xbfd8ff, 0, 1.9, -4.4);              // the screen
+            for (let r = 0; r < 3; r++) for (let x = -3; x <= 3; x += 1) room.solid(0.8, 0.5, 0.7, 0x7a1626, x, 0.25, -2.5 + r * 1.6);
+            seat = [0, 0.7, Math.PI]; mine = [1, 1.6];             // (you stand behind the back row, clear of the door)
+            room.solid(1.6, 1.0, 0.7, 0xd9a521, -3.4, 0.5, 3.6); room.glow(0.5, 0.4, 0.4, 0xfff3c0, -3.4, 1.2, 3.6);   // popcorn
+        } else {
+            room.solid(4.6, 1.05, 0.8, dark ? 0x2e1c14 : 0x6b4a32, 0, 0.53, -3.6);   // the counter
+            [[-2.8, -0.6], [2.8, -0.6], [-2.8, 2.2], [2.8, 2.2]].forEach(([x, z]) => {
+                room.solid(1.0, 0.75, 1.0, dark ? 0xf4f1ea : 0xc9a26b, x, 0.375, z);
+                if (dark) room.glow(0.08, 0.22, 0.08, 0xffc46b, x, 0.87, z);
+            });
+            room.solid(1.0, 0.75, 1.0, dark ? 0xf4f1ea : 0xc9a26b, 0, 0.375, 0.4);  // your table
+            if (dark) room.glow(0.08, 0.22, 0.08, 0xffc46b, 0, 0.87, 0.4);
+            else { room.box(0.12, 0.14, 0.12, 0xffffff, -0.2, 0.82, 0.3); room.box(0.12, 0.14, 0.12, 0xffffff, 0.2, 0.82, 0.5); }
+            room.box(0.5, 0.45, 0.5, 0x4a3524, 0, 0.22, -0.6); room.box(0.5, 0.45, 0.5, 0x4a3524, 0, 0.22, 1.4);       // two chairs
+            seat = [0, -0.6, 0]; mine = [0, 1.5];
+        }
+        const title = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 0.5), K.nameBoard(kind === 'coffee' ? 'THE COFFEE PLACE' : kind === 'movie' ? 'NOW SHOWING: BAY AREA DRIVER' : 'CANDLE RESTAURANT', '#ff5fa2', 900));
+        title.position.set(0, 2.85, kind === 'movie' ? 4.4 : -4.42); if (kind === 'movie') title.rotation.y = Math.PI; room.group.add(title);
+
+        const talks = TALK.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+        let step = 0, her = null, done = false;
+        const ask = () => state.stage === 'met' && state.hearts + D.hearts >= GIRLFRIEND_AT ? 'girl' : state.stage === 'girlfriend' && state.ring && state.hearts + D.hearts >= PROPOSE_AT ? 'marry' : null;
+        room.actions.push({
+            x: mine[0], z: mine[1], reach: 1.6,
+            get label() {
+                if (done) return '';
+                if (step === 0) return 'SIT DOWN WITH ' + state.name.toUpperCase();
+                if (step <= 3) return talks[step - 1][0].toUpperCase();
+                if (step === 4 && ask() === 'girl') return 'ASK ' + state.name.toUpperCase() + ' TO BE YOUR GIRLFRIEND';
+                if (step === 4 && ask() === 'marry') return 'GET DOWN ON ONE KNEE: WILL YOU MARRY ME?';
+                return 'SAY GOODBYE';
+            },
+            run: () => {
+                if (done) return;
+                if (step === 0) { says(kind === 'movie' ? 'I got us the best seats. Shh, it is starting!' : 'You came! I am so happy to see you.'); step = 1; return; }
+                if (step <= 3) { says(talks[step - 1][1]); step++; if (step === 4 && !ask()) step = 5; return; }
+                if (step === 4) {
+                    if (ask() === 'girl') { state.stage = 'girlfriend'; says('Yes! I was hoping you would ask. I am your girlfriend now!', 6000); }
+                    else { state.stage = 'engaged'; says('YES! Yes, I will marry you! Oh, the ring is beautiful!', 7000); setTimeout(() => UI.toast('You are engaged! Open LOVE to plan the wedding.', 6000), 7200); }
+                    store(); step = 5; return;
+                }
+                done = true;
+                state.hearts = Math.min(MAX_HEARTS, state.hearts + D.hearts); state.dates++; state.date = null; store();
+                says('That was lovely. Thank you for ' + D.what + '!  ' + hearts(), 6000);
+                if (state.stage === 'girlfriend' && state.hearts >= PROPOSE_AT && !state.ring) setTimeout(() => UI.toast('She loves you. Buy a ring (LOVE button) and ask her on your next date.', 7000), 6200);
+                room.hint = 'The date is over. E at the door to leave.';
+            },
+        });
+        room.hint = 'Sit down with ' + state.name + ' and talk. E at the door to leave.';
+        room.tick = (dt) => { if (her) Peds.animate(her, dt, false); };
+        return K.finishRoom(room, () => {
+            her = makeHer(false); her.position.set(seat[0], -0.3, seat[1]); her.rotation.y = seat[2]; Peds.sit(her); room.group.add(her);
+            K.stander(room, kind === 'movie' ? -3.4 : 0.8, kind === 'movie' ? 2.8 : -4.2, kind === 'movie' ? Math.PI / 2 : 0, Peds.lookFor(place.name + ' date staff'), false);
+            if (kind !== 'movie') { K.stander(room, -2.8, -1.4, 0, Peds.lookFor('date guest 1'), true); K.stander(room, 2.8, 3.0, Math.PI, Peds.lookFor('date guest 2'), true); }
+            else [[-2, -2.5], [1, -2.5], [-3, -0.9], [3, -0.9], [-1, 0.7]].forEach(([x, z], i) => K.stander(room, x, z, Math.PI, Peds.lookFor('movie guest ' + i), true));
+        });
+    }
+    function startDate() {
+        const pl = waiting.place, kind = state.date.kind;
+        dropWaiting();
+        Places.go(pl, dateRoom(pl, kind));
+        UI.toast('On a date with ' + state.name + '. Sit down with her.', 5000);
+    }
+
+    // ---------- the wedding ----------
+    // A hall with an aisle between rows of benches, an arch of flowers at the far end with the
+    // officiant under it, a table where the licence is signed and the cake by the door.
+    function weddingRoom(place) {
+        const K = Places.kit;
+        const room = K.startRoom(place, 12, 24, 5, 0xf7f1e6, 0xb89a74, { lamps: [[0, -7], [0, 0], [0, 7]], lampReach: 22, below: 40 });   // (under the ground: built where you stand, the street's buildings and trees stood in the hall)
+        room.love = true;
+        room.box(2, 0.02, 21, 0xb3122e, 0, 0.11, -0.5);                         // the red carpet
+        const rows = [6.5, 4.3, 2.1, -0.1, -2.3, -4.5];
+        rows.forEach(z => [-3.4, 3.4].forEach(x => { room.solid(4.2, 0.45, 0.6, 0x7a5636, x, 0.225, z); room.box(4.2, 0.5, 0.1, 0x7a5636, x, 0.7, z + 0.3); room.box(0.3, 0.3, 0.3, 0xffffff, x - Math.sign(x) * 2.25, 0.75, z); }));
+        // the arch, with flowers
+        [-1.6, 1.6].forEach(x => room.solid(0.22, 3.2, 0.22, 0xffffff, x, 1.6, -9.6));
+        room.box(3.6, 0.22, 0.22, 0xffffff, 0, 3.2, -9.6);
+        for (let k = 0; k < 14; k++) { const a = k / 13, x = -1.6 + a * 3.2; room.box(0.3, 0.3, 0.3, [0xff7eb6, 0xffffff, 0xffc2dc][k % 3], x, 3.36 + Math.sin(a * Math.PI) * 0.12, -9.5); }
+        [-1.6, 1.6].forEach(x => [0.6, 1.4, 2.2, 2.9].forEach((y, i) => room.box(0.3, 0.3, 0.3, [0xff7eb6, 0xffffff][i % 2], x, y, -9.45)));
+        const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.62), K.nameBoard('THE WEDDING OF YOU AND ' + state.name.toUpperCase(), '#ff5fa2', 1200)); board.position.set(0, 4.2, -11.92); room.group.add(board);
+        room.solid(1.6, 0.8, 0.8, 0xffffff, -4.6, 0.4, -8.6); room.box(0.5, 0.02, 0.36, 0xfff6c8, -4.6, 0.82, -8.6);    // the table with the licence
+        room.solid(1.4, 0.8, 1.4, 0xffffff, 4.4, 0.4, 9.4);                                                             // the cake
+        room.box(0.9, 0.3, 0.9, 0xfff3f7, 4.4, 0.95, 9.4); room.box(0.62, 0.28, 0.62, 0xffd7e6, 4.4, 1.24, 9.4); room.box(0.36, 0.26, 0.36, 0xfff3f7, 4.4, 1.51, 9.4);
+
+        const guests = state.guests.slice(), witness = guests[0] || 'a friend';
+        let step = 0, bride = null, officiant = null, cheer = 0;
+        const off = (text, ms) => UI.toast('Officiant: "' + text + '"', ms || 5500);
+        const LABEL = ['TELL THE OFFICIANT YOU ARE READY', '', 'SAY YOUR VOWS', 'SAY "I DO"', 'PUT THE RING ON HER FINGER', 'KISS THE BRIDE'];
+        room.actions.push({
+            x: 0.8, z: -8.1, reach: 1.9,
+            get label() { return LABEL[step] || ''; },
+            run: () => {
+                if (step === 0) { step = 1; off('Everybody, please stand. Here comes the bride!'); }
+                else if (step === 2) { step = 3; UI.toast('You: "' + state.name + ', I promise to love you, to make you laugh, and to drive you anywhere you want to go."', 6500); setTimeout(() => says('And I promise to love you, and to always be in the seat beside you.', 6000), 3500); }
+                else if (step === 3) { step = 4; off('Do you take ' + state.name + ' to be your wife? ... And do you, ' + state.name + ', take him to be your husband?'); setTimeout(() => says('I do!'), 3200); }
+                else if (step === 4) { step = 5; UI.toast('You put the ring on her finger, and she puts one on yours.', 4500); }
+                else if (step === 5) { step = 6; cheer = 6; off('I now pronounce you husband and wife!', 6000); setTimeout(() => UI.toast('Everybody claps and cheers! Now sign the marriage licence at the table on the left.', 6500), 3500); }
+            },
+        });
+        room.actions.push({
+            x: -4.6, z: -7.4, reach: 1.6,
+            get label() { return step === 6 ? 'SIGN THE MARRIAGE LICENCE' : ''; },
+            run: () => {
+                if (step !== 6) return;
+                step = 7; state.stage = 'married'; state.licence = state.officiant = state.hall = false; store();
+                UI.toast('You, ' + state.name + ', the officiant and your witness ' + witness + ' sign. The officiant will send it to the County Clerk. You are married! Now cut the cake by the door.', 9000);
+            },
+        });
+        room.actions.push({
+            x: 4.4, z: 8.0, reach: 1.7,
+            get label() { return step === 7 ? 'CUT THE CAKE' : ''; },
+            run: () => {
+                if (step !== 7) return;
+                step = 8; const gift = GIFT * Math.max(1, guests.length); Game.addCoins(gift);
+                UI.toast('You cut the cake together. Your guests brought presents: +' + gift + ' coins. Congratulations!', 8000);
+                room.hint = 'You are married to ' + state.name + '. E at the door to leave.';
+            },
+        });
+        room.hint = 'Walk up the aisle to the arch and tell the officiant you are ready.';
+        room.tick = (dt) => {
+            if (!bride) return;
+            if (step === 1) {
+                const tx = -0.7, tz = -8.1, dx = tx - bride.position.x, dz = tz - bride.position.z, left = Math.hypot(dx, dz);
+                if (left < 0.1) { bride.rotation.y = Math.PI / 2; step = 2; room.hint = 'At the arch: say your vows.'; off('We are here today to marry these two. Please say your vows.'); }
+                else { const go = Math.min(left, 1.5 * dt); bride.position.x += dx / left * go; bride.position.z += dz / left * go; bride.rotation.y = Math.atan2(dx, dz); }
+                Peds.animate(bride, dt, left >= 0.1);
+            } else Peds.animate(bride, dt, false);
+            Peds.animate(officiant, dt, false);
+            if (cheer > 0) { cheer -= dt; }
+        };
+        return K.finishRoom(room, () => {
+            officiant = K.stander(room, 0, -9.0, 0, Object.assign(Peds.lookFor('the officiant'), { woman: false, shirt: lin(0x15171c), pants: lin(0x15171c) }), false);
+            bride = makeHer(true); bride.position.set(0, 0.1, 10.2); bride.rotation.y = Math.PI; bride.visible = true; room.group.add(bride);
+            // your guests on the front benches, family and friends behind them
+            const names = guests.concat(['her mother', 'her father', 'your mother', 'your father', 'her sister', 'your cousin', 'an aunt', 'an uncle', 'a neighbour', 'an old friend']);
+            let i = 0;
+            rows.slice().reverse().forEach(z => [-4.6, -3.4, -2.2, 2.2, 3.4, 4.6].forEach(x => {
+                if (i >= names.length || i >= 22) return;
+                const n = names[i++], look = Peds.lookFor('wedding ' + n);
+                if (/Albert|Benny|father|uncle|cousin/.test(n)) look.woman = false; else if (/Maya|Rita|mother|sister|aunt/.test(n)) look.woman = true;
+                K.stander(room, x, z, Math.PI, look, true);
+            }));
+        });
+    }
+    // The wedding is held where you stand: you get out of the car and the hall is round you.
+    M.wed = function () {
+        if (!state || state.stage !== 'engaged') return;
+        if (!(state.licence && state.officiant && state.hall && state.guests.length)) { UI.toast('Finish the list first.', 3000); return; }
+        if (Places.inside || Walk.room || Walk.passenger || Walk.ride || Walk.cuffed) { UI.toast('Step outside first.', 3000); return; }
+        if (!Walk.active) {
+            if (Math.abs(Car.mph) > 3) { UI.toast('Stop the car first.', 3000); return; }
+            Walk.toggle(); if (!Walk.active) { UI.toast('Not right now.', 3000); return; }
+        }
+        UI.closeModals();
+        const at = Walk.pos.clone();
+        const place = { kind: 'wedding', name: 'THE WEDDING HALL', p: at.clone(), centre: at.clone(), yaw: 0 };
+        const room = weddingRoom(place);
+        Places.go(place, room);
+        UI.toast(room.hint, 8000);
+    };
+
+    // ---------- what E does (asked by places.js) ----------
+    M.prompt = function (pos) {
+        load();
+        if (!state) {
+            const w = chat && flat(chat.w.mesh.position, pos) < 4 ? chat.w : girlNear(pos);
+            if (!w) return null;
+            const step = chat && chat.w === w ? chat.step : 0;
+            return { label: CHAT_LABEL[step], run: () => talkTo(w) };
+        }
+        if (waiting && flat(waiting.mesh.position, pos) < 3.5) return { label: 'GO ON THE DATE WITH ' + state.name.toUpperCase(), run: startDate };
+        return null;
+    };
+
+    M.update = function (dt) {
+        if (!Game.started) return;
+        load();
+        if (!button) {
+            button = document.getElementById('love-btn');
+            if (button) button.onclick = () => { button.blur(); if (Game.started) M.open(); };
+        }
+        if (chat) {
+            const me = window.Walk && Walk.active ? Walk.pos : Car.body.position, m = chat.w.mesh;
+            if (Peds.walkers.indexOf(chat.w) < 0) chat = null;
+            else if (flat(me, m.position) > 7) endChat();
+            else m.rotation.y = Math.atan2(me.x - m.position.x, me.z - m.position.z);
+        }
+        keepWaiting(dt);
+    };
+
+    // ---------- the panel ----------
+    function build() {
+        modal = document.createElement('div');
+        modal.className = 'modal'; modal.id = 'love-modal';
+        modal.innerHTML = '<div class="modal-box" style="width:min(560px,96vw)"><div class="modal-head"><h2>LOVE</h2><button class="toggle-btn" id="love-close">CLOSE</button></div><div id="love-body" style="font-size:15px;line-height:1.45;padding:4px 18px 16px;max-height:70vh;overflow:auto"></div></div>';
+        document.body.appendChild(modal);
+        modal.querySelector('#love-close').onclick = () => modal.classList.remove('open');
+    }
+    M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); };
+    let sure = false;
+    M.render = function () {
+        if (!modal) return;
+        const body = modal.querySelector('#love-body'), coins = Game.state.coins;
+        const btn = (id, text, ok, color) => '<p><button class="toggle-btn" id="' + id + '" style="background:' + (ok ? (color || '#d6337a') : '#39404d') + ';color:#fff;width:100%;text-align:left"' + (ok ? '' : ' disabled') + '>' + text + '</button></p>';
+        const tick = (ok, text) => '<p style="margin:6px 0;color:' + (ok ? '#7dffa0' : '#fff') + '">' + (ok ? '✔ ' : '○ ') + text + '</p>';
+        let h = '';
+        if (!state) {
+            h = '<p>You have nobody yet.</p><p>Get out of the car (V) and walk along a street downtown. Go up to a girl on the sidewalk and press <b>SAY HI</b>. Say something nice, then ask her on a date.</p><p style="color:#9fb3c8">Some will say they have a boyfriend already. Just say hi to somebody else.</p>';
+            body.innerHTML = h; return;
+        }
+        const n = esc(state.name);
+        h += '<p style="font-size:19px"><b>' + n + '</b>, ' + what() + ' <span style="color:#ff5fa2;font-size:22px">' + hearts() + '</span></p>';
+        h += '<p style="color:#9fb3c8">Dates so far: ' + state.dates + '</p>';
+        if (state.stage === 'engaged') {
+            h += '<p><b>Planning the wedding.</b> This is what people really do to get married:</p>';
+            h += tick(state.licence, 'A marriage licence from the County Clerk. You both go, and it is good for 90 days.');
+            if (!state.licence) h += btn('love-licence', 'GET THE MARRIAGE LICENCE · ' + LICENCE + ' coins', coins >= LICENCE);
+            h += tick(state.officiant, 'An officiant: the person who marries you.');
+            if (!state.officiant) h += btn('love-officiant', 'BOOK AN OFFICIANT · ' + OFFICIANT + ' coins', coins >= OFFICIANT);
+            h += tick(state.hall, 'A place for the wedding, with flowers and a cake.');
+            if (!state.hall) h += btn('love-hall', 'BOOK THE WEDDING HALL · ' + HALL + ' coins', coins >= HALL);
+            h += tick(state.guests.length > 0, 'Invite your friends. You need at least one, to be your witness: the first one you invite.');
+            const people = window.Multiplayer && Multiplayer.people ? Multiplayer.people() : [];
+            const all = FRIENDS.map(f => ({ name: f })).concat(people.map(p => ({ name: String(p.label), id: p.id })));
+            h += '<p>' + all.map((f, i) => { const inn = state.guests.indexOf(f.name) >= 0; return '<button class="toggle-btn" id="love-g' + i + '" style="margin:3px;background:' + (inn ? '#1f8a4a' : '#39404d') + ';color:#fff">' + (inn ? '✔ ' : 'INVITE ') + esc(f.name).toUpperCase() + '</button>'; }).join('') + '</p>';
+            if (!people.length) h += '<p style="color:#9fb3c8">Players in your multiplayer room show here too, and get your invitation as a message.</p>';
+            const ready = state.licence && state.officiant && state.hall && state.guests.length > 0;
+            h += btn('love-wed', ready ? 'HAVE THE WEDDING NOW' : 'HAVE THE WEDDING (finish the list first)', ready, '#b3122e');
+            body.innerHTML = h;
+            const pay = (id, key, price, words) => { const e = body.querySelector('#' + id); if (e) e.onclick = () => { if (Game.state.coins < price) return; Game.addCoins(-price); state[key] = true; store(); UI.toast(words, 4500); M.render(); }; };
+            pay('love-licence', 'licence', LICENCE, 'You and ' + state.name + ' went to the County Clerk and got your marriage licence.');
+            pay('love-officiant', 'officiant', OFFICIANT, 'The officiant is booked.');
+            pay('love-hall', 'hall', HALL, 'The hall is booked, with flowers and a cake.');
+            all.forEach((f, i) => { body.querySelector('#love-g' + i).onclick = () => {
+                const at = state.guests.indexOf(f.name);
+                if (at >= 0) state.guests.splice(at, 1);
+                else { state.guests.push(f.name); if (f.id && window.Multiplayer) Multiplayer.tell(f.id, 'You are invited to my wedding with ' + state.name + '!'); UI.toast(f.name + ' is coming to your wedding.', 2500); }
+                store(); M.render();
+            }; });
+            body.querySelector('#love-wed').onclick = () => M.wed();
+        } else {
+            if (state.stage === 'married') h += '<p>You are married. You can still take her out.</p>';
+            else if (state.stage === 'met') h += '<p>Go on dates with her. After a couple of dates you can ask her to be your girlfriend.</p>';
+            else if (state.hearts < PROPOSE_AT) h += '<p>Keep going on dates. At ' + PROPOSE_AT + ' hearts you can buy a ring and ask her to marry you.</p>';
+            if (state.date) {
+                h += '<p style="color:#ffd21e">' + n + ' is waiting for you by the door, for ' + DATES[state.date.kind].what + '. The address is on your map. Walk up to her.</p>';
+                h += btn('love-way', 'SHOW ME THE WAY', true, '#1b4fd6') + btn('love-cancel', 'CANCEL THE DATE (coins back)', true, '#39404d');
+            } else {
+                h += '<p><b>Pick a date.</b> She meets you at a door in the town you are in.</p>';
+                Object.keys(DATES).forEach(k => { const D = DATES[k]; h += btn('love-d-' + k, D.name + ' · ' + D.price + ' coins · ' + '♥'.repeat(D.hearts), coins >= D.price); });
+            }
+            if (state.stage === 'girlfriend' && state.hearts >= PROPOSE_AT) {
+                if (state.ring) h += '<p style="color:#7dffa0">✔ You have the ring. Ask her on your next date.</p>';
+                else h += btn('love-ring', 'BUY A RING · ' + RING + ' coins', coins >= RING, '#c79a1e');
+            }
+            h += '<p style="margin-top:18px"><button class="toggle-btn" id="love-bye" style="background:#39404d;color:#fff">' + (sure ? 'SURE? PRESS AGAIN TO SAY GOODBYE FOR GOOD' : 'BREAK UP') + '</button></p>';
+            body.innerHTML = h;
+            Object.keys(DATES).forEach(k => { const e = body.querySelector('#love-d-' + k); if (e) e.onclick = () => M.plan(k); });
+            const on = (id, f) => { const e = body.querySelector('#' + id); if (e) e.onclick = f; };
+            on('love-way', () => { const d = state.date; if (window.SelfDrive) SelfDrive.setPin(new THREE.Vector3(d.x, Terrain.height(d.x, d.z), d.z), 'Date with ' + state.name, true); UI.closeModals(); });
+            on('love-cancel', M.cancelDate);
+            on('love-ring', () => { if (Game.state.coins < RING) return; Game.addCoins(-RING); state.ring = true; store(); UI.toast('You bought a ring. Ask her on your next date.', 4500); M.render(); });
+            on('love-bye', () => {
+                if (!sure) { sure = true; M.render(); return; }
+                dropWaiting(); UI.toast('You and ' + state.name + ' said goodbye.', 4000); state = null; store(); M.render();
+            });
+        }
+    };
+
+    M.state = () => { load(); return state && JSON.parse(JSON.stringify(state)); };   // (for tests)
+    M.debug = { waiting: () => waiting, chat: () => chat };
+    return M;
+})();

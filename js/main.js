@@ -305,6 +305,7 @@
             Rental.update(dt);
             if (window.TruckJob) TruckJob.update(dt);                          // (the delivery job with the rented truck: truckjob.js)
             Driver.update(dt);
+            if (window.Marry) Marry.update(dt);                                // (a girlfriend, dates and the wedding: marry.js)
             if (window.Airport) Airport.update(dt, Walk.active ? Walk.pos : focus);                // (after Walk.update: a flight takes the camera)
             if (window.Pilot) Pilot.update(dt);                                // (a flying lesson: after the airport, it takes the camera)
             Job.update(dt);                                                    // (your job: rent every game day, shifts, customers)
