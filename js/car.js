@@ -631,7 +631,7 @@ window.Car = (function () {
         tmpQ.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
         tmpV.set(0, 1, 0).applyQuaternion(tmpQ);
         const onSide = tmpV.y < 0.86;                      // leaning more than ~30 degrees
-        const pushingButStill = keys.fwd && C.mph < 2;
+        const pushingButStill = keys.fwd && C.mph < 2 && !(window.Battery && Battery.empty());   // (an empty battery is not being stuck)
         const fallen = b.position.y < Terrain.height(b.position.x, b.position.z) - 3;
         if (onSide || pushingButStill || fallen) C.stuckTimer += dt; else C.stuckTimer = 0;
         if (C.stuckTimer > 4 || fallen && C.stuckTimer > 1) C.reset();
@@ -769,7 +769,7 @@ window.Car = (function () {
         // a damaged car: less power and a lower cap (Features.damage)
         const grip = C.damageGrip === undefined ? 1 : C.damageGrip;
         if (grip < 1) { engine *= grip; if (C.mph > 45 + 60 * grip) engine = 0; }
-        if (window.Battery && Battery.empty() && C.mph > 10) engine = 0;   // (an empty battery: the car crawls to a charger at 10 mph)   // badly damaged: a softer car and a lower top speed, never a dead one
+        if (window.Battery && Battery.empty()) { engine = 0; brake = Math.max(brake, 18); C.throttle = 0; }   // (an empty battery: the car rolls to a stop and stays there; the TOW TRUCK takes it to a charger)   // badly damaged: a softer car and a lower top speed, never a dead one
         v.applyEngineForce(engine, 2); v.applyEngineForce(engine, 3);
         for (let i = 0; i < 4; i++) v.setBrake(brake, i);
 

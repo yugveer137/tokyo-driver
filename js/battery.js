@@ -5,8 +5,10 @@
 // Battery.level is 0..100, saved in the save key `battery`. It goes down while the car moves:
 // two hours from full at 60 mph, faster at higher speed (one hour at 120 and over). Nothing is
 // used while somebody else's car carries you (an Uber, a train, a plane, a friend's car).
-// At 0% the car still crawls at up to 10 mph (car.js asks `Battery.empty()`), so you can always
-// reach a charger. A charging station (world.js `loadCharger`, built with each city's roads)
+// At 0% the car stops and will not drive (car.js asks `Battery.empty()`; it crawled at 10 mph at
+// first, and the owner asked why a car with 0 miles still drove): the TOW TRUCK button then tows
+// it to the nearest charging station and stands it in a bay (features.js, `Battery.nearest`).
+// A charging station (world.js `loadCharger`, built with each city's roads)
 // fills the battery while the car stands still in one of its two bays: empty to full in two and
 // a half minutes, for nothing. So does your own garage (`Shop.garaged()`).
 window.Battery = (function () {
@@ -27,6 +29,14 @@ window.Battery = (function () {
         }
         return null;
     }
+    // the nearest built charging station, for the tow truck: { city, bay, yaw }
+    B.nearest = function (p) {
+        let best = null, bd = Infinity;
+        B.chargers.forEach(c => { if (!c.city.loaded || !c.bays.length) return; const d = Math.hypot(p.x - c.bays[0].x, p.z - c.bays[0].z); if (d < bd) { bd = d; best = { city: c.city, bay: c.bays[0], yaw: c.yaw || 0 }; } });
+        return best;
+    };
+    // a little charge from the tow truck's own battery, where no station is near
+    B.boost = function (pct) { B.level = Math.max(B.level, pct); warned = 100; Save.set('battery', B.level); };
     // the nearest station's town, for the warnings
     function nearestTown(p) {
         let best = null, bd = Infinity;
@@ -53,7 +63,7 @@ window.Battery = (function () {
                 if (B.level <= w && warned > w) {
                     warned = w;
                     const t = nearestTown(p);
-                    UI.toast(w === 0 ? 'Battery empty! The car can only crawl at 10 mph now. Get to a charging station: every city and town has one by the frontage road, next to the police station.'
+                    UI.toast(w === 0 ? 'Battery empty! The car has stopped. Press TOW TRUCK: it tows you to the nearest charging station.'
                         : 'Battery ' + w + '%. Charge soon: the nearest town is ' + (t ? t.name : '') + '. Its charging station is by the frontage road, next to the police station.', 6000);
                 }
             });

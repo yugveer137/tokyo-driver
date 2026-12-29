@@ -414,6 +414,11 @@ window.Features = (function () {
             } else {
                 // hook up and tow the car to the nearest city's service station; if no station is
                 // reachable (open country, nothing loaded), repair on the spot instead
+                // with an empty battery it is a charging station it takes you to, into one of its bays;
+                // with none built nearby the driver gives you enough charge to get to one
+                const flat = window.Battery && Battery.empty(), plug = flat && Battery.nearest(p);
+                if (plug) { T.phase = 'hook'; T.t = 0; T.plug = plug; T.station = { city: plug.city, point: new THREE.Vector3(plug.bay.x, plug.bay.y, plug.bay.z) }; UI.toast('Tow truck here. Hooking you up…', 2500); return; }
+                if (flat) { T.phase = 'jump'; T.t = 0; UI.toast('Tow truck here. No charging station is near, so the driver plugs you into the truck…', 3500); return; }
                 const station = nearestStation();
                 if (station) { T.phase = 'hook'; T.t = 0; T.station = station; UI.toast('Tow truck here. Hooking you up…', 2500); }
                 else { T.phase = 'repair'; T.t = 0; UI.toast('Tow truck here. Repairing the damage…', 2500); }
@@ -424,7 +429,7 @@ window.Features = (function () {
                 T.phase = 'tow'; T.t = 0;
                 Damage.stranded = false; Car.damageGrip = 1; Car.cruise = null;
                 SelfDrive.goTo(T.station.point, { quiet: true, tow: true, onArrive: () => { T.phase = 'drop'; T.t = 0; } });
-                UI.toast('Towing you to the ' + T.station.city.name + ' workshop — hold on, 200 mph!', 3000);
+                UI.toast('Towing you to the ' + T.station.city.name + (T.plug ? ' charging station' : ' workshop') + ' — hold on, 200 mph!', 3000);
             }
         } else if (T.phase === 'tow') {
             // the truck rides just ahead of the car, pulling it along the autopilot's route
@@ -434,6 +439,16 @@ window.Features = (function () {
             if (!SelfDrive.active && SelfDrive.lastTow !== 'arrived') {   // the player grabbed the wheel
                 T.phase = 'leave'; T.t = 0; Car.towed = false; UI.toast('Unhooked. The tow truck leaves.', 2500);
             }
+        } else if (T.phase === 'drop' && T.plug) {
+            // at the charging station: the car is stood in a bay, where it charges by itself
+            Car.towed = false;
+            const bay = T.plug.bay;
+            Car.teleport(bay.x, Terrain.height(bay.x, bay.z) + 1.0, bay.z, T.plug.yaw);
+            T.plug = null; T.phase = 'leave'; T.t = 0;
+            UI.toast('Charging station: you are plugged in. Stay still while it charges.', 4000);
+        } else if (T.phase === 'jump') {
+            T.t += dt;
+            if (T.t > 5) { Battery.boost(15); T.phase = 'leave'; T.t = 0; UI.toast('Battery 15%. That gets you to a charging station: every city and town has one.', 4000); }
         } else if (T.phase === 'drop') {
             Car.towed = false;
             T.t += dt;

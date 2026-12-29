@@ -931,7 +931,7 @@ window.World = (function () {
         spots.forEach(w => city.meshes.push(Road.drapedQuad(w.x, w.z, 6.5, yaw, paint, Road.DRAPE + 0.03, 2, 3)));
         [[-4, -6], [-4, 6], [4, -6], [4, 6]].forEach(([x, z]) => { const w = g.localToWorld(new THREE.Vector3(x, 0, z)); Solids.add(city, w.x, center.y, w.z, 0.2, 4); });
         [-3.2, 3.2].forEach(z => { const w = g.localToWorld(new THREE.Vector3(-3.4, 0, z)); Solids.add(city, w.x, center.y, w.z, 0.4, 1.7); });
-        if (window.Battery) { Battery.chargers = Battery.chargers.filter(c => c.city !== city); Battery.chargers.push({ city, center, bays: spots }); }
+        if (window.Battery) { Battery.chargers = Battery.chargers.filter(c => c.city !== city); Battery.chargers.push({ city, center, bays: spots, yaw: g.rotation.y }); }
     }
     W.policeStationAt = function (city) {
         const fw = city.fw, d = city.side;
