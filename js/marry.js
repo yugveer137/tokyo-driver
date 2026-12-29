@@ -49,9 +49,35 @@ window.Marry = (function () {
 
     // ---------- her ----------
     // the same woman every time: which of folk.js's women she is was kept when you met her
+    // What she wears (the owner asked for her to change in the bathroom): the first is her own
+    // clothes as her file has them, the rest are those clothes painted. She changes behind a
+    // screen: the picture is covered while it happens, and nothing of it is shown.
+    const OUTFITS = [{ name: 'her everyday clothes' }, { name: 'a red dress', shirt: 0xd2202f, pants: 0xd2202f }, { name: 'a yellow top and jeans', shirt: 0xf2c21e, pants: 0x2f4f8a },
+        { name: 'blue pyjamas', shirt: 0x9fc4ea, pants: 0x9fc4ea }, { name: 'a black evening dress', shirt: 0x1a1a1f, pants: 0x1a1a1f }, { name: 'a green jumper and white trousers', shirt: 0x2f8a4f, pants: 0xf2efe6 }];
+    let screen = null, changing = false;
+    function change(room) {
+        if (changing) return;
+        changing = true;
+        if (!screen) {
+            screen = document.createElement('div');
+            screen.style.cssText = 'position:fixed;inset:0;z-index:40;background:#ff8fbf;color:#fff;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;letter-spacing:0.06em;opacity:0;pointer-events:none;transition:opacity 0.5s';
+            document.body.appendChild(screen);
+        }
+        screen.textContent = state.name + ' is changing...'; screen.style.opacity = '1';
+        setTimeout(() => {
+            state.outfit = ((state.outfit || 0) + 1) % OUTFITS.length; store();
+            // everywhere she is, she is made again in the new clothes
+            if (room.her) { room.group.remove(room.her); Peds.dispose(room.her); room.her = null; room.actions = room.actions.filter(a => !a.hers); }
+            dropPal();
+            const cab = window.Car && Car.interior; if (cab && cab.userData.her) { cab.remove(cab.userData.her); Peds.dispose(cab.userData.her); cab.userData.her = null; }
+        }, 700);
+        setTimeout(() => { screen.style.opacity = '0'; changing = false; says('Ta-da! ' + OUTFITS[state.outfit || 0].name.replace(/^./, c => c.toUpperCase()) + '. Do you like it?', 4000); }, 2600);
+    }
     function makeHer(bride) {
         const look = { woman: true, tall: state.tall || 0.97 };
-        if (bride) { look.shirt = lin(0xffffff); look.pants = lin(0xffffff); }
+        if (bride === 'swim') { look.shirt = lin(0xff3f8f); look.pants = lin(0x1d3f8a); }      // (in the pool: a pink swim top and navy swim shorts)
+        else if (bride) { look.shirt = lin(0xffffff); look.pants = lin(0xffffff); }
+        else { const o = OUTFITS[(state.outfit || 0) % OUTFITS.length]; if (o.shirt) { look.shirt = lin(o.shirt); look.pants = lin(o.pants); } }
         const m = (window.Folk && Folk.ready && Folk.person(state.n || 0, look.tall, look)) || Peds.person(Object.assign(Peds.lookFor(state.name), look));
         return m;
     }
@@ -480,7 +506,12 @@ window.Marry = (function () {
         const room = Places.inside && Places.inside.room;
         if (!room || !room.mine || !together()) return;
         if (!room.her) {
-            const m = makeHer(false);
+            const m = makeHer(room.herSpot && room.herSpot.swim ? 'swim' : false);
+            if (room.herSpot && room.herSpot.swim) {
+                // ...and a swim ring round her, floating on the water
+                const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.1, 8, 20), new THREE.MeshLambertMaterial({ color: lin(0xffd21e) }));
+                ring.rotation.x = Math.PI / 2; ring.position.y = 1.24; m.add(ring);
+            }
             // on the sofa, or where the room says she stands (the bathroom: at the sink)
             const at = room.herSpot, lines = at ? at.lines.map(t => t.replace(/"/g, '')) : HOME_TALK;
             m.scale.set(1 / room.wider, 1, 1 / room.wider);
@@ -489,7 +520,8 @@ window.Marry = (function () {
             room.group.add(m); room.her = m;
             let k = 0;
             const tx = at ? at.x : -2.3, tz = at ? at.z - 0.2 : 1.2;          // (in the pool the room's tick floats her)
-            room.actions.push({ x: tx, z: tz, reach: at ? (at.reach || 0.75) : 1.2, at: room.group.localToWorld(new THREE.Vector3(tx, 0.1, tz)), label: 'TALK TO ' + state.name.toUpperCase(), run: () => says(lines[k++ % lines.length]) });
+            room.actions.push({ x: tx, z: tz, reach: at ? (at.reach || 0.75) : 1.2, at: room.group.localToWorld(new THREE.Vector3(tx, 0.1, tz)), hers: true, label: 'TALK TO ' + state.name.toUpperCase(), run: () => says(lines[k++ % lines.length]) });
+            if (at && at.change) { const cx = at.x, cz = at.z - 0.95; room.actions.push({ x: cx, z: cz, reach: 0.55, hers: true, at: room.group.localToWorld(new THREE.Vector3(cx, 0.1, cz)), label: 'ASK ' + state.name.toUpperCase() + ' TO CHANGE CLOTHES', run: () => change(room) }); }
         }
         Peds.animate(room.her, dt, false);
     }

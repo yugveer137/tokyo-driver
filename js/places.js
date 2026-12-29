@@ -483,7 +483,7 @@ window.Places = (function () {
                 UI.toast(her ? 'All clean! ' + her + ': "My turn! No peeking."' : 'All clean!', 4000);
             }, 6000);
         } });
-        room.herSpot = { x: 0.75, z: 0.95, yaw: 0, lines: ['"I am just doing my hair."', '"You first. Do not use all the hot water!"', '"I love our bathroom."', '"Did you brush your teeth?"'] };
+        room.herSpot = { x: 0.75, z: 0.95, yaw: 0, change: true, lines: ['"I am just doing my hair."', '"You first. Do not use all the hot water!"', '"I love our bathroom."', '"Did you brush your teeth?"'] };
         room.mine = true;
         room.hint = 'The bathroom: the shower is behind the glass in the corner (step in from the side), with the toilet and the sink. E at the door goes back.';
         finishRoom(room, () => {
@@ -542,9 +542,9 @@ window.Places = (function () {
             wet = now; t += dt;
             eye += ((now ? POOL.water + 0.42 + Math.sin(t * 2.2) * 0.04 : 1.5 + K) - eye) * Math.min(1, dt * 5);
             room.eye = eye;
-            if (room.her) room.her.position.y = POOL.water - 1.33 + Math.sin(t * 1.7) * 0.05;   // (she floats, the water up to her shoulders)
+            if (room.her) room.her.position.y = POOL.water - 1.18 + Math.sin(t * 1.7) * 0.05;   // (she floats, the water up to her shoulders)
         };
-        room.herSpot = { x: -1.6, z: -0.8, yaw: 0.6, reach: 1.3, lines: ['The water is so warm! Come in.', 'Race you to the other end!', 'I love our pool.', 'Watch out, I am going to splash you!'] };
+        room.herSpot = { x: -1.6, z: -0.8, yaw: 0.6, reach: 1.3, swim: true, lines: ['The water is so warm! Come in.', 'Race you to the other end!', 'I love our pool.', 'Watch out, I am going to splash you!'] };
         room.mine = true;
         room.hint = 'Your pool. Walk off the edge to get in and swim, or E on the diving board. E at the door on the right goes back into the house.';
         finishRoom(room, () => {
