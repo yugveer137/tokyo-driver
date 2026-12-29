@@ -375,6 +375,9 @@ window.Places = (function () {
                 run: () => { if (inHere()) Shop.driveOut(); else { UI.renderGarage(); document.getElementById('garage-modal').classList.add('open'); } } });
             room.hint = 'Your own house. ' + (upper ? 'The stairs by the door go up to the bedrooms. ' : 'E at the bed rests. ') + 'E at the fridge opens your food, E at the grey door in the back wall opens your garage, E at the hatch in the floor by the front door goes down to your lab. E at the door to leave.';
             room.mine = true;                                               // (your girlfriend lives here too: marry.js puts her on the sofa)
+            // the bathroom door, in the left wall between the shelf and the window
+            room.box(0.06, 2.1, 0.8, 0xf4f1ea, -4.24, 1.05, -0.35); room.box(0.05, 0.08, 0.08, 0xc9a23a, -4.2, 1.0, -0.05);
+            room.actions.push({ x: -3.6, z: -0.2, reach: 1.0, bath: true, label: 'GO INTO THE BATHROOM', run: () => { const b = bathroom(place, () => { const r = ownHouse(place); return [r, r.actions.find(a => a.bath).at]; }); moveTo(b); UI.toast(b.hint, 5000); } });
             return finishRoom(room, () => {});
         }
         // a viewing: the papers are on the table (E there to bid), and E anywhere else asks the realtor
@@ -418,9 +421,79 @@ window.Places = (function () {
         room.solid(1.0, 0.4, 1.9, 0x8a6a4a, -3.65, 0.2, 2.0); room.box(0.95, 0.16, 1.8, 0xf2d21e, -3.65, 0.46, 2.0); room.box(0.7, 0.12, 0.35, 0xffffff, -3.65, 0.56, 2.7);
         room.solid(0.6, 0.4, 0.45, 0xd24f3f, -2.5, 0.2, 2.6); [0xe2362f, 0x2f6fe2, 0x3fb24f].forEach((c, k) => room.box(0.16, 0.16, 0.16, c, -2.68 + k * 0.18, 0.48, 2.6));
         room.box(0.06, 2.1, 0.9, 0xf4f1ea, -4.24, 1.05, 0.95);                                   // the bathroom door
+        if (!view && !place.guestOf) room.actions.push({ x: -3.0, z: 0.9, reach: 1.2, bath: true, label: 'GO INTO THE BATHROOM', run: () => { const b = bathroom(place, () => { const r = upperFloor(place); return [r, r.actions.find(a => a.bath).at]; }); moveTo(b); UI.toast(b.hint, 5000); } });
         room.hint = 'Upstairs' + (place.guestOf ? ' in ' + place.guestOf + "'s house" : '') + ': the bedrooms. ' + (view || place.guestOf ? '' : 'E at the big bed rests. ') + 'E at the top of the stairs goes back down.';
         finishRoom(room, () => {});
         room.doorIn = room.group.localToWorld(new THREE.Vector3(3.7, 0.1, -0.75));              // (where you come up: there is no door here)
+        return room;
+    }
+    // The bathroom of a house you own (the owner asked, Dec 2026: a toilet, a sink, and a shower
+    // with a glass panel that you can go into). A small tiled room off the living room, or off
+    // the bedrooms in a two-storey house; `back()` builds the room you came from again and says
+    // where in it you come out. The shower is a tray in the back left corner with glass on two
+    // sides and a gap to step in by: E in there runs the water for a few seconds and the screen
+    // fills with steam. Your girlfriend comes in too (marry.js, `room.herSpot`) and waits at the
+    // sink; she showers after you, behind the steam.
+    let steam = null, showering = false;
+    function bathroom(place, back) {
+        const room = startRoom(place, 4.2, 3.6, 2.8, 0xe6eff2, 0x9fb4bc, Object.assign({ noDoor: true }, HOUSE_ROOM));
+        const WHITE = 0xf7f7f4, CHROME = 0xb9c2c8;
+        // a band of darker tiles round the walls, and the door you came in by (right-hand wall)
+        [-1, 1].forEach(k => { room.box(0.02, 0.12, 3.6, 0x6fa3b5, k * 2.04, 1.2, 0); room.box(4.2, 0.12, 0.02, 0x6fa3b5, 0, 1.2, k * 1.74); });
+        room.box(0.06, 2.1, 0.9, 0xf4f1ea, 2.04, 1.05, 1.0); room.box(0.05, 0.08, 0.08, 0xc9a23a, 2.0, 1.0, 0.68);
+        room.actions.push({ x: 1.4, z: 1.0, reach: 0.8, label: 'LEAVE THE BATHROOM', run: () => { const to = back(); moveTo(to[0], to[1]); } });
+        // the toilet against the back wall
+        room.solid(0.44, 0.4, 0.6, WHITE, 1.2, 0.2, -1.15); room.box(0.46, 0.04, 0.62, 0xe4e4de, 1.2, 0.42, -1.15);
+        room.box(0.5, 0.42, 0.2, WHITE, 1.2, 0.66, -1.62); room.box(0.1, 0.03, 0.05, CHROME, 1.38, 0.89, -1.62);
+        room.box(0.14, 0.14, 0.12, WHITE, 1.85, 0.75, -1.7);                                    // (the paper)
+        room.actions.push({ x: 1.2, z: -0.45, reach: 0.7, label: 'USE THE TOILET', run: () => UI.toast('Flush! Now wash your hands.', 2500) });
+        // the sink on the front wall: a cupboard, the basin, a tap and a mirror, a towel beside it
+        room.solid(0.95, 0.82, 0.5, 0xf0efe8, -0.2, 0.41, 1.5); room.box(1.0, 0.05, 0.54, WHITE, -0.2, 0.845, 1.5);
+        room.box(0.5, 0.02, 0.3, 0xcdd6da, -0.2, 0.875, 1.46); room.box(0.05, 0.2, 0.05, CHROME, -0.2, 0.97, 1.68); room.box(0.05, 0.04, 0.16, CHROME, -0.2, 1.06, 1.62);
+        room.box(0.9, 0.95, 0.03, 0x8a8f94, -0.2, 1.65, 1.76); room.glow(0.82, 0.87, 0.02, 0xcfe8f4, -0.2, 1.65, 1.74);
+        room.box(0.5, 0.03, 0.04, CHROME, -1.3, 1.25, 1.74); room.box(0.42, 0.6, 0.03, 0x3f8a5a, -1.3, 0.95, 1.72);
+        room.actions.push({ x: -0.2, z: 0.85, reach: 0.7, label: 'WASH YOUR HANDS', run: () => UI.toast('You washed your hands and brushed your teeth. Sparkling!', 3000) });
+        // a mat on the floor, and the shower: a tray, a head on the wall, a drain
+        room.box(0.9, 0.02, 0.55, 0x3f6a8a, -0.2, 0.11, 0.3);
+        room.box(1.4, 0.06, 1.6, 0xdfe5e8, -1.4, 0.13, -1.0); room.box(0.12, 0.01, 0.12, 0x55595e, -1.4, 0.165, -1.0);
+        room.box(0.05, 0.9, 0.05, CHROME, -2.02, 1.7, -1.0); room.box(0.35, 0.05, 0.05, CHROME, -1.86, 2.15, -1.0); room.box(0.22, 0.05, 0.22, CHROME, -1.68, 2.1, -1.0);
+        room.box(0.06, 0.12, 0.12, CHROME, -2.02, 1.15, -1.0);
+        // the glass is two thin walls you cannot walk through, with the way in between them
+        room.blocks.push({ x: -1.4, z: -0.2, hx: 0.7, hz: 0.02 }, { x: -0.7, z: -1.5, hx: 0.02, hz: 0.3 });
+        room.box(0.04, 2.0, 0.04, CHROME, -0.7, 1.1, -0.2); room.box(0.04, 2.0, 0.04, CHROME, -0.7, 1.1, -1.2);
+        let water = null;
+        room.actions.push({ x: -1.4, z: -1.0, reach: 0.65, get label() { return showering ? '' : 'TAKE A SHOWER'; }, run: () => {
+            if (showering) return;
+            showering = true;
+            if (!steam) {
+                steam = document.createElement('div');
+                steam.style.cssText = 'position:fixed;inset:0;z-index:40;background:radial-gradient(#ffffff,#dfeef5);color:#4a7f97;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:800;letter-spacing:0.08em;opacity:0;pointer-events:none;transition:opacity 1.2s';
+                document.body.appendChild(steam);
+            }
+            if (water) water.visible = true;
+            steam.textContent = 'Shhhhhh...'; steam.style.opacity = '0.93';
+            const her = window.Marry && Marry.homeName && Marry.homeName();
+            setTimeout(() => { steam.textContent = 'Nice and warm.'; }, 2500);
+            setTimeout(() => {
+                steam.style.opacity = '0'; showering = false;
+                if (water) water.visible = false;
+                UI.toast(her ? 'All clean! ' + her + ': "My turn! No peeking."' : 'All clean!', 4000);
+            }, 6000);
+        } });
+        room.herSpot = { x: 0.75, z: 0.95, yaw: 0, lines: ['"I am just doing my hair."', '"You first. Do not use all the hot water!"', '"I love our bathroom."', '"Did you brush your teeth?"'] };
+        room.mine = true;
+        room.hint = 'The bathroom: the shower is behind the glass in the corner (step in from the side), with the toilet and the sink. E at the door goes back.';
+        finishRoom(room, () => {
+            // the glass and the water are see-through, so they are meshes of their own, added after the merge
+            const glass = new THREE.MeshBasicMaterial({ color: 0xbfe6f5, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+            const pane = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 2.0, d), glass); m.position.set(x, 1.1, z); room.group.add(m); };
+            pane(1.4, 0.03, -1.4, -0.2); pane(0.03, 0.6, -0.7, -1.5);
+            water = new THREE.Group(); water.visible = false;
+            const wet = new THREE.MeshBasicMaterial({ color: 0xd8f1ff, transparent: true, opacity: 0.55, depthWrite: false });
+            for (let k = 0; k < 14; k++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.012, 1.9, 0.012), wet); m.position.set(-1.68 + Math.cos(k * 2.4) * 0.09 * (1 + k % 3), 1.12, -1.0 + Math.sin(k * 2.4) * 0.09 * (1 + k % 3)); m.rotation.z = -0.1; water.add(m); }
+            room.group.add(water);
+        });
+        room.doorIn = room.group.localToWorld(new THREE.Vector3(1.4, 0.1, 1.0));
         return room;
     }
     function enterViewing(view) {

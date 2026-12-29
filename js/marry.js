@@ -481,13 +481,20 @@ window.Marry = (function () {
         if (!room || !room.mine || !together()) return;
         if (!room.her) {
             const m = makeHer(false);
-            m.position.set(-2.3, -0.3, 2.2); m.rotation.y = Math.PI; m.scale.set(1 / room.wider, 1, 1 / room.wider); Peds.sit(m);
+            // on the sofa, or where the room says she stands (the bathroom: at the sink)
+            const at = room.herSpot, lines = at ? at.lines.map(t => t.replace(/"/g, '')) : HOME_TALK;
+            m.scale.set(1 / room.wider, 1, 1 / room.wider);
+            if (at) { m.position.set(at.x, 0.1, at.z); m.rotation.y = at.yaw; }
+            else { m.position.set(-2.3, -0.3, 2.2); m.rotation.y = Math.PI; Peds.sit(m); }
             room.group.add(m); room.her = m;
             let k = 0;
-            room.actions.push({ x: -2.3, z: 1.2, reach: 1.2, at: room.group.localToWorld(new THREE.Vector3(-2.3, 0.1, 1.2)), label: 'TALK TO ' + state.name.toUpperCase(), run: () => says(HOME_TALK[k++ % HOME_TALK.length]) });
+            const tx = at ? at.x : -2.3, tz = at ? at.z - 0.2 : 1.2;
+            room.actions.push({ x: tx, z: tz, reach: at ? 0.75 : 1.2, at: room.group.localToWorld(new THREE.Vector3(tx, 0.1, tz)), label: 'TALK TO ' + state.name.toUpperCase(), run: () => says(lines[k++ % lines.length]) });
         }
         Peds.animate(room.her, dt, false);
     }
+
+    M.homeName = () => (state && together()) ? state.name : null;
 
     // ---------- she drives ----------
     // She can drive your car, and fast (the owner asked): 200 mph on the freeway, where the
