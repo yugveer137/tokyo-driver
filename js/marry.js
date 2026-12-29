@@ -412,6 +412,7 @@ window.Marry = (function () {
         const tx = W.pos.x + Math.cos(W.yaw) * 0.9 - Math.sin(W.yaw) * 0.5, tz = W.pos.z - Math.sin(W.yaw) * 0.9 - Math.cos(W.yaw) * 0.5;
         if (!pal) { pal = makeHer(false); pal.visible = false; game.scene.add(pal); }
         const p = pal.position, dx = tx - p.x, dz = tz - p.z, left = Math.hypot(dx, dz);
+        if (state.stay && pal.visible && left < 200) { Peds.animate(pal, dt, false); return; }   // (told to wait here; walk far off and she comes after all)
         if (!pal.visible || left > 25) { pal.visible = true; p.set(tx, W.pos.y, tz); pal.rotation.y = W.yaw; Peds.animate(pal, dt, false); return; }
         p.y += (W.pos.y - p.y) * Math.min(1, dt * 8);
         if (left > 0.3) {
@@ -488,6 +489,109 @@ window.Marry = (function () {
         Peds.animate(room.her, dt, false);
     }
 
+    // ---------- talking to her ----------
+    // Say anything to her (the owner asked): a line to type in on the LOVE panel, and she answers.
+    // There is no AI behind it (the game is plain files on a website): `ANSWERS` is a list of
+    // patterns, the first that matches wins, and many of them do something too (a kiss, a date,
+    // wait here, come with me, flowers, the way home). Typed, since the game is silent. Now and
+    // then she says something by herself as well (`chatter`).
+    const talks = [];                   // the conversation so far: [who, text]
+    let lastSaid = 0, nextWord = 60;
+    const any = (a) => a[Math.floor(Math.random() * a.length)];
+    const pet = () => state.stage === 'married' ? any(['my love', 'husband', 'honey']) : any(['honey', 'you', 'sweetie']);
+    const FLOWERS = 10;
+    const ANSWERS = [
+        [/\b(kiss|smooch)/, () => { setTimeout(M.kiss, 700); return 'Come here.'; }],
+        [/\b(coffee|cafe)\b/, () => { setTimeout(() => M.plan('coffee'), 700); return 'Coffee? Yes please!'; }],
+        [/\b(movie|cinema|film)/, () => { setTimeout(() => M.plan('movie'), 700); return 'Ooh, a movie! Let us go.'; }],
+        [/\b(dinner|restaurant|eat out|hungry|food|lunch)/, () => { setTimeout(() => M.plan('dinner'), 700); return 'I am starving. Dinner it is!'; }],
+        [/\bdate\b/, () => 'I would love a date. Coffee, a movie or dinner? Just say which.'],
+        [/\b(wait|stay)( here| there)?\b/, () => { state.stay = true; store(); return 'Okay, I will wait right here. Say "come" when you want me.'; }],
+        [/\b(come|follow|let'?s go|walk with)/, () => { state.stay = false; store(); return 'Coming! Right beside you.'; }],
+        [/\b(go|drive|take (me|us)) home\b|\bhome\b/, () => {
+            const homes = window.Shop ? Shop.homes() : [];
+            if (!homes.length) return 'We do not have a house yet. Shall we buy one? Press BUY A HOUSE.';
+            if (window.SelfDrive) SelfDrive.setPin(new THREE.Vector3(homes[0].spot.x, Terrain.height(homes[0].spot.x, homes[0].spot.z), homes[0].spot.z), 'Home', true);
+            return 'Yes, let us go home. I put ' + homes[0].address + ' on the map.';
+        }],
+        [/\b(flower|rose|present|gift)/, () => {
+            if (Game.state.coins < FLOWERS) return 'That is sweet of you, but save your coins. You have ' + Math.floor(Game.state.coins) + '.';
+            Game.addCoins(-FLOWERS); state.hearts = Math.min(MAX_HEARTS, state.hearts + 1); store();
+            return 'Flowers, for me? They are beautiful! Thank you.  ' + hearts() + '  (-' + FLOWERS + ' coins)';
+        }],
+        [/\bi love (you|u)\b|\blove (you|u)\b/, () => any(['I love you too, ' + pet() + '.', 'I love you more!', 'And I love you. Always.'])],
+        [/\bmiss(ed)? (you|u)\b/, () => 'I missed you too. Do not go so far next time.'],
+        [/\b(marry|wedding|wife|husband)\b/, () => state.stage === 'married' ? 'Best day of my life. I still have a piece of the cake.' : state.stage === 'engaged' ? 'I cannot wait for our wedding! Is the list done?' : 'Are you asking me something? If you have a ring, ask me on the LOVE panel.'],
+        [/\b(break up|divorce|leave you|hate you)\b/, () => 'Please do not say that. If you really mean it, the button is at the bottom of the panel.'],
+        [/\b(beautiful|pretty|cute|gorgeous|look (nice|good|great)|lovely)\b/, () => any(['Aw, stop it. No, go on.', 'Thank you! You are not so bad yourself.', 'You always say the nicest things.'])],
+        [/\b(stupid|ugly|dumb|idiot|shut up|fat)\b/, () => 'That is not a nice thing to say. Try again, kindly.'],
+        [/\bsorry\b/, () => 'It is okay. I forgive you.'],
+        [/\b(thank|thanks)\b/, () => 'Any time, ' + pet() + '.'],
+        [/\bhow are (you|u)\b|\bhow('?s| is) it going\b|\byou ok/, () => any(['I am happy. I am with you.', 'A little tired, but good. And you?', 'Great! What shall we do today?'])],
+        [/\b(what('?s| is) your name|who are you)\b/, () => 'I am ' + state.name + ', silly. Did you forget already?'],
+        [/\bmy name is (\w+)/, (m) => 'I know, ' + m[1] + '. I like saying it.'],
+        [/\bwhere are we\b|\bwhere am i\b|\bwhat (city|town|place)\b/, () => { const p = window.Walk && Walk.active ? Walk.pos : Car.body.position; return 'This is ' + World.areaAt(p) + '.'; }],
+        [/\b(coins?|money|rich|poor)\b/, () => 'You have ' + Math.floor(Game.state.coins) + ' coins. ' + (Game.state.coins > 500 ? 'We are doing well!' : 'Maybe do a shift at work?')],
+        [/\b(job|work)\b/, () => { const j = window.Job && Job.kind && Job.title(); return j && j !== 'MY JOB' ? 'How is work as ' + j.toLowerCase() + '? I am proud of you.' : 'You should get a job! Press the JOB button.'; }],
+        [/\b(house|live|move in)\b/, () => (window.Shop && Shop.homes().length) ? 'I love our house. My spot is the sofa.' : 'One day we will have a house of our own. BUY A HOUSE has some nice ones.'],
+        [/\b(bab(y|ies)|kids?|children)\b/, () => 'One day, maybe. Let us get the house right first.'],
+        [/\b(fast|faster|speed)\b/, () => 'Not too fast! The police are everywhere.'],
+        [/\b(slow|careful)\b/, () => 'Thank you. I like it when you drive carefully.'],
+        [/\b(car|drive|driving|truck)\b/, () => 'I love riding with you. ' + (Car.data && Car.data.name ? 'The ' + Car.data.name + ' is my favourite.' : '')],
+        [/\b(police|cops?)\b/, () => 'Do not get us pulled over again!'],
+        [/\b(rob|robbery|steal)\b/, () => 'I did not hear that. I know nothing about any robbery.'],
+        [/\b(plane|fly|flight|airport|holiday|vacation)\b/, () => 'Take me to Honolulu! BOOK A FLIGHT at the airport.'],
+        [/\b(joke|funny|laugh)\b/, () => any(['Why did the car get a flat tyre? There was a fork in the road!', 'What do you call a sleeping bull? A bulldozer!', 'Why do bees have sticky hair? They use honeycombs!'])],
+        [/\b(sing|song|music)\b/, () => 'La la la... okay, I cannot sing. Press MUSIC and I will dance instead.'],
+        [/\b(tired|sleep|bed|night|goodnight)\b/, () => 'Goodnight, ' + pet() + '. Sweet dreams.'],
+        [/\b(morning)\b/, () => 'Good morning! Did you sleep well?'],
+        [/\b(bye|goodbye|see you|later)\b/, () => 'I am not going anywhere. I am right here with you.'],
+        [/\b(hi|hello|hey|yo|sup)\b/, () => any(['Hi, ' + pet() + '!', 'Hey you.', 'Hello! I was just thinking about you.'])],
+        [/\b(yes|yeah|yep|ok|okay|sure)\b/, () => any(['Good!', 'I knew you would say that.', 'Okay then.'])],
+        [/\b(no|nope|never)\b/, () => any(['Oh. Okay.', 'No? All right.', 'Fine, be like that.'])],
+        [/\b(why)\b/, () => any(['Because I said so.', 'I do not know. Why not?', 'Because I love you, that is why.'])],
+        [/\?\s*$/, () => any(['Hmm, good question. What do you think?', 'I am not sure. Ask me something easier!', 'Maybe. Let us find out together.'])],
+    ];
+    function answer(text) {
+        const t = text.toLowerCase();
+        for (const [re, f] of ANSWERS) { const m = t.match(re); if (m) return f(m); }
+        const words = t.replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(w => w.length > 3);
+        return words.length ? any(['Tell me more about ' + words[words.length - 1] + '.', 'Really? ' + words[words.length - 1][0].toUpperCase() + words[words.length - 1].slice(1) + '?', 'Mm-hm. Go on.']) : any(['Mm-hm.', 'Go on, I am listening.', 'Say that again?']);
+    }
+    function heard(who, text) {
+        talks.push([who, text]); if (talks.length > 40) talks.shift();
+        const log = modal && modal.querySelector('#love-log');
+        if (log) { log.innerHTML = logHtml(); log.scrollTop = log.scrollHeight; }
+    }
+    const logHtml = () => talks.length ? talks.map(([who, text]) => '<div style="margin:3px 0"><b style="color:' + (who === 'You' ? '#7fd0ff' : '#ff8fc0') + '">' + esc(who) + ':</b> ' + esc(text) + '</div>').join('') : '<div style="color:#9fb3c8">Say anything to her. Try: hi, I love you, kiss, flowers, coffee, wait here, come, go home, tell me a joke.</div>';
+    M.talk = function (text) {
+        text = String(text || '').trim().slice(0, 120);
+        if (!text || !together()) return;
+        heard('You', text);
+        const reply = answer(text), name = state.name;
+        setTimeout(() => {
+            if (!state || state.name !== name) return;
+            heard(name, reply);
+            if (!modal || !modal.classList.contains('open')) says(reply, 4500);
+        }, 600);
+        lastSaid = 0;
+    };
+    // a word from her now and then, about what is going on
+    function chatter(dt) {
+        if (!together() || (modal && modal.classList.contains('open')) || smooch || Places.inside) return;
+        lastSaid += dt; if (lastSaid < nextWord) return;
+        lastSaid = 0; nextWord = 80 + Math.random() * 80;
+        const driving = !(window.Walk && Walk.active);
+        let line;
+        if (driving && Car.interior && !Car.interior.userData.her) return;                // (she is not in this car: an Uber, a hired driver)
+        if (driving && Car.mph > 120) line = any(['Whoa, slow down a little!', 'You drive like a racing driver!']);
+        else if (window.Sky && Sky.rain > 0.3) line = any(['I love the rain. From inside.', 'It is raining! Did you bring an umbrella?']);
+        else if (window.Sky && Sky.night > 0.7) line = any(['Look at all the lights.', 'It is getting late. Shall we go home?']);
+        else if (driving) line = any(['I like this road.', 'Where are we going?', 'Can we stop for a coffee?', 'Put some music on!']);
+        else line = any(['It is a nice day for a walk.', 'Hold my hand.', 'What shall we do today?', 'I am glad I said hi back.']);
+        heard(state.name, line); says(line, 4000);
+    }
+
     // ---------- what E does (asked by places.js) ----------
     M.prompt = function (pos) {
         load();
@@ -520,7 +624,7 @@ window.Marry = (function () {
         }
         keepWaiting(dt);
         if (smooch) kissScene(dt); else keepPal(dt);
-        keepSeat(); keepHome(dt);
+        keepSeat(); keepHome(dt); chatter(dt);
     };
 
     // ---------- the panel ----------
@@ -530,9 +634,12 @@ window.Marry = (function () {
         modal.innerHTML = '<div class="modal-box" style="width:min(560px,96vw)"><div class="modal-head"><h2>LOVE</h2><button class="toggle-btn" id="love-close">CLOSE</button></div><div id="love-body" style="font-size:15px;line-height:1.45;padding:4px 18px 16px;max-height:70vh;overflow:auto"></div></div>';
         document.body.appendChild(modal);
         modal.querySelector('#love-close').onclick = () => modal.classList.remove('open');
-        modal.querySelector('#love-body').addEventListener('click', (e) => { if (e.target && e.target.id === 'love-kiss') M.kiss(); });
+        const body = modal.querySelector('#love-body');
+        const send = () => { const box = body.querySelector('#love-text'); if (box && box.value.trim()) { M.talk(box.value); box.value = ''; box.focus(); } };
+        body.addEventListener('click', (e) => { if (!e.target) return; if (e.target.id === 'love-kiss') M.kiss(); else if (e.target.id === 'love-say') send(); });
+        body.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'love-text') { e.stopPropagation(); if (e.key === 'Enter') send(); } });
     }
-    M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); };
+    M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); const log = modal.querySelector('#love-log'); if (log) log.scrollTop = log.scrollHeight; };
     let sure = false;
     // BREAK UP is on the panel at every stage, engaged and married too (the owner asked): press twice
     const byeButton = () => '<p style="margin-top:18px"><button class="toggle-btn" id="love-bye" style="background:#39404d;color:#fff">' + (sure ? 'SURE? PRESS AGAIN TO SAY GOODBYE FOR GOOD' : state.stage === 'married' ? 'BREAK UP (DIVORCE)' : 'BREAK UP') + '</button></p>';
@@ -553,7 +660,11 @@ window.Marry = (function () {
         const n = esc(state.name);
         h += '<p style="font-size:19px"><b>' + n + '</b>, ' + what() + ' <span style="color:#ff5fa2;font-size:22px">' + hearts() + '</span></p>';
         h += '<p style="color:#9fb3c8">Dates so far: ' + state.dates + '</p>';
-        if (together()) h += btn('love-kiss', 'KISS ' + n.toUpperCase(), true, '#ff5fa2');
+        if (together()) {
+            h += btn('love-kiss', 'KISS ' + n.toUpperCase(), true, '#ff5fa2');
+            h += '<div id="love-log" style="background:#0b1420;border-radius:8px;padding:8px 10px;height:120px;overflow:auto;font-size:14px">' + logHtml() + '</div>';
+            h += '<p style="display:flex;gap:6px;margin-top:6px"><input id="love-text" maxlength="120" placeholder="Say anything to ' + n + '..." style="flex:1;padding:8px;border-radius:8px;border:0;font-size:15px"><button class="toggle-btn" id="love-say" style="background:#d6337a;color:#fff">SAY</button></p>';
+        }
         if (state.stage === 'engaged') {
             h += '<p><b>Planning the wedding.</b> This is what people really do to get married:</p>';
             h += tick(state.licence, 'A marriage licence from the County Clerk. You both go, and it is good for 90 days.');
