@@ -352,6 +352,12 @@ window.Marry = (function () {
     }
     M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); };
     let sure = false;
+    // BREAK UP is on the panel at every stage, engaged and married too (the owner asked): press twice
+    const byeButton = () => '<p style="margin-top:18px"><button class="toggle-btn" id="love-bye" style="background:#39404d;color:#fff">' + (sure ? 'SURE? PRESS AGAIN TO SAY GOODBYE FOR GOOD' : state.stage === 'married' ? 'BREAK UP (DIVORCE)' : 'BREAK UP') + '</button></p>';
+    function bye() {
+        if (!sure) { sure = true; M.render(); return; }
+        dropWaiting(); UI.toast('You and ' + state.name + ' said goodbye. You can meet somebody new on the street.', 5000); state = null; store(); sure = false; M.render();
+    }
     M.render = function () {
         if (!modal) return;
         const body = modal.querySelector('#love-body'), coins = Game.state.coins;
@@ -379,7 +385,8 @@ window.Marry = (function () {
             h += '<p>' + all.map((f, i) => { const inn = state.guests.indexOf(f.name) >= 0; return '<button class="toggle-btn" id="love-g' + i + '" style="margin:3px;background:' + (inn ? '#1f8a4a' : '#39404d') + ';color:#fff">' + (inn ? '✔ ' : 'INVITE ') + esc(f.name).toUpperCase() + '</button>'; }).join('') + '</p>';
             if (!people.length) h += '<p style="color:#9fb3c8">Players in your multiplayer room show here too, and get your invitation as a message.</p>';
             const ready = state.licence && state.officiant && state.hall && state.guests.length > 0;
-            h += btn('love-wed', ready ? 'HAVE THE WEDDING NOW' : 'HAVE THE WEDDING (finish the list first)', ready, '#b3122e');
+            const wedRow = btn('love-wed', ready ? 'HAVE THE WEDDING NOW' : 'HAVE THE WEDDING (finish the list first)', ready, '#b3122e');
+            h += wedRow + byeButton();
             body.innerHTML = h;
             const pay = (id, key, price, words) => { const e = body.querySelector('#' + id); if (e) e.onclick = () => { if (Game.state.coins < price) return; Game.addCoins(-price); state[key] = true; store(); UI.toast(words, 4500); M.render(); }; };
             pay('love-licence', 'licence', LICENCE, 'You and ' + state.name + ' went to the County Clerk and got your marriage licence.');
@@ -392,6 +399,7 @@ window.Marry = (function () {
                 store(); M.render();
             }; });
             body.querySelector('#love-wed').onclick = () => M.wed();
+            body.querySelector('#love-bye').onclick = bye;
         } else {
             if (state.stage === 'married') h += '<p>You are married. You can still take her out.</p>';
             else if (state.stage === 'met') h += '<p>Go on dates with her. After a couple of dates you can ask her to be your girlfriend.</p>';
@@ -407,17 +415,14 @@ window.Marry = (function () {
                 if (state.ring) h += '<p style="color:#7dffa0">✔ You have the ring. Ask her on your next date.</p>';
                 else h += btn('love-ring', 'BUY A RING · ' + RING + ' coins', coins >= RING, '#c79a1e');
             }
-            h += '<p style="margin-top:18px"><button class="toggle-btn" id="love-bye" style="background:#39404d;color:#fff">' + (sure ? 'SURE? PRESS AGAIN TO SAY GOODBYE FOR GOOD' : 'BREAK UP') + '</button></p>';
+            h += byeButton();
             body.innerHTML = h;
             Object.keys(DATES).forEach(k => { const e = body.querySelector('#love-d-' + k); if (e) e.onclick = () => M.plan(k); });
             const on = (id, f) => { const e = body.querySelector('#' + id); if (e) e.onclick = f; };
             on('love-way', () => { const d = state.date; if (window.SelfDrive) SelfDrive.setPin(new THREE.Vector3(d.x, Terrain.height(d.x, d.z), d.z), 'Date with ' + state.name, true); UI.closeModals(); });
             on('love-cancel', M.cancelDate);
             on('love-ring', () => { if (Game.state.coins < RING) return; Game.addCoins(-RING); state.ring = true; store(); UI.toast('You bought a ring. Ask her on your next date.', 4500); M.render(); });
-            on('love-bye', () => {
-                if (!sure) { sure = true; M.render(); return; }
-                dropWaiting(); UI.toast('You and ' + state.name + ' said goodbye.', 4000); state = null; store(); M.render();
-            });
+            on('love-bye', bye);
         }
     };
 
