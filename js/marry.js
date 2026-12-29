@@ -242,7 +242,8 @@ window.Marry = (function () {
         room.box(0.9, 0.3, 0.9, 0xfff3f7, 4.4, 0.95, 9.4); room.box(0.62, 0.28, 0.62, 0xffd7e6, 4.4, 1.24, 9.4); room.box(0.36, 0.26, 0.36, 0xfff3f7, 4.4, 1.51, 9.4);
 
         const guests = state.guests.slice(), witness = guests[0] || 'a friend';
-        let step = 0, bride = null, officiant = null, cheer = 0;
+        let step = 0, bride = null, officiant = null, groom = null, kiss = 0;
+        const KISS = 5;                                                     // seconds the kiss is shown for
         const off = (text, ms) => UI.toast('Officiant: "' + text + '"', ms || 5500);
         const LABEL = ['TELL THE OFFICIANT YOU ARE READY', '', 'SAY YOUR VOWS', 'SAY "I DO"', 'PUT THE RING ON HER FINGER', 'KISS THE BRIDE'];
         room.actions.push({
@@ -253,7 +254,7 @@ window.Marry = (function () {
                 else if (step === 2) { step = 3; UI.toast('You: "' + state.name + ', I promise to love you, to make you laugh, and to drive you anywhere you want to go."', 6500); setTimeout(() => says('And I promise to love you, and to always be in the seat beside you.', 6000), 3500); }
                 else if (step === 3) { step = 4; off('Do you take ' + state.name + ' to be your wife? ... And do you, ' + state.name + ', take him to be your husband?'); setTimeout(() => says('I do!'), 3200); }
                 else if (step === 4) { step = 5; UI.toast('You put the ring on her finger, and she puts one on yours.', 4500); }
-                else if (step === 5) { step = 6; cheer = 6; off('I now pronounce you husband and wife!', 6000); setTimeout(() => UI.toast('Everybody claps and cheers! Now sign the marriage licence at the table on the left.', 6500), 3500); }
+                else if (step === 5) { step = 6; kiss = KISS; off('I now pronounce you husband and wife! You may kiss the bride.', 5000); setTimeout(() => UI.toast('Everybody claps and cheers! Now sign the marriage licence at the table on the left.', 6500), 5200); }
             },
         });
         room.actions.push({
@@ -285,11 +286,27 @@ window.Marry = (function () {
                 Peds.animate(bride, dt, left >= 0.1);
             } else Peds.animate(bride, dt, false);
             Peds.animate(officiant, dt, false);
-            if (cheer > 0) { cheer -= dt; }
+            // The kiss, seen from the aisle (the owner asked to really see it): inside a room you
+            // look through your own eyes, so for these seconds a groom stands in for you, the two
+            // step together and lean in, and the camera looks on from among the guests.
+            if (kiss > 0) {
+                kiss -= dt;
+                const t = KISS - kiss, close = Math.min(1, t / 1.2) * Math.min(1, Math.max(0, kiss) / 0.6);   // (in over 1.2 s, apart again in the last 0.6)
+                groom.visible = true; Peds.animate(groom, dt, false);
+                bride.position.set(-0.7 + 0.4 * close, 0.1, -8.1); groom.position.set(0.7 - 0.4 * close, 0.1, -8.1);   // (nearer and their bodies ran into each other)
+                bride.rotation.set(0.11 * close, Math.PI / 2, 0); groom.rotation.set(0.11 * close, -Math.PI / 2, 0);
+                const g = room.group, cam = game.camera;
+                cam.position.copy(g.localToWorld(new THREE.Vector3(0, 1.5, -5.6 - 0.6 * Math.min(1, t / KISS))));
+                cam.lookAt(g.localToWorld(new THREE.Vector3(0, 1.38, -8.1)));
+                if (kiss <= 0) { groom.visible = false; bride.position.set(-0.7, 0.1, -8.1); bride.rotation.set(0, Math.PI / 2, 0); }
+            }
         };
         return K.finishRoom(room, () => {
             officiant = K.stander(room, 0, -9.0, 0, Object.assign(Peds.lookFor('the officiant'), { woman: false, shirt: lin(0x15171c), pants: lin(0x15171c) }), false);
-            bride = makeHer(true); bride.position.set(0, 0.1, 10.2); bride.rotation.y = Math.PI; bride.visible = true; room.group.add(bride);
+            bride = makeHer(true); bride.position.set(0, 0.1, 10.2); bride.rotation.order = 'YXZ'; bride.rotation.y = Math.PI; bride.visible = true; room.group.add(bride);
+            // you, for the kiss: in a dark suit, hidden until then
+            groom = Peds.person(Object.assign(Peds.lookFor('the groom'), { woman: false, shirt: lin(0x1b2a4a), pants: lin(0x15171c), hair: lin(0x1a1a1a) }));
+            groom.rotation.order = 'YXZ'; groom.visible = false; room.group.add(groom);
             // your guests on the front benches, family and friends behind them
             const names = guests.concat(['her mother', 'her father', 'your mother', 'your father', 'her sister', 'your cousin', 'an aunt', 'an uncle', 'a neighbour', 'an old friend']);
             let i = 0;
