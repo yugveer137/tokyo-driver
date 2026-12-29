@@ -420,6 +420,47 @@ window.Marry = (function () {
             Peds.animate(pal, dt, true, speed > 3);
         } else { pal.rotation.y += (W.yaw - pal.rotation.y) * Math.min(1, dt * 4); Peds.animate(pal, dt, false); }
     }
+    // A kiss whenever you want (the owner asked, and to see it): the KISS button on the LOVE
+    // panel. Out of doors on foot, where she is beside you and you are seen from outside: the two
+    // of you turn to each other, she goes up on her toes, you bend down, and the camera comes
+    // round to the side for five seconds. From the car you get out first.
+    let smooch = null;
+    const SMOOCH = 5;
+    M.kiss = function () {
+        if (!together() || smooch) return;
+        const W = window.Walk;
+        if (Places.inside || W.room) { UI.toast('Step outside first, then kiss her.', 3000); return; }
+        if (W.passenger || W.ride || W.cuffed || (window.Pilot && Pilot.on) || (window.Airport && Airport.flight)) { UI.toast('Not right now.', 2500); return; }
+        if (!W.active) {
+            if (Math.abs(Car.mph) > 3) { UI.toast('Stop the car first.', 3000); return; }
+            W.toggle(); if (!W.active) { UI.toast('Not right now.', 2500); return; }
+        }
+        UI.closeModals();
+        keepPal(0.016);                                                      // (she is beside you, even straight out of the car)
+        if (!pal || !W.avatar) return;
+        // (straight out of the car she stood inside it at your side, and the car filled the picture)
+        const cp = Car.body.position, far = (dx, dz) => Math.hypot(W.pos.x + dx - cp.x, W.pos.z + dz - cp.z);
+        const rx = Math.cos(W.yaw), rz = -Math.sin(W.yaw);
+        smooch = { t: 0, x: W.pos.x, z: W.pos.z, yaw: W.yaw, cam: far(rx * 3, rz * 3) >= far(-rx * 3, -rz * 3) ? 1 : -1 };   // (she steps in front of you, the way you face, which is clear; the camera goes to the side away from the car)
+        pal.rotation.order = 'YXZ'; W.avatar.rotation.order = 'YXZ';
+        UI.toast('You kiss ' + state.name + '.', 3500);
+    };
+    function kissScene(dt) {
+        const W = window.Walk, k = smooch, me = W.avatar;
+        if (!W.active || W.room || !pal || !me) { smooch = null; if (pal) pal.rotation.x = 0; if (me) me.rotation.x = 0; return; }
+        k.t += dt;
+        W.pos.x = k.x; W.pos.z = k.z; W.yaw = k.yaw;                          // (you stand still for it)
+        const close = Math.min(1, k.t / 1.3) * Math.min(1, Math.max(0, SMOOCH - k.t) / 0.7);
+        const rx = Math.sin(k.yaw), rz = Math.cos(k.yaw), gap = 0.95 - 0.37 * close, y = W.pos.y;      // (the line from you to her: straight ahead of you)
+        me.position.set(k.x, y, k.z); me.rotation.set(0.17 * close, Math.atan2(rx, rz), 0);
+        pal.position.set(k.x + rx * gap, y + 0.05 * close, k.z + rz * gap); pal.rotation.set(0.1 * close, Math.atan2(-rx, -rz), 0);
+        Peds.animate(pal, dt, false);
+        // the camera: round to the side of the two, drifting a little nearer
+        const mx = k.x + rx * gap / 2, mz = k.z + rz * gap / 2, back = 3.4 - 0.8 * Math.min(1, k.t / SMOOCH), cam = game.camera;
+        cam.position.set(mx + Math.cos(k.yaw) * back * k.cam, y + 2.1, mz - Math.sin(k.yaw) * back * k.cam);   // (a little above them: from a freeway's shoulder a wall stood across the lower half of the picture)
+        cam.lookAt(mx, y + 1.4, mz);
+        if (k.t >= SMOOCH) { smooch = null; me.rotation.x = 0; pal.rotation.x = 0; says(['I love you.', 'Aww. Again?', 'You always make me smile.'][Math.floor(Math.random() * 3)], 3500); }
+    }
     // in the car: in the seat beside the driver's (not in an Uber, nor behind a hired driver)
     function keepSeat() {
         const cab = Car.interior; if (!cab) return;
@@ -478,7 +519,8 @@ window.Marry = (function () {
             else m.rotation.y = Math.atan2(me.x - m.position.x, me.z - m.position.z);
         }
         keepWaiting(dt);
-        keepPal(dt); keepSeat(); keepHome(dt);
+        if (smooch) kissScene(dt); else keepPal(dt);
+        keepSeat(); keepHome(dt);
     };
 
     // ---------- the panel ----------
@@ -488,6 +530,7 @@ window.Marry = (function () {
         modal.innerHTML = '<div class="modal-box" style="width:min(560px,96vw)"><div class="modal-head"><h2>LOVE</h2><button class="toggle-btn" id="love-close">CLOSE</button></div><div id="love-body" style="font-size:15px;line-height:1.45;padding:4px 18px 16px;max-height:70vh;overflow:auto"></div></div>';
         document.body.appendChild(modal);
         modal.querySelector('#love-close').onclick = () => modal.classList.remove('open');
+        modal.querySelector('#love-body').addEventListener('click', (e) => { if (e.target && e.target.id === 'love-kiss') M.kiss(); });
     }
     M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); };
     let sure = false;
@@ -510,6 +553,7 @@ window.Marry = (function () {
         const n = esc(state.name);
         h += '<p style="font-size:19px"><b>' + n + '</b>, ' + what() + ' <span style="color:#ff5fa2;font-size:22px">' + hearts() + '</span></p>';
         h += '<p style="color:#9fb3c8">Dates so far: ' + state.dates + '</p>';
+        if (together()) h += btn('love-kiss', 'KISS ' + n.toUpperCase(), true, '#ff5fa2');
         if (state.stage === 'engaged') {
             h += '<p><b>Planning the wedding.</b> This is what people really do to get married:</p>';
             h += tick(state.licence, 'A marriage licence from the County Clerk. You both go, and it is good for 90 days.');
