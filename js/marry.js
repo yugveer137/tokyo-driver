@@ -432,9 +432,25 @@ window.Marry = (function () {
     // foot, sits in the seat beside you in the car (seen in the view from inside), and is at home
     // on the sofa in any house you own.
     const together = () => !!state && state.stage !== 'met';
+    // She can be sent home with the kids (the owner asked: to walk around by himself, with the
+    // dog or without): `state.home` is that, and `state.dogHome` the dog gone home too. Then
+    // nobody walks beside you or sits in the car until she is told to come back; at home they
+    // are all there as always. `withMe()` is "she is your girlfriend and she is here".
+    const withMe = () => together() && !state.home;
+    M.sendHome = function (home, dogToo) {
+        if (!state || !together()) return '';
+        const N = state.name, kids = allKids().length, dog = state.dog;
+        if (!home) {
+            const was = state.home || state.dogHome; state.home = false; state.dogHome = false; state.stay = false; store();
+            return was ? 'Here we are! ' + (kids ? 'The kids missed you. ' : '') + 'Right beside you again.' : 'Coming! Right beside you.';
+        }
+        state.home = true; state.dogHome = !!(dog && dogToo); store();
+        dropPal(); dropBrood();
+        return 'Okay, ' + (kids ? 'I will take the kids home' : 'I will go home') + (dog ? (dogToo ? ' and ' + dog.name + ' comes with me' : '. ' + dog.name + ' stays with you') : '') + '. Have a nice walk. Say "come back" when you want us.';
+    };
     function dropPal() { if (pal) { game.scene.remove(pal); Peds.dispose(pal); pal = null; } }
     function keepPal(dt) {
-        if (!together()) { dropPal(); return; }
+        if (!withMe()) { dropPal(); return; }
         const W = window.Walk;
         const out = W && W.active && !W.room && !Places.inside && !W.passenger && !W.ride && !W.cuffed && !(window.Pilot && Pilot.on) && !(window.Airport && Airport.flight);
         if (!out) { if (pal) pal.visible = false; return; }
@@ -463,6 +479,7 @@ window.Marry = (function () {
     M.dance = function () { closeUp('dance'); };
     function closeUp(kind) {
         if (!together() || smooch) return;
+        if (state.home) { UI.toast(state.name + ' is at home. Ask her to come back first.', 3500); return; }
         const W = window.Walk;
         if (Places.inside || W.room) { UI.toast('Step outside first.', 3000); return; }
         if (W.passenger || W.ride || W.cuffed || (window.Pilot && Pilot.on) || (window.Airport && Airport.flight)) { UI.toast('Not right now.', 2500); return; }
@@ -521,7 +538,7 @@ window.Marry = (function () {
     // in the car: in the seat beside the driver's (not in an Uber, nor behind a hired driver)
     function keepSeat() {
         const cab = Car.interior; if (!cab) return;
-        const want = together() && !Car.chauffeur && !(Car.data && Car.data.isUber);
+        const want = withMe() && !Car.chauffeur && !(Car.data && Car.data.isUber);
         const her = cab.userData.her;
         if (her && !want) { cab.remove(her); Peds.dispose(her); cab.userData.her = null; }
         if (her || !want) return;
@@ -653,7 +670,7 @@ window.Marry = (function () {
     let hound = null;
     function keepDog(dt) {
         const W = window.Walk;
-        const out = state && state.dog && together() && W && W.active && !W.room && !Places.inside && !W.passenger && !W.ride && !W.cuffed && !smooch && !(window.Pilot && Pilot.on) && !(window.Airport && Airport.flight);
+        const out = state && state.dog && !state.dogHome && together() && W && W.active && !W.room && !Places.inside && !W.passenger && !W.ride && !W.cuffed && !smooch && !(window.Pilot && Pilot.on) && !(window.Airport && Airport.flight);
         if (!out) { if (hound) { freeDog(hound); hound = null; } return; }
         const tx = W.pos.x - Math.cos(W.yaw) * 0.8 - Math.sin(W.yaw) * 1.3, tz = W.pos.z + Math.sin(W.yaw) * 0.8 - Math.cos(W.yaw) * 1.3;
         if (!hound) { hound = makeDog(); hound.position.set(tx, W.pos.y, tz); game.scene.add(hound); }
@@ -759,7 +776,7 @@ window.Marry = (function () {
     let brood = [], kidSaid = 40;
     function dropBrood() { brood.forEach(freeKid); brood = []; }
     function keepKid(dt) {
-        const kids = together() ? kidsHere() : [], W = window.Walk;
+        const kids = withMe() ? kidsHere() : [], W = window.Walk;
         if (!kids.length) { dropBrood(); return; }
         // in the car: a word from the back seat now and then
         if (W && !W.active && !Places.inside && Math.abs(Car.mph) > 20 && (kidSaid -= dt) < 0) { kidSaid = (70 + Math.random() * 60) / Math.sqrt(kids.length); UI.toast(kids[Math.floor(Math.random() * kids.length)].name + ', from the back seat: "' + fresh(KID_SAYS) + '"', 3500); }
@@ -1083,7 +1100,7 @@ window.Marry = (function () {
     // push one on the swing, watch one come down the slide, build a sand castle. She watches from
     // the bench and the dog comes too. With no kids you can try the things yourself.
     function park(place) {
-        const K = Places.kit, kids = state && together() ? kidsHere() : [];
+        const K = Places.kit, kids = state && withMe() ? kidsHere() : [];
         const room = K.startRoom(place, 14, 12, 5, 0x8fd0ff, 0x4fae4a);
         room.love = true;
         [-5.6, -2.4].forEach(x => room.solid(0.14, 2.5, 0.14, 0xd9463a, x, 1.25, -3.2)); room.box(3.4, 0.12, 0.12, 0xd9463a, -4, 2.5, -3.2);   // the swing's frame
@@ -1159,14 +1176,14 @@ window.Marry = (function () {
             const chute = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 2.75), new THREE.MeshLambertMaterial({ color: lin(0xffc21e) }));
             chute.position.set(4, 0.72, -2.45); chute.rotation.x = 0.55; room.group.add(chute);
             room.kids = kids.map((c, i) => makeKid(c, i)); room.kids.forEach((k, i) => stand(i));
-            if (state && together()) { her = makeHer(false); her.position.set(-4.4, 0.1, 2.4); her.rotation.y = Math.PI * 0.8; room.group.add(her); }
-            if (state && state.dog) { dog = makeDog(); dog.position.set(-1.5, 0.1, 2.6); dog.rotation.y = 2.4; room.group.add(dog); }
+            if (state && withMe()) { her = makeHer(false); her.position.set(-4.4, 0.1, 2.4); her.rotation.y = Math.PI * 0.8; room.group.add(her); }
+            if (state && state.dog && !state.dogHome) { dog = makeDog(); dog.position.set(-1.5, 0.1, 2.6); dog.rotation.y = 2.4; room.group.add(dog); }
         });
     }
     // A family flight: on a plane she and the kids who are with you sit in the seats beside
     // yours (places.js `plane` asks for them, each a function that makes one of them).
     M.family = function () {
-        load(); if (!state || !together()) return [];
+        load(); if (!state || !withMe()) return [];
         return [() => makeHer(false)].concat(kidsHere().map((c, i) => () => makeKid(c, i)));
     };
     M.onPlane = function () {
@@ -1227,6 +1244,7 @@ window.Marry = (function () {
     M.driving = () => !!(window.SelfDrive && SelfDrive.active && SelfDrive.opts && SelfDrive.opts.wife);
     function cannotDrive() {
         if (!together()) return 'She has to be your girlfriend first.';
+        if (state.home) return state.name + ' is at home. Ask her to come back first.';
         if (!Car.body) return 'Not yet.';
         if (Car.data && Car.data.isUber) return 'Not in an Uber.';
         if (window.Uber && Uber.phase !== 'idle') return 'Finish with your Uber first.';
@@ -1378,8 +1396,12 @@ window.Marry = (function () {
             setTimeout(() => M.plan(kind), 700);
             return fresh(['A date! Yes! Let us go for ' + DATES[kind].what + '. I will get my coat.', 'Ooh, a date with you. ' + DATES[kind].what.replace(/^./, c => c.toUpperCase()) + ' it is!']);
         }],
+        // "go home": she takes the kids home so you can walk by yourself ("take the dog too" for the dog)
+        [/\bgo(ing)? (back )?home\b|\b(walk|be|go) (around )?(alone|by myself)\b|\bleave me\b/, (m, text) => /\b(let|lets|we|us|drive|take me)\b/.test(text) ? null : M.sendHome(true, /\b(dog|puppy|too|everyone|everybody|all)\b/.test(text) || !!(state.dog && text.indexOf(state.dog.name.toLowerCase()) >= 0))],
+        [/\b(dog|puppy)\b.*\bhome\b|\bhome\b.*\b(dog|puppy)\b/, () => { if (!state.dog) return 'We have no dog yet. Shall we adopt one?'; state.dogHome = true; store(); return state.dog.name + ' can go home too. I will see to it.'; }],
+        [/\bcome (back|here)\b|\bi miss you\b/, () => M.sendHome(false)],
         [/\b(wait|stay)( here| there)?\b/, () => { state.stay = true; store(); return 'Okay, I will wait right here. Say "come" when you want me.'; }],
-        [/\b(come|follow|let'?s go|walk with)/, () => { state.stay = false; store(); return 'Coming! Right beside you.'; }],
+        [/\b(come|follow|let'?s go|walk with)/, () => M.sendHome(false)],
         [/\b(go|drive|take (me|us)) home\b|\bhome\b/, () => {
             const homes = window.Shop ? Shop.homes() : [];
             if (!homes.length) return 'We do not have a house yet. Shall we buy one? Press BUY A HOUSE.';
@@ -1481,7 +1503,7 @@ window.Marry = (function () {
     function answer(text) {
         const t = text.toLowerCase();
         const meant = understand(t); if (meant) return meant;
-        for (const [re, f] of ANSWERS) { const m = t.match(re); if (m) return f(m, t); }
+        for (const [re, f] of ANSWERS) { const m = t.match(re); if (m) { const a = f(m, t); if (a != null) return a; } }   // (a pattern may pass a line on to the next)
         const words = t.replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(w => w.length > 3);
         return words.length ? fresh(['Tell me more about ' + words[words.length - 1] + '.', 'Really? ' + words[words.length - 1][0].toUpperCase() + words[words.length - 1].slice(1) + '?', 'Mm-hm. Go on.', 'Oh? And then what happened?', 'I like it when you tell me things. Go on.']) : fresh(['Mm-hm.', 'Go on, I am listening.', 'Say that again?']);
     }
@@ -1505,7 +1527,7 @@ window.Marry = (function () {
     };
     // a word from her now and then, about what is going on
     function chatter(dt) {
-        if (!together() || (modal && modal.classList.contains('open')) || smooch || Places.inside) return;
+        if (!withMe() || (modal && modal.classList.contains('open')) || smooch || Places.inside) return;
         lastSaid += dt; if (lastSaid < nextWord) return;
         lastSaid = 0; nextWord = 80 + Math.random() * 80;
         const driving = !(window.Walk && Walk.active);
@@ -1565,7 +1587,7 @@ window.Marry = (function () {
         modal.querySelector('#love-close').onclick = () => modal.classList.remove('open');
         const body = modal.querySelector('#love-body');
         const send = () => { const box = body.querySelector('#love-text'); if (box && box.value.trim()) { M.talk(box.value); box.value = ''; box.focus(); } };
-        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-dance') M.dance(); else if (id === 'love-dog') M.adoptDog(); else if (id === 'love-school') M.town(0); else if (id === 'love-park') M.town(1); else if (id === 'love-kidclothes') M.kidClothes(); else if (id.indexOf('love-baby-') === 0) M.baby(id.slice(10)); else if (id.indexOf('love-ttt-') === 0) M.ttt(+id.slice(9)); else if (id === 'love-say') send(); else if (id.indexOf('love-mode-') === 0) { M.driveMode(id.slice(10)); M.render(); } else if (id.indexOf('love-rps-') === 0) { M.rps(id.slice(9)); } else if (id.indexOf('love-gift-') === 0) { M.gift(id.slice(10)); } else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
+        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-dance') M.dance(); else if (id === 'love-dog') M.adoptDog(); else if (id === 'love-home' || id === 'love-homeall' || id === 'love-back') { tell(id === 'love-back' ? 'Come back!' : 'You can go home. I want to walk around by myself.', M.sendHome(id !== 'love-back', id === 'love-homeall')); M.render(); } else if (id === 'love-school') M.town(0); else if (id === 'love-park') M.town(1); else if (id === 'love-kidclothes') M.kidClothes(); else if (id.indexOf('love-baby-') === 0) M.baby(id.slice(10)); else if (id.indexOf('love-ttt-') === 0) M.ttt(+id.slice(9)); else if (id === 'love-say') send(); else if (id.indexOf('love-mode-') === 0) { M.driveMode(id.slice(10)); M.render(); } else if (id.indexOf('love-rps-') === 0) { M.rps(id.slice(9)); } else if (id.indexOf('love-gift-') === 0) { M.gift(id.slice(10)); } else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
         body.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'love-babyname') { e.stopPropagation(); if (e.key === 'Enter') M.baby('name'); } if (e.target && e.target.id === 'love-text') { e.stopPropagation(); if (e.key === 'Enter') send(); } });
     }
     M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); const log = modal.querySelector('#love-log'); if (log) log.scrollTop = log.scrollHeight; };
@@ -1592,6 +1614,11 @@ window.Marry = (function () {
         if (together()) {
             h += btn('love-kiss', 'KISS ' + n.toUpperCase(), true, '#ff5fa2');
             h += btn('love-dance', 'DANCE WITH ' + n.toUpperCase(), true, '#b455d6');
+            if (state.home) h += '<p><b>' + n + (allKids().length ? ' and the kids are' : ' is') + ' at home.</b>' + (state.dog ? ' ' + esc(state.dog.name) + (state.dogHome ? ' is at home too.' : ' is with you.') : '') + '</p>' + btn('love-back', 'ASK ' + n.toUpperCase() + ' TO COME BACK', true, '#3f9f8a');
+            else {
+                h += btn('love-home', 'ASK ' + n.toUpperCase() + ' TO GO HOME' + (allKids().length ? ' WITH THE KIDS' : '') + (state.dog ? ' · the dog stays with you' : ''), true, '#5a6b82');
+                if (state.dog) h += btn('love-homeall', 'ASK HER TO GO HOME AND TAKE THE DOG TOO', true, '#5a6b82');
+            }
             {
             const b = state.baby;
             if (state.kids && state.kids.length) h += '<p>Your kids: <b>' + allKids().map(c => esc(c.name)).join(', ') + '</b> (' + allKids().length + ' of ' + MAX_KIDS + ').</p>';
