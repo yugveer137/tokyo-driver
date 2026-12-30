@@ -244,6 +244,24 @@ window.Nav = (function () {
         const close = dist < 500 && !(onDeck && (here.kind === 'city' || (here.kind === 'fw' && here.fw !== deck.fw)));
         if (!dest || close || (here.kind === 'city' && here.city === inCity)) return plain(streets(here.kind === 'city' ? here.city : inCity, me, pin.p, yaw));
 
+        // --- at the Tech Museum: it is no city, but it has two on-ramps of its own ---
+        // (the owner sent a picture of a straight pink line from its car park, Dec 2026.) Each
+        // on-ramp is tried as if the car were already on Highway 236 just past where it joins:
+        // the first whose route does not say "turn round" is the one to take.
+        const mus = World.museum;
+        if (here.kind === 'open' && mus && mus.loaded && mus.roads && flat(me, mus) < 560) {
+            for (const r of mus.roads.filter(q => q.type === 'ramp' && /on-ramp/.test(q.name) && built(q))) {
+                const sIn = Road.nearest(mus.fw, Road.at(r, 0, 0).p).s, sOut = Road.nearest(mus.fw, Road.at(r, r.length, 0).p).s, t = sOut > sIn ? 1 : -1;
+                const f = Road.at(mus.fw, sOut + t * 150, lane(mus.fw, t));
+                const res = plan(f.p, Math.atan2(f.tan.x * t, f.tan.z * t), pin);
+                if (!res || /^Turn round/.test(res.text)) continue;
+                const pts = [me.clone()], way0 = mus.roads[0];
+                if (way0 && way0.type !== 'ramp' && built(way0)) pts.push(Road.at(way0, Road.nearest(way0, me).s, 0).p);   // (out of the car park onto Museum Way first)
+                whole(r).forEach(q => pts.push(q));
+                return { pts, text: 'On-ramp to ' + mus.fw.name + ' ' + compass(mus.fw, t, mus.s) + ', then ' + res.text };
+            }
+        }
+
         // --- on a freeway ---
         if (here.kind === 'fw') {
             const fw = here.fw, t = here.t, s = here.s;
