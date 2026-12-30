@@ -709,8 +709,9 @@ window.Marry = (function () {
         screen.style.background = color; screen.textContent = text; screen.style.opacity = '0.97';
         setTimeout(() => { screen.style.opacity = '0'; setTimeout(() => { screen.style.background = '#ff8fbf'; }, 600); done(); }, ms);
     }
-    M.baby = function (what) {
+    M.baby = function (what, there) {
         if (!state || !together()) return;
+        if ((what === 'visit' || what === 'born') && !there) { wayToHospital(); return; }
         const b = state.baby, N = state.name;
         if (what === 'start' && !b) {
             state.baby = { stage: 'expecting', t: 0, visits: 0, crib: false, boy: Math.random() < 0.5, name: '' }; store();
@@ -724,12 +725,13 @@ window.Marry = (function () {
             if (Game.state.coins < CRIB) { UI.toast('Not enough coins.', 2500); return; }
             Game.addCoins(-CRIB); b.crib = true; store();
             tell('I bought a crib.', 'It is so small! Put it in the living room, where we can see it.');
-        } else if (what === 'born' && b && b.stage === 'expecting' && b.t >= MONTH * MONTHS && b.visits >= 2 && b.crib) {
-            UI.closeModals();
+        } else if (what === 'born' && due()) {
+            Places.go(there, ward(there));
             cover('At the hospital. The doctor and the nurses are helping ' + N + '...', '#3f7fb5', 6000, () => {
                 b.stage = 'born'; state.hearts = MAX_HEARTS; store();
+                if (window.SelfDrive && SelfDrive.pin && SelfDrive.pin.label === 'Hospital') SelfDrive.clearPin();
                 says('Look. Our ' + (b.boy ? 'son' : 'daughter') + '. ' + (b.boy ? 'He' : 'She') + ' has your nose.', 6000);
-                UI.toast('Your baby ' + (b.boy ? 'boy' : 'girl') + ' is born! Pick a name on the LOVE button.', 6000);
+                UI.toast('Your baby ' + (b.boy ? 'boy' : 'girl') + ' is born! Go to the bed and hold ' + (b.boy ? 'him' : 'her') + '.', 6000);
             });
         } else if (what === 'name' && b && b.stage === 'born' && !b.name) {
             const box = document.getElementById('love-babyname');
@@ -766,6 +768,126 @@ window.Marry = (function () {
         if (run) { const sp = left > 3 ? 6 : 2.6, go = Math.min(left, sp * dt); p.x += dx / left * go; p.z += dz / left * go; child.rotation.y = Math.atan2(dx, dz); }
         Peds.animate(child.userData.p, dt, run, left > 3);
     }
+    // ---------- the hospital ----------
+    // A hospital in every city and town (the owner asked: build one, and you really have to
+    // drive there). It is one of the town's own buildings, the shop door nearest the middle of
+    // its shops, the same one every time: a white board with red crosses hangs over that door
+    // while the town is built (`keepClinic`), and a red beam stands over it when you are wanted
+    // there. The check-ups and the birth are done at that door, on foot (`Marry.prompt`): the
+    // LOVE panel only sets it as the address. The birth is a ward built behind the door (`ward`).
+    const due = () => { const b = state && state.baby; return !!(b && b.stage === 'expecting' && b.t >= MONTH * MONTHS && b.visits >= 2 && b.crib); };
+    const visitDue = () => { const b = state && state.baby; return !!(b && b.stage === 'expecting' && b.visits < 2 && month() >= VISIT_AT[b.visits]); };
+    function hospitalOf(c) {
+        if (!c || !c.loaded || !c.places) return null;
+        if (c.hospital && c.places.indexOf(c.hospital) >= 0) return c.hospital;
+        const shops = c.places.filter(pl => pl.kind === 'shop' && !(window.Job && Job.owns(pl)));
+        if (!shops.length) return null;
+        let mx = 0, mz = 0; shops.forEach(pl => { mx += pl.p.x; mz += pl.p.z; }); mx /= shops.length; mz /= shops.length;
+        shops.sort((a, b) => Math.hypot(a.p.x - mx, a.p.z - mz) - Math.hypot(b.p.x - mx, b.p.z - mz));
+        return (c.hospital = shops[0]);
+    }
+    function wayToHospital() {
+        const pl = hospitalOf(cityHere());
+        if (!pl) { UI.toast('Drive into a city or a town first: every one has a hospital.', 4000); return; }
+        if (window.SelfDrive) SelfDrive.setPin(pl.p.clone(), 'Hospital', true);
+        UI.closeModals();
+        says(due() ? 'The baby is coming! Drive me to the hospital! Park by the door and walk me in.' : 'The hospital is on the map now. Park by the door and we walk in.', 6000);
+    }
+    let clinic = null, crossMat = null;
+    function dropClinic() { if (clinic) { game.scene.remove(clinic.board); clinic.board.geometry.dispose(); game.scene.remove(clinic.beam); clinic.beam.geometry.dispose(); clinic = null; } }
+    function keepClinic() {
+        const c = cityHere(), pl = hospitalOf(c);
+        if (!pl) { dropClinic(); return; }
+        if (!clinic || clinic.place !== pl) {
+            dropClinic();
+            if (!crossMat) crossMat = new THREE.MeshBasicMaterial({ map: Tex.textCanvas(640, 128, (k, w, h) => {
+                k.fillStyle = '#ffffff'; k.fillRect(0, 0, w, h); k.fillStyle = '#d81e2c';
+                [70, w - 70].forEach(x => { k.fillRect(x - 14, 24, 28, 80); k.fillRect(x - 40, 50, 80, 28); });
+                k.font = '800 72px sans-serif'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText('HOSPITAL', w / 2, h / 2 + 4);
+            }), side: THREE.DoubleSide });
+            const ox = Math.sin(pl.yaw), oz = Math.cos(pl.yaw);                  // (out from the wall, the way the door faces)
+            const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.4), crossMat);
+            board.position.set(pl.p.x + ox * 0.55, pl.p.y + 3.75, pl.p.z + oz * 0.55);   // (over the shop's own name board) board.rotation.y = pl.yaw; game.scene.add(board);
+            const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 34, 8), new THREE.MeshBasicMaterial({ color: 0xff3040, transparent: true, opacity: 0.55, depthWrite: false }));
+            beam.position.set(pl.p.x + ox * 1.2, pl.p.y + 22, pl.p.z + oz * 1.2); game.scene.add(beam);
+            clinic = { place: pl, board, beam };
+        }
+        clinic.beam.visible = together() && (due() || visitDue());
+    }
+    // the ward: she is in the bed with the baby, a doctor and a nurse beside her
+    function ward(place) {
+        const K = Places.kit, b = state.baby;
+        const room = K.startRoom(place, 8, 7, 3.1, 0xf2f6f8, 0xcfd8dc);
+        room.love = true;
+        room.solid(1.2, 0.55, 2.2, 0xffffff, 0, 0.28, -2.2); room.box(1.2, 0.9, 0.1, 0xb9c6cf, 0, 0.75, -3.3);   // the bed
+        room.box(1.1, 0.1, 1.2, 0x8fc7f2, 0, 0.6, -1.7);                     // its blanket
+        room.solid(0.5, 1.3, 0.4, 0xdfe6ea, 1.3, 0.65, -3.1); room.glow(0.4, 0.3, 0.05, 0x39e08a, 1.3, 1.15, -2.88);   // the monitor
+        room.solid(0.9, 0.5, 0.5, 0xe9eef1, -2.9, 0.25, -3.0);               // a cot for the baby
+        room.solid(1.6, 0.45, 0.6, 0x6f8fa8, 3.2, 0.23, 1.0);                // a bench for visitors
+        let her = null, held = false;
+        room.actions.push({ x: 1.1, z: -1.6, reach: 1.3,
+            get label() { return b.stage !== 'born' || held ? '' : 'HOLD YOUR BABY'; },
+            run: () => {
+                if (b.stage !== 'born' || held) return;
+                held = true; says('Careful with ' + (b.boy ? 'his' : 'her') + ' head. There. ' + (b.boy ? 'He' : 'She') + ' is looking at you!', 5000);
+                UI.toast('Pick a name on the LOVE button. The hospital puts it on the birth certificate.', 6000);
+                room.hint = 'Name the baby on the LOVE button. E at the door to leave.';
+            } });
+        room.hint = 'Go to the bed. E at the door to leave.';
+        room.tick = (dt) => { if (her) Peds.animate(her, dt, false); };
+        return K.finishRoom(room, () => {
+            her = makeHer(false); her.position.set(0, 0.25, -2.5); her.rotation.y = 0; Peds.sit(her); room.group.add(her);
+            const rug = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.42), new THREE.MeshLambertMaterial({ color: lin(b.boy ? 0x8fc7f2 : 0xffb3d1) }));
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), new THREE.MeshLambertMaterial({ color: lin(0xf0c9a8) }));
+            rug.position.set(0, 1.12, -2.05); rug.rotation.y = Math.PI / 2; head.position.set(0.26, 1.14, -2.05); room.group.add(rug); room.group.add(head);
+            K.stander(room, -1.3, -2.2, Math.PI / 2, Object.assign(Peds.lookFor('ward doctor'), { shirt: lin(0xffffff), pants: lin(0x2f6f9f) }), false);
+            K.stander(room, 1.5, -1.9, -Math.PI / 2, Object.assign(Peds.lookFor('ward nurse'), { woman: true, shirt: lin(0x4fb3a5), pants: lin(0x4fb3a5) }), false);
+        });
+    }
+    // Anybody can walk in at any time (the owner asked): the front hall, with a desk to ask at,
+    // seats with people waiting, a doctor who will look you over for a few coins, and a window
+    // onto the room where the new babies sleep.
+    const SEE_DOCTOR = 10;
+    function lobby(place) {
+        const K = Places.kit;
+        const room = K.startRoom(place, 12, 9, 3.2, 0xf2f6f8, 0xcfd8dc);
+        room.solid(3.4, 1.05, 0.8, 0xffffff, -3.2, 0.53, -3.4); room.box(3.4, 0.06, 0.9, 0xd81e2c, -3.2, 1.08, -3.4);   // the front desk, a red line on it
+        room.glow(2.6, 0.5, 0.05, 0xffffff, -3.2, 2.5, -4.42); room.glow(0.16, 0.44, 0.06, 0xd81e2c, -3.2, 2.5, -4.4); room.glow(0.44, 0.16, 0.06, 0xd81e2c, -3.2, 2.5, -4.4);   // a lit cross over it
+        [-1.2, 0, 1.2].forEach(dz => { room.solid(0.6, 0.45, 0.6, 0x4f8fb5, -5.2, 0.23, 1.2 + dz); room.solid(0.6, 0.45, 0.6, 0x4f8fb5, 5.2, 0.23, 1.2 + dz); });   // seats along both walls
+        room.solid(0.9, 0.4, 0.9, 0x8a6a48, 0, 0.2, 1.6); room.box(0.5, 0.04, 0.35, 0xff8fbf, 0, 0.42, 1.6);      // a low table with a magazine
+        room.solid(1.6, 0.6, 0.7, 0xe9eef1, 3.4, 0.3, -3.6); room.box(1.6, 0.08, 0.7, 0x8fc7f2, 3.4, 0.64, -3.6);  // the doctor's couch
+        room.glow(3.0, 1.2, 0.05, 0xbfe3ff, 0.9, 1.7, -4.42);               // the nursery window
+        [0, 0.9, 1.8].forEach(dx => { room.box(0.5, 0.3, 0.3, 0xffffff, dx, 1.25, -4.3); room.box(0.3, 0.12, 0.2, dx === 0.9 ? 0xffb3d1 : 0x8fc7f2, dx, 1.42, -4.3); });   // three cots in it
+        const DESK = ['Welcome to the hospital. Babies are born on the first floor.', 'Check-ups are 20 coins. The doctor is by the couch.', 'Please wash your hands. And no running!', 'Visiting time is all day. Are you here to see somebody?'];
+        const DOC = ['Say aaah. Very good. You are as healthy as a horse!', 'Your heart is strong. Do you eat your vegetables?', 'All fine. Drive carefully out there!', 'Nothing broken. Wear your seat belt.'];
+        let d = 0, k = 0;
+        room.actions.push({ x: -3.2, z: -2.4, reach: 1.2, label: 'ASK AT THE FRONT DESK', run: () => UI.toast('Front desk: "' + DESK[d++ % DESK.length] + '"', 4000) });
+        room.actions.push({ x: 3.4, z: -2.5, reach: 1.2, label: 'SEE THE DOCTOR · ' + SEE_DOCTOR + ' coins', run: () => {
+            if (Game.state.coins < SEE_DOCTOR) { UI.toast('Not enough coins.', 2500); return; }
+            Game.addCoins(-SEE_DOCTOR); UI.toast('Doctor: "' + DOC[k++ % DOC.length] + '"', 4000);
+        } });
+        room.actions.push({ x: 0.9, z: -3.6, reach: 1.0, label: 'LOOK AT THE NEW BABIES', run: () => UI.toast(fresh(['Three babies, fast asleep. One is sucking a thumb.', 'One of them yawns. So small!', 'A nurse tucks a blanket in and waves at you.']), 3500) });
+        room.hint = 'The front desk is on the left, the doctor on the right. E at the door to leave.';
+        return K.finishRoom(room, () => {
+            K.stander(room, -3.2, -4.0, 0, Object.assign(Peds.lookFor('desk nurse'), { woman: true, shirt: lin(0x4fb3a5), pants: lin(0x4fb3a5) }), false);
+            K.stander(room, 4.6, -3.0, -Math.PI / 2, Object.assign(Peds.lookFor('ward doctor'), { shirt: lin(0xffffff), pants: lin(0x2f6f9f) }), false);
+            K.stander(room, -5.2, 0, Math.PI / 2, Peds.lookFor('waiting 1'), true); K.stander(room, 5.2, 2.4, -Math.PI / 2, Peds.lookFor('waiting 2'), true);
+            if (state && together()) { const her = makeHer(false); her.position.set(-1.0, 0.1, 2.6); her.rotation.y = Math.PI; room.group.add(her); room.tick = (dt) => Peds.animate(her, dt, false); }
+        });
+    }
+    // on foot at the hospital's door
+    function hospitalPrompt(pos) {
+        if (!clinic || flat(clinic.place.p, pos) > 4.5) return null;
+        const walkIn = { label: 'GO INTO THE HOSPITAL', run: () => { Places.go(clinic.place, lobby(clinic.place)); UI.toast('Inside the hospital.', 3000); } };
+        if (!state || !together()) return walkIn;
+        const pl = clinic.place, b = state.baby, N = state.name.toUpperCase();
+        if (due()) return { label: 'TAKE ' + N + ' INTO THE HOSPITAL', run: () => M.baby('born', pl) };
+        if (visitDue()) return { label: (b.visits ? 'GO IN FOR THE ULTRASOUND · ' : 'GO IN FOR THE CHECK-UP · ') + VISIT + ' coins', run: () => {
+            if (Game.state.coins < VISIT) { UI.toast('Not enough coins.', 2500); return; }
+            cover('The doctor sees ' + state.name + '...', '#3f7fb5', 2600, () => { M.baby('visit', pl); if (window.SelfDrive && SelfDrive.pin && SelfDrive.pin.label === 'Hospital') SelfDrive.clearPin(); });
+        } };
+        return walkIn;
+    }
     function keepBaby(dt) {
         const b = state && state.baby; if (!b || !together()) return;
         if (b.stage === 'born' && b.name) {
@@ -776,7 +898,7 @@ window.Marry = (function () {
         if (b.stage !== 'expecting') return;
         const was = month(), full = b.t >= MONTH * MONTHS;
         b.t += dt;
-        if (!full && b.t >= MONTH * MONTHS) { store(); says('It is time! The baby is coming. Press GO TO THE HOSPITAL on the LOVE button!', 7000); }
+        if (!full && b.t >= MONTH * MONTHS) { store(); says('It is time! The baby is coming. Press LOVE, then DRIVE TO THE HOSPITAL!', 7000); }
         else if (month() !== was) { store(); says(fresh(['Month ' + month() + '. The baby is growing.', 'I felt the baby kick! Month ' + month() + '.', 'Month ' + month() + ' already. I am hungry all the time.']), 4000); }
     }
     // at home: the crib beside the table, with the baby in it once born
@@ -970,7 +1092,7 @@ window.Marry = (function () {
     function fresh(lines) { const other = lines.filter(l => l !== lastLine); lastLine = other[Math.floor(Math.random() * other.length)] || lines[0]; return lastLine; }
     // presents from the panel, and a game of rock paper scissors (the answers go into the chat log)
     const GIFTS = { chocolate: { name: 'chocolates', cost: 15, hearts: 1, says: 'Chocolates! My favourite. I will share. Maybe.' }, teddy: { name: 'a teddy bear', cost: 40, hearts: 1, says: 'A teddy! I am calling him Mr Wheels.' }, necklace: { name: 'a necklace', cost: 120, hearts: 2, says: 'Oh! It is beautiful. Help me put it on.' } };
-    const tell = (you, she) => { talks.push(['You', you], [state.name, she]); if (talks.length > 40) talks.splice(0, talks.length - 40); if (document.getElementById('love-modal').classList.contains('open')) M.render(); else says(she, 4000); };
+    const tell = (you, she) => { talks.push(['You', you], [state.name, she]); if (talks.length > 40) talks.splice(0, talks.length - 40); if (modal && modal.classList.contains('open')) M.render(); else says(she, 4000); };   // (the panel may never have been opened: the hospital door tells too)
     M.gift = function (g) {
         const G = GIFTS[g]; if (!state || !G || !together()) return;
         if (Game.state.coins < G.cost) { UI.toast('Not enough coins.', 2500); return; }
@@ -986,6 +1108,7 @@ window.Marry = (function () {
         tell(mine.charAt(0).toUpperCase() + mine.slice(1) + '!', hers.charAt(0).toUpperCase() + hers.slice(1) + '! ' + out + ' That is ' + score[0] + ' to you, ' + score[1] + ' to me.');
     };
     const ANSWERS = [
+        [/\b(hospital|doctor|check-?up|ultrasound)\b/, () => { const b = state.baby; if (b && (due() || visitDue())) { setTimeout(wayToHospital, 500); return 'Yes! I put the hospital on the map. Drive us there.'; } return b && b.stage === 'expecting' ? 'Not yet. I will tell you when it is time to go.' : 'We do not need the hospital now. I feel fine!'; }],
         [/\b(our baby|the baby|have a (baby|kid|child)|a kid|our (son|daughter|kid|child))\b/, () => { const b = state.baby; return !b ? 'A baby? I would love that. Press HAVE A BABY TOGETHER on the LOVE button.' : b.stage === 'expecting' ? 'Month ' + month() + ' of nine. I can not wait to meet the baby.' : b.stage === 'kid' ? b.name + ' is right here with us. Growing so fast!' : (b.name || 'The baby') + ' is at home in the crib. Shall we go and see ' + (b.boy ? 'him' : 'her') + '?'; }],
         [/\b(stop|pull over|i('?ll| will) drive|my turn)\b/, () => { if (M.driving()) { setTimeout(M.driveStop, 500); return 'Stopping.'; } return 'I am not driving, ' + pet() + '.'; }],
         [/\b(drift|slide)/, () => { setTimeout(() => M.driveMode('drift'), 300); return 'Ooh, yes!'; }],
@@ -1151,6 +1274,7 @@ window.Marry = (function () {
     // ---------- what E does (asked by places.js) ----------
     M.prompt = function (pos) {
         load();
+        const hp = hospitalPrompt(pos); if (hp) return hp;
         if (!state) {
             const w = chat && flat(chat.w.mesh.position, pos) < 4 ? chat.w : girlNear(pos);
             if (!w) return null;
@@ -1180,7 +1304,7 @@ window.Marry = (function () {
         }
         keepWaiting(dt);
         if (smooch) kissScene(dt); else keepPal(dt);
-        keepSeat(); keepHome(dt); keepDog(dt); keepBaby(dt); keepKid(dt); chatter(dt); keepDrive(dt);
+        keepSeat(); keepHome(dt); keepDog(dt); keepBaby(dt); keepKid(dt); keepClinic(); chatter(dt); keepDrive(dt);
     };
 
     // ---------- the panel ----------
@@ -1219,6 +1343,25 @@ window.Marry = (function () {
         if (together()) {
             h += btn('love-kiss', 'KISS ' + n.toUpperCase(), true, '#ff5fa2');
             h += btn('love-dance', 'DANCE WITH ' + n.toUpperCase(), true, '#b455d6');
+            {
+            const b = state.baby;
+            if (!b) h += btn('love-baby-start', 'HAVE A BABY TOGETHER', true, '#3f9f8a');
+            else if (b.stage === 'expecting') {
+                const m = month(), due = b.t >= MONTH * MONTHS;
+                h += '<p><b>' + n + ' is expecting a baby.</b> Month ' + m + ' of ' + MONTHS + ' (a month is a minute of play). Every town has a HOSPITAL with a white and red board: the buttons put it on the map, you drive there, park, get out (V) and walk her to the door. This is what a family really does:</p>';
+                h += tick(b.visits >= 1, 'A first check-up with the doctor, to see that mother and baby are well.');
+                if (b.visits === 0) h += btn('love-baby-visit', 'DRIVE TO THE HOSPITAL FOR THE CHECK-UP · ' + VISIT + ' coins', true);
+                h += tick(b.visits >= 2, 'The ultrasound about half way: a picture of the baby, and whether it is a boy or a girl.');
+                if (b.visits === 1) h += btn('love-baby-visit', m >= VISIT_AT[1] ? 'DRIVE TO THE HOSPITAL FOR THE ULTRASOUND · ' + VISIT + ' coins' : 'THE ULTRASOUND IS IN MONTH ' + VISIT_AT[1], m >= VISIT_AT[1]);
+                h += tick(b.crib, 'Get the house ready: a crib for the baby to sleep in.');
+                if (!b.crib) h += btn('love-baby-crib', 'BUY A CRIB · ' + CRIB + ' coins', coins >= CRIB);
+                h += tick(false, 'After nine months the baby is born at the hospital, with a doctor and nurses helping.');
+                h += btn('love-baby-born', due ? (b.visits >= 2 && b.crib ? 'IT IS TIME! DRIVE ' + n.toUpperCase() + ' TO THE HOSPITAL' : 'IT IS TIME! FINISH THE LIST FIRST') : 'THE BABY COMES IN MONTH ' + MONTHS, due && b.visits >= 2 && b.crib, '#3f7fb5');
+            } else if (!b.name) {
+                h += '<p><b>Your baby ' + (b.boy ? 'boy' : 'girl') + ' is born!</b> The hospital needs a name for the birth certificate:</p><p style="display:flex;gap:6px"><input id="love-babyname" maxlength="14" placeholder="Type a name, or leave it to ' + n + '" style="flex:1;padding:8px;border-radius:8px;border:0;font-size:15px"><button class="toggle-btn" id="love-baby-name" style="background:#3f9f8a;color:#fff">NAME THE BABY</button></p>';
+            } else if (b.stage === 'kid') h += '<p>Your ' + (b.boy ? 'son' : 'daughter') + ' <b>' + esc(b.name) + '</b> is a big kid now: ' + (b.boy ? 'he' : 'she') + ' walks with you, rides in the back seat, and plays with you at home.</p>';
+            else h += '<p>Your ' + (b.boy ? 'son' : 'daughter') + ' <b>' + esc(b.name) + '</b> is in the crib at home. ' + (b.boy ? 'He' : 'She') + ' will grow into a kid after about ' + Math.max(1, Math.ceil((GROW - (b.age || 0)) / 60)) + ' more minutes of play. Go and feed, rock and play with ' + (b.boy ? 'him' : 'her') + '.</p>';
+            }
             const dr = M.driving(), pin = window.SelfDrive && SelfDrive.pin;
             h += '<p style="margin:8px 0 4px"><b>' + n + ' drives your car.</b> ' + (dr ? 'She is driving now. Touch the wheel to take over.' : 'Be in the car, then:') + '</p><p>';
             const small = (id, text, ok) => '<button class="toggle-btn" id="' + id + '" style="margin:3px;background:' + (ok ? '#1b4fd6' : '#39404d') + ';color:#fff"' + (ok ? '' : ' disabled') + '>' + text + '</button>';
@@ -1231,25 +1374,6 @@ window.Marry = (function () {
             h += '<div style="display:flex;gap:12px;align-items:center;margin:4px 0 8px"><div style="display:grid;grid-template-columns:repeat(3,40px);gap:4px">' + board.map((c, i) => '<button class="toggle-btn" id="love-ttt-' + i + '" style="width:40px;height:40px;padding:0;font-size:20px;font-weight:800;background:#16263a;color:' + (c === 'X' ? '#7dc4ff' : '#ff8fbf') + '">' + c + '</button>').join('') + '</div><span style="color:#9fb3c8">Tic-tac-toe: you are X.' + (ttt && ttt.over ? ' Press a square for a new game.' : '') + '</span></div>';
             h += '<div id="love-log" style="background:#0b1420;border-radius:8px;padding:8px 10px;height:120px;overflow:auto;font-size:14px">' + logHtml() + '</div>';
             h += '<p style="display:flex;gap:6px;margin-top:6px"><input id="love-text" maxlength="120" placeholder="Say anything to ' + n + '..." style="flex:1;padding:8px;border-radius:8px;border:0;font-size:15px"><button class="toggle-btn" id="love-say" style="background:#d6337a;color:#fff">SAY</button></p>';
-        }
-        if (together()) {
-            const b = state.baby;
-            if (!b) h += btn('love-baby-start', 'HAVE A BABY TOGETHER', true, '#3f9f8a');
-            else if (b.stage === 'expecting') {
-                const m = month(), due = b.t >= MONTH * MONTHS;
-                h += '<p><b>' + n + ' is expecting a baby.</b> Month ' + m + ' of ' + MONTHS + ' (a month is a minute of play). This is what a family really does:</p>';
-                h += tick(b.visits >= 1, 'A first check-up with the doctor, to see that mother and baby are well.');
-                if (b.visits === 0) h += btn('love-baby-visit', 'GO TO THE CHECK-UP · ' + VISIT + ' coins', coins >= VISIT);
-                h += tick(b.visits >= 2, 'The ultrasound about half way: a picture of the baby, and whether it is a boy or a girl.');
-                if (b.visits === 1) h += btn('love-baby-visit', m >= VISIT_AT[1] ? 'GO TO THE ULTRASOUND · ' + VISIT + ' coins' : 'THE ULTRASOUND IS IN MONTH ' + VISIT_AT[1], m >= VISIT_AT[1] && coins >= VISIT);
-                h += tick(b.crib, 'Get the house ready: a crib for the baby to sleep in.');
-                if (!b.crib) h += btn('love-baby-crib', 'BUY A CRIB · ' + CRIB + ' coins', coins >= CRIB);
-                h += tick(false, 'After nine months the baby is born at the hospital, with a doctor and nurses helping.');
-                h += btn('love-baby-born', due ? (b.visits >= 2 && b.crib ? 'IT IS TIME! GO TO THE HOSPITAL' : 'IT IS TIME! FINISH THE LIST FIRST') : 'THE BABY COMES IN MONTH ' + MONTHS, due && b.visits >= 2 && b.crib, '#3f7fb5');
-            } else if (!b.name) {
-                h += '<p><b>Your baby ' + (b.boy ? 'boy' : 'girl') + ' is born!</b> The hospital needs a name for the birth certificate:</p><p style="display:flex;gap:6px"><input id="love-babyname" maxlength="14" placeholder="Type a name, or leave it to ' + n + '" style="flex:1;padding:8px;border-radius:8px;border:0;font-size:15px"><button class="toggle-btn" id="love-baby-name" style="background:#3f9f8a;color:#fff">NAME THE BABY</button></p>';
-            } else if (b.stage === 'kid') h += '<p>Your ' + (b.boy ? 'son' : 'daughter') + ' <b>' + esc(b.name) + '</b> is a big kid now: ' + (b.boy ? 'he' : 'she') + ' walks with you, rides in the back seat, and plays with you at home.</p>';
-            else h += '<p>Your ' + (b.boy ? 'son' : 'daughter') + ' <b>' + esc(b.name) + '</b> is in the crib at home. ' + (b.boy ? 'He' : 'She') + ' will grow into a kid after about ' + Math.max(1, Math.ceil((GROW - (b.age || 0)) / 60)) + ' more minutes of play. Go and feed, rock and play with ' + (b.boy ? 'him' : 'her') + '.</p>';
         }
         if (state.stage === 'engaged') {
             h += '<p><b>Planning the wedding.</b> This is what people really do to get married:</p>';
