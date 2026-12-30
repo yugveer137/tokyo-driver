@@ -751,7 +751,7 @@ window.Marry = (function () {
     const allKids = () => !state ? [] : (state.kids || []).concat(state.baby && state.baby.stage === 'kid' ? [state.baby] : []);
     function makeKid(b, i) {
         const g = new THREE.Group();
-        const m = Peds.person(Object.assign(Peds.lookFor(b.name || 'kid'), { woman: !b.boy, shirt: lin(KID_SHIRTS[(i || 0) % 5]), pants: lin(b.boy ? 0x2a3550 : 0x7a3fb0) }));
+        const m = Peds.person(Object.assign(Peds.lookFor(b.name || 'kid'), { woman: !b.boy, shirt: lin(kidOutfit().shirt != null ? kidOutfit().shirt : KID_SHIRTS[(i || 0) % 5]), pants: lin(kidOutfit().pants != null ? kidOutfit().pants : b.boy ? 0x2a3550 : 0x7a3fb0) }));
         m.scale.multiplyScalar(0.62); g.add(m); g.userData.p = m; g.userData.keep = true;
         return g;
     }
@@ -759,7 +759,7 @@ window.Marry = (function () {
     let brood = [], kidSaid = 40;
     function dropBrood() { brood.forEach(freeKid); brood = []; }
     function keepKid(dt) {
-        const kids = together() ? allKids() : [], W = window.Walk;
+        const kids = together() ? kidsHere() : [], W = window.Walk;
         if (!kids.length) { dropBrood(); return; }
         // in the car: a word from the back seat now and then
         if (W && !W.active && !Places.inside && Math.abs(Car.mph) > 20 && (kidSaid -= dt) < 0) { kidSaid = (70 + Math.random() * 60) / Math.sqrt(kids.length); UI.toast(kids[Math.floor(Math.random() * kids.length)].name + ', from the back seat: "' + fresh(KID_SAYS) + '"', 3500); }
@@ -818,7 +818,8 @@ window.Marry = (function () {
             }), side: THREE.DoubleSide });
             const ox = Math.sin(pl.yaw), oz = Math.cos(pl.yaw);                  // (out from the wall, the way the door faces)
             const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.4), crossMat);
-            board.position.set(pl.p.x + ox * 0.55, pl.p.y + 3.75, pl.p.z + oz * 0.55);   // (over the shop's own name board) board.rotation.y = pl.yaw; game.scene.add(board);
+            board.position.set(pl.p.x + ox * 0.55, pl.p.y + 3.75, pl.p.z + oz * 0.55);   // (over the shop's own name board)
+            board.rotation.y = pl.yaw; game.scene.add(board);
             const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 34, 8), new THREE.MeshBasicMaterial({ color: 0xff3040, transparent: true, opacity: 0.55, depthWrite: false }));
             beam.position.set(pl.p.x + ox * 1.2, pl.p.y + 22, pl.p.z + oz * 1.2); game.scene.add(beam);
             clinic = { place: pl, board, beam };
@@ -936,8 +937,8 @@ window.Marry = (function () {
     // at home: the crib beside the table, with the baby in it once born
     const CRIB_AT = { x: 1.9, z: 1.25 };
     function babyAtHome(room) {
-        const b = state.baby || {}, kids = allKids();
-        if (!(b.crib || kids.length) || room.crib || room.pool || room.herSpot) return;
+        const b = state.baby || {}, kids = kidsHere();
+        if (!(b.crib || allKids().length) || room.crib || room.pool || room.herSpot) return;
         room.crib = true;
         const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: lin(0xf3efe6) });
         const part = (w, h, d, x, y, z, m) => { const k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || wood); k.position.set(x, y, z); g.add(k); return k; };
@@ -976,6 +977,203 @@ window.Marry = (function () {
                 if (k++ % 4 === 3) says(fresh(['You are such a good dad.', 'Look how ' + (b.boy ? 'he' : 'she') + ' smiles at you.', 'I think ' + (b.boy ? 'he' : 'she') + ' knows your voice.']) + (gladAgain('baby') ? '  ' + hearts() : ''), 4000);
             } });
     }
+
+    // ---------- more for the kids: outfits, school, the playground, a family flight ----------
+    // (the owner picked all four, Dec 30 2026)
+    // Outfits: CHANGE THE KIDS' CLOTHES on the panel. A green screen covers the picture while
+    // they change, as the pink one does for her, and all the kids come back in the next outfit.
+    const KID_OUTFITS = [{ name: 'their own clothes' }, { name: 'pyjamas', shirt: 0x9fc4ea, pants: 0x9fc4ea }, { name: 'school uniforms', shirt: 0xf4f4f0, pants: 0x1f2f5a },
+        { name: 'superhero costumes', shirt: 0xe01f1f, pants: 0x1f3fd0 }, { name: 'football kits', shirt: 0x1f9a3f, pants: 0xffffff }, { name: 'yellow raincoats', shirt: 0xffd21e, pants: 0x2a3550 },
+        { name: 'party clothes', shirt: 0x7a2fb8, pants: 0x1a1a1f }, { name: 'astronaut suits', shirt: 0xf2f2f2, pants: 0xf2f2f2 }];
+    const kidOutfit = () => KID_OUTFITS[((state && state.kidOutfit) || 0) % KID_OUTFITS.length];
+    const kidsHere = () => (state && state.school) ? [] : allKids();        // (the kids who are with you: none while they are at school)
+    const listOf = (ks) => ks.map(k => k.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    M.kidClothes = function () {
+        if (!state || !kidsHere().length) return;
+        UI.closeModals();
+        cover('The kids are changing...', '#3fae5a', 2600, () => {
+            state.kidOutfit = ((state.kidOutfit || 0) + 1) % KID_OUTFITS.length; store();
+            dropBrood();
+            // in a room they are made again where they stand
+            const r = Places.inside && Places.inside.room, kids = kidsHere();
+            if (r && r.kids) r.kids = r.kids.map((old, i) => {
+                const k = makeKid(kids[i], i), par = old.parent;
+                k.position.copy(old.position); k.rotation.copy(old.rotation); k.scale.copy(old.scale);
+                freeKid(old); if (par) par.add(k);
+                if (par && par !== r.group) Peds.sit(k.userData.p);      // (the one on the swing sits down again)
+                return k;
+            });
+            UI.toast('Ta-da! The kids are in ' + kidOutfit().name + '.', 4000);
+        });
+    };
+    // A school and a playground in every city and town: like the hospital they are two of the
+    // town's own shop doors, the two nearest the hospital, with a board over the door while the
+    // town is built. The panel only sets them as the address; things are done at the door, on foot.
+    function townDoor(c, n) {
+        const hosp = hospitalOf(c); if (!hosp) return null;
+        const key = 'loveDoor' + n;
+        if (c[key] && c.places.indexOf(c[key]) >= 0) return c[key];
+        const shops = c.places.filter(pl => pl.kind === 'shop' && pl !== hosp && !(window.Job && Job.owns(pl)));
+        shops.sort((a, b) => flat(a.p, hosp.p) - flat(b.p, hosp.p));
+        return (c[key] = shops[n] || null);
+    }
+    const boards = {}, boardMats = {};
+    function dropBoard(k) { const b = boards[k]; if (b) { game.scene.remove(b.board); b.board.geometry.dispose(); game.scene.remove(b.beam); b.beam.geometry.dispose(); delete boards[k]; } }
+    function keepBoard(k, pl, text, back, ink, lit) {
+        if (!pl) { dropBoard(k); return; }
+        if (!boards[k] || boards[k].place !== pl) {
+            dropBoard(k);
+            if (!boardMats[k]) boardMats[k] = new THREE.MeshBasicMaterial({ map: Tex.textCanvas(640, 128, (c, w, h) => {
+                c.fillStyle = back; c.fillRect(0, 0, w, h); c.fillStyle = ink;
+                c.font = '800 72px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, h / 2 + 4);
+            }), side: THREE.DoubleSide });
+            const ox = Math.sin(pl.yaw), oz = Math.cos(pl.yaw);
+            const board = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.4), boardMats[k]);
+            board.position.set(pl.p.x + ox * 0.55, pl.p.y + 3.75, pl.p.z + oz * 0.55); board.rotation.y = pl.yaw; game.scene.add(board);
+            const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 34, 8), new THREE.MeshBasicMaterial({ color: 0xffd21e, transparent: true, opacity: 0.55, depthWrite: false }));
+            beam.position.set(pl.p.x + ox * 1.2, pl.p.y + 22, pl.p.z + oz * 1.2); game.scene.add(beam);
+            boards[k] = { place: pl, board, beam };
+        }
+        boards[k].beam.visible = lit;
+    }
+    // School: drop the kids at the door, and two minutes of play later school is out and you
+    // pick them up (at any town's school). Meanwhile they are not with you. `state.school` =
+    // { left: seconds until school is out }.
+    const SCHOOL_TIME = 120;
+    const LEARNT = ['painted a racing car', 'learnt the seven times table', 'grew a bean in a cup', 'read a whole book', 'built a volcano that really fizzed', 'scored two goals at break', 'learnt where the Golden Gate Bridge is'];
+    function keepTown(dt) {
+        const c = cityHere(), s = state && state.school;
+        if (s && s.left > 0) {
+            const was = Math.floor(s.left / 20); s.left -= dt;
+            if (s.left <= 0) { store(); UI.toast('School is out! Go and pick the kids up at a SCHOOL.', 6000); }
+            else if (Math.floor(s.left / 20) !== was) store();
+        }
+        keepBoard('school', townDoor(c, 0), 'SCHOOL', '#ffd21e', '#1f2f5a', !!(s && s.left <= 0));
+        keepBoard('park', townDoor(c, 1), 'PLAYGROUND', '#3fae5a', '#ffffff', false);
+    }
+    M.town = function (n) {
+        const pl = townDoor(cityHere(), n), what = n ? 'Playground' : 'School';
+        if (!pl) { UI.toast('Drive into a city or a town first: every one has a ' + what.toLowerCase() + '.', 4000); return; }
+        if (window.SelfDrive) SelfDrive.setPin(pl.p.clone(), what, true);
+        UI.closeModals();
+        says('The ' + what.toLowerCase() + ' is on the map now. Park by the door and we walk in.', 5000);
+    };
+    const unpin = (label) => { if (window.SelfDrive && SelfDrive.pin && SelfDrive.pin.label === label) SelfDrive.clearPin(); };
+    function townPrompt(pos) {
+        const pk = boards.park, sc = boards.school;
+        if (pk && flat(pk.place.p, pos) < 4.5) return { label: 'GO INTO THE PLAYGROUND', run: () => { unpin('Playground'); Places.go(pk.place, park(pk.place)); UI.toast('In the playground.', 3000); } };
+        if (!sc || flat(sc.place.p, pos) > 4.5) return null;
+        const kids = state && together() ? allKids() : [], s = state && state.school;
+        if (!kids.length) return { label: 'LOOK IN AT THE SCHOOL', run: () => UI.toast(fresh(['A class is singing the alphabet song.', 'Kids are painting. One has blue hands.', 'The teacher waves at you through the window.']), 3500) };
+        if (!s) return { label: 'DROP THE KIDS AT SCHOOL', run: () => {
+            state.school = { left: SCHOOL_TIME }; store(); dropBrood(); unpin('School');
+            UI.toast(listOf(kids) + (kids.length > 1 ? ' run' : ' runs') + ' in. "Bye, Dad!" School is out in two minutes.', 5000);
+            says(fresh(['They grow up so fast.', 'A bit of quiet! What shall we do?', 'Do not forget to pick them up!']), 4000);
+        } };
+        if (s.left > 0) return { label: 'SCHOOL IS OUT IN ' + Math.ceil(s.left / 60) + ' MIN', run: () => UI.toast('The kids are still in class. Come back when school is out.', 3500) };
+        return { label: 'PICK UP THE KIDS', run: () => {
+            state.school = null; const glad = gladAgain('school'); store(); unpin('School');
+            const k = kids[Math.floor(Math.random() * kids.length)];
+            UI.toast(listOf(kids) + (kids.length > 1 ? ' come' : ' comes') + ' running out. ' + k.name + ': "Dad! Today I ' + fresh(LEARNT) + '!"', 6000);
+            says('There they are! How was school?' + (glad ? '  ' + hearts() : ''), 4000);
+        } };
+    }
+    // The playground: a lawn with a swing, a slide and a sand pit, built behind its door like a
+    // room (blue walls for the sky). The kids who are with you are there, and take turns: you
+    // push one on the swing, watch one come down the slide, build a sand castle. She watches from
+    // the bench and the dog comes too. With no kids you can try the things yourself.
+    function park(place) {
+        const K = Places.kit, kids = state && together() ? kidsHere() : [];
+        const room = K.startRoom(place, 14, 12, 5, 0x8fd0ff, 0x4fae4a);
+        room.love = true;
+        [-5.6, -2.4].forEach(x => room.solid(0.14, 2.5, 0.14, 0xd9463a, x, 1.25, -3.2)); room.box(3.4, 0.12, 0.12, 0xd9463a, -4, 2.5, -3.2);   // the swing's frame
+        room.solid(1.0, 1.5, 1.0, 0x2f7fe0, 4, 0.75, -4.2);                  // the slide's tower
+        [0.3, 0.6, 0.9, 1.2].forEach(y => room.box(0.6, 0.05, 0.08, 0xf2f2f2, 4, y, -4.76));
+        room.box(2.6, 0.12, 2.6, 0xe8d28a, 2.5, 0.07, 1.6);                  // the sand pit
+        room.solid(1.8, 0.45, 0.5, 0x8a6a48, -5.6, 0.23, 2.6);               // a bench
+        [[-6.2, -5], [6.2, -5.2], [6.3, 3.6]].forEach(([x, z]) => { room.solid(0.3, 2.2, 0.3, 0x6b4a2f, x, 1.1, z); room.box(1.6, 1.4, 1.6, 0x2f8a3f, x, 2.8, z); });   // trees
+        const SPOTS = [[-3.2, -1.2], [1.6, 0.2], [3.0, -1.0], [-1.2, 0.8], [0.6, -2.2]];
+        const TOP = [4, 1.5, -3.6], FOOT = [4, 0.1, -1.3];
+        let swing = null, other = null, her = null, dog = null, t = 0, turn = 0, rider = -1, amp = 0, pushes = 0, sliding = null, castles = [];
+        const who = () => kids[turn % kids.length];
+        const stand = (i) => { const k = room.kids[i]; room.group.add(k); k.position.set(SPOTS[i][0], 0.1, SPOTS[i][1]); k.rotation.set(0, 0.5 * i, 0); };
+        const glad = () => { if (gladAgain('park')) says(fresh(['Look how happy they are.', 'I love days like this.', 'We should come here more.']) + '  ' + hearts(), 4000); };
+        room.actions.push({ x: -4, z: -1.9, reach: 1.3,
+            get label() { return kids.length ? 'PUSH ' + who().name.toUpperCase() + ' ON THE SWING' : 'HAVE A SWING'; },
+            run: () => {
+                if (!kids.length) { amp = 0.5; UI.toast('You swing up high. You can see the whole playground!', 3000); return; }
+                const i = turn % kids.length;
+                if (sliding && sliding.i === i) return;
+                if (rider !== i) {                                           // this one gets on, the last one gets off
+                    if (rider >= 0) stand(rider);
+                    rider = i; const k = room.kids[i]; swing.add(k); k.position.set(0, -2.5, 0); k.rotation.set(0, 0, 0); Peds.sit(k.userData.p);
+                }
+                amp = Math.min(0.75, amp + 0.35);
+                UI.toast(kids[i].name + ': "' + fresh(['Higher, Dad! Higher!', 'Wheee!', 'I can see our car!', 'Again! Again!']) + '"', 2600);
+                if (++pushes % 3 === 0) { turn++; glad(); }
+            } });
+        room.actions.push({ x: 4, z: -0.5, reach: 1.3,
+            get label() { return kids.length ? 'WATCH ' + who().name.toUpperCase() + ' GO DOWN THE SLIDE' : 'GO DOWN THE SLIDE'; },
+            run: () => {
+                if (!kids.length) { UI.toast('Whoosh! You are a bit big for it, but it is fun.', 3000); return; }
+                if (sliding) return;
+                const i = turn % kids.length;
+                if (rider === i) { rider = -1; amp = 0; }
+                room.group.add(room.kids[i]); room.kids[i].rotation.set(0, 0, 0);
+                sliding = { i, t: 0 }; turn++;
+            } });
+        room.actions.push({ x: 2.5, z: 2.9, reach: 1.2,
+            get label() { return kids.length ? 'BUILD A SAND CASTLE WITH ' + who().name.toUpperCase() : 'BUILD A SAND CASTLE'; },
+            run: () => {
+                if (castles.length >= 4) { castles.forEach(c => { room.group.remove(c); c.geometry.dispose(); }); castles = []; UI.toast(kids.length ? who().name + ' jumps on it. Splat! "Let us build a bigger one!"' : 'You flatten the sand to start again.', 3200); return; }
+                const n = castles.length, c = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3 + n * 0.12, 0.34), new THREE.MeshLambertMaterial({ color: lin(0xc9ae62) }));
+                c.position.set(2.0 + (n % 2) * 0.9, 0.13 + (0.3 + n * 0.12) / 2, 1.2 + Math.floor(n / 2) * 0.8); room.group.add(c); castles.push(c);
+                UI.toast(['One tower.', 'Two towers and a wall.', 'Three towers! It needs a flag.', 'A whole castle, with a moat.'][n], 2600);
+                if (n === 3) { turn++; glad(); }
+            } });
+        if (state && state.dog) room.actions.push({ x: -1.5, z: 3.4, reach: 1.0, label: 'THROW THE BALL FOR ' + state.dog.name.toUpperCase(),
+            run: () => UI.toast(state.dog.name + ' ' + fresh(['races after the ball and brings it back, tail going.', 'jumps and catches it in the air!', 'runs right through the sand pit. Sand everywhere.']), 3200) });
+        room.hint = 'The swing is on the left, the slide on the right, the sand pit in front. E at the door to leave.';
+        room.tick = (dt) => {
+            t += dt; amp *= Math.exp(-dt * 0.22);
+            if (swing) { swing.rotation.x = Math.sin(t * 2.4) * amp; other.rotation.x = Math.sin(t * 1.7) * 0.06; }
+            if (sliding) {
+                const k = room.kids[sliding.i]; sliding.t += dt / 1.3;
+                const f = Math.min(1, sliding.t);
+                k.position.set(TOP[0], TOP[1] + (FOOT[1] - TOP[1]) * f, TOP[2] + (FOOT[2] - TOP[2]) * f);
+                if (f >= 1) { UI.toast(kids[sliding.i].name + ': "' + fresh(['Wheee!', 'That was so fast!', 'Did you see me, Dad?']) + '"', 2600); stand(sliding.i); sliding = null; }
+            }
+            (room.kids || []).forEach((k, i) => { if (i !== rider) Peds.animate(k.userData.p, dt, false); });
+            if (her) Peds.animate(her, dt, false);
+            if (dog) moveDog(dog, dt, false);
+        };
+        return K.finishRoom(room, () => {
+            const red = new THREE.MeshLambertMaterial({ color: lin(0xd9463a) }), grey = new THREE.MeshLambertMaterial({ color: lin(0x4a5160) });
+            const hang = (x) => {                                            // a swing: two ropes and a seat, turning about the top bar
+                const g = new THREE.Group(); g.position.set(x, 2.5, -3.2);
+                [-0.22, 0.22].forEach(dx => { const r = new THREE.Mesh(new THREE.BoxGeometry(0.03, 2, 0.03), grey); r.position.set(dx, -1, 0); g.add(r); });
+                const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.22), red); seat.position.y = -2; g.add(seat);
+                room.group.add(g); return g;
+            };
+            swing = hang(-4.7); other = hang(-3.3);
+            const chute = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 2.75), new THREE.MeshLambertMaterial({ color: lin(0xffc21e) }));
+            chute.position.set(4, 0.72, -2.45); chute.rotation.x = 0.55; room.group.add(chute);
+            room.kids = kids.map((c, i) => makeKid(c, i)); room.kids.forEach((k, i) => stand(i));
+            if (state && together()) { her = makeHer(false); her.position.set(-4.4, 0.1, 2.4); her.rotation.y = Math.PI * 0.8; room.group.add(her); }
+            if (state && state.dog) { dog = makeDog(); dog.position.set(-1.5, 0.1, 2.6); dog.rotation.y = 2.4; room.group.add(dog); }
+        });
+    }
+    // A family flight: on a plane she and the kids who are with you sit in the seats beside
+    // yours (places.js `plane` asks for them, each a function that makes one of them).
+    M.family = function () {
+        load(); if (!state || !together()) return [];
+        return [() => makeHer(false)].concat(kidsHere().map((c, i) => () => makeKid(c, i)));
+    };
+    M.onPlane = function () {
+        const kids = kidsHere();
+        says(fresh(['I love flying with you. Hold my hand for the take-off.', 'Our first row all to ourselves!', 'Wake me when the meal comes.']), 4500);
+        if (kids.length) setTimeout(() => UI.toast(kids[Math.floor(Math.random() * kids.length)].name + ': "' + fresh(['Are we flying yet?', 'Can I have the window?', 'The cars look like ants!', 'I want the cookie from your meal.']) + '"', 4000), 6000);
+    };
 
     // ---------- tic-tac-toe ----------
     // Noughts and crosses against her on the LOVE panel: you are X. She takes a win when she sees
@@ -1308,7 +1506,7 @@ window.Marry = (function () {
     // ---------- what E does (asked by places.js) ----------
     M.prompt = function (pos) {
         load();
-        const hp = hospitalPrompt(pos); if (hp) return hp;
+        const hp = hospitalPrompt(pos) || townPrompt(pos); if (hp) return hp;
         if (!state) {
             const w = chat && flat(chat.w.mesh.position, pos) < 4 ? chat.w : girlNear(pos);
             if (!w) return null;
@@ -1338,7 +1536,7 @@ window.Marry = (function () {
         }
         keepWaiting(dt);
         if (smooch) kissScene(dt); else keepPal(dt);
-        keepSeat(); keepHome(dt); keepDog(dt); keepBaby(dt); keepKid(dt); keepClinic(); chatter(dt); keepDrive(dt);
+        keepSeat(); keepHome(dt); keepDog(dt); keepBaby(dt); keepKid(dt); keepClinic(); keepTown(dt); chatter(dt); keepDrive(dt);
     };
 
     // ---------- the panel ----------
@@ -1350,7 +1548,7 @@ window.Marry = (function () {
         modal.querySelector('#love-close').onclick = () => modal.classList.remove('open');
         const body = modal.querySelector('#love-body');
         const send = () => { const box = body.querySelector('#love-text'); if (box && box.value.trim()) { M.talk(box.value); box.value = ''; box.focus(); } };
-        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-dance') M.dance(); else if (id === 'love-dog') M.adoptDog(); else if (id.indexOf('love-baby-') === 0) M.baby(id.slice(10)); else if (id.indexOf('love-ttt-') === 0) M.ttt(+id.slice(9)); else if (id === 'love-say') send(); else if (id.indexOf('love-mode-') === 0) { M.driveMode(id.slice(10)); M.render(); } else if (id.indexOf('love-rps-') === 0) { M.rps(id.slice(9)); } else if (id.indexOf('love-gift-') === 0) { M.gift(id.slice(10)); } else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
+        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-dance') M.dance(); else if (id === 'love-dog') M.adoptDog(); else if (id === 'love-school') M.town(0); else if (id === 'love-park') M.town(1); else if (id === 'love-kidclothes') M.kidClothes(); else if (id.indexOf('love-baby-') === 0) M.baby(id.slice(10)); else if (id.indexOf('love-ttt-') === 0) M.ttt(+id.slice(9)); else if (id === 'love-say') send(); else if (id.indexOf('love-mode-') === 0) { M.driveMode(id.slice(10)); M.render(); } else if (id.indexOf('love-rps-') === 0) { M.rps(id.slice(9)); } else if (id.indexOf('love-gift-') === 0) { M.gift(id.slice(10)); } else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
         body.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'love-babyname') { e.stopPropagation(); if (e.key === 'Enter') M.baby('name'); } if (e.target && e.target.id === 'love-text') { e.stopPropagation(); if (e.key === 'Enter') send(); } });
     }
     M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); const log = modal.querySelector('#love-log'); if (log) log.scrollTop = log.scrollHeight; };
@@ -1380,6 +1578,13 @@ window.Marry = (function () {
             {
             const b = state.baby;
             if (state.kids && state.kids.length) h += '<p>Your kids: <b>' + allKids().map(c => esc(c.name)).join(', ') + '</b> (' + allKids().length + ' of ' + MAX_KIDS + ').</p>';
+            if (allKids().length) {
+                const sc = state.school;
+                if (sc && sc.left > 0) h += '<p>The kids are at school. School is out in about ' + Math.ceil(sc.left / 60) + ' min.</p>';
+                else h += btn('love-school', sc ? 'SCHOOL IS OUT: DRIVE TO THE SCHOOL' : 'DRIVE THE KIDS TO SCHOOL', true, '#c79a00');
+                if (!sc) h += btn('love-kidclothes', "CHANGE THE KIDS' CLOTHES · now: " + kidOutfit().name, true, '#3fae5a');
+                h += btn('love-park', 'DRIVE TO THE PLAYGROUND', true, '#3fae5a');
+            }
             if (!b) h += btn('love-baby-start', 'HAVE A BABY TOGETHER', true, '#3f9f8a');
             else if (b.stage === 'expecting') {
                 const m = month(), due = b.t >= MONTH * MONTHS;

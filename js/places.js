@@ -1181,13 +1181,15 @@ window.Places = (function () {
         for (let r = 3; r <= 29; r++) rows.push({ row: r, z: r <= 7 ? 9.8 - (r - 3) * 0.86 : 5.5 - (r - 8) * 0.79, xs: [-1.51, -1.01, -0.51, 0.51, 1.01, 1.51], w: 0.48, color: r <= 7 ? 0x23406e : 0x2b3a55, block: 0.31 });
         const mine = work ? null : rows.find(q => q.row === parseInt(t.seat, 10)), myX = mine ? mine.xs[0] : 0, myZ = mine ? mine.z : 0;
         const sitting = [];
+        // your wife and kids fly with you, in the seats beside yours (marry.js)
+        const fam = !work && mine && window.Marry ? Marry.family().slice(0, mine.xs.length - 1) : [];
         rows.forEach(q => q.xs.forEach((x, i) => {
             room.box(q.w, 0.14, 0.5, q.color, x, 0.46, q.z);                                 // the cushion
             room.box(q.w, q.first ? 0.66 : 0.6, 0.1, q.color, x, q.first ? 0.83 : 0.8, q.z - 0.28);   // the back
             room.box(q.w * 0.8, 0.12, 0.11, q.first ? 0xd9d6cf : 0xe8eef6, x, q.first ? 1.1 : 1.05, q.z - 0.28);   // the cover on the headrest
             room.box(q.w, 0.38, 0.4, 0x23272e, x, 0.2, q.z - 0.02);                          // the legs and the frame
             room.glow(q.first ? 0.3 : 0.22, q.first ? 0.18 : 0.14, 0.02, 0x2b5fa8, x, 0.88, q.z - 0.34);   // the screen on the back
-            if (!(q === mine && i === 0) && (q.row * 7 + i * 3) % 5 < (work ? 3 : 2)) sitting.push([x, q.z, q.row]);
+            if (!(q === mine && i <= fam.length) && (q.row * 7 + i * 3) % 5 < (work ? 3 : 2)) sitting.push([x, q.z, q.row]);
         }));
         // armrests between the seats and at the ends of each block of three or two
         rows.forEach(q => [-1, 1].forEach(s => {
@@ -1221,6 +1223,7 @@ window.Places = (function () {
                 room.eye = 1.22;                                                         // (sitting: your eyes come down)
                 Airport.depart(Walk.pos);
                 say('Seat belt on. The plane is taking off!');
+                if (fam.length) Marry.onPlane();
             } else if (served && !ate) {
                 ate = true; if (tray) { room.group.remove(tray); tray = null; }
                 if (Airport.flight) Airport.flight.ate = true;
@@ -1244,6 +1247,7 @@ window.Places = (function () {
         const job = work ? hostess(room, sitting, say) : null;
         const r = finishRoom(room, () => {
             sitting.forEach(([x, z], i) => stander(room, x, z + 0.05, 0, Peds.lookFor('passenger ' + i), true));
+            fam.forEach((make, i) => { const g = make(), kid = !!g.userData.p; g.position.set(mine.xs[i + 1], kid ? 0 : -0.3, myZ + 0.05); Peds.sit(g.userData.p || g); room.group.add(g); });
             if (!work) crew = stander(room, 0, 14.9, Math.PI, { shirt: 0x061a40, pants: 0x05080f, woman: true });   // (United's crew in navy; colours here are linear)
             stander(room, 0, -14.6, 0, { shirt: 0x061a40, pants: 0x05080f });                 // (the other one, in the back galley)
         });
