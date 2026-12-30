@@ -727,12 +727,7 @@ window.Marry = (function () {
             tell('I bought a crib.', 'It is so small! Put it in the living room, where we can see it.');
         } else if (what === 'born' && due()) {
             Places.go(there, ward(there));
-            cover('At the hospital. The doctor and the nurses are helping ' + N + '...', '#3f7fb5', 6000, () => {
-                b.stage = 'born'; state.hearts = MAX_HEARTS; store();
-                if (window.SelfDrive && SelfDrive.pin && SelfDrive.pin.label === 'Hospital') SelfDrive.clearPin();
-                says('Look. Our ' + (b.boy ? 'son' : 'daughter') + '. ' + (b.boy ? 'He' : 'She') + ' has your nose.', 6000);
-                UI.toast('Your baby ' + (b.boy ? 'boy' : 'girl') + ' is born! Go to the bed and hold ' + (b.boy ? 'him' : 'her') + '.', 6000);
-            });
+            UI.toast('In the delivery room. Go to the bed and help ' + N + '.', 5000);
         } else if (what === 'name' && b && b.stage === 'born' && !b.name) {
             const box = document.getElementById('love-babyname');
             const typed = box ? box.value.replace(/[^A-Za-z .'-]/g, '').trim().slice(0, 14) : '';
@@ -814,32 +809,53 @@ window.Marry = (function () {
         }
         clinic.beam.visible = together() && (due() || visitDue());
     }
-    // the ward: she is in the bed with the baby, a doctor and a nurse beside her
+    // The delivery room, seen and not behind a screen (the owner asked). It is shown the way a
+    // family film shows it: she is in the bed under a blanket up to her waist, the doctor and a
+    // nurse are beside her, and you help from the bedside, three presses (hold her hand, breathe
+    // with her, one more push); then the nurse has wrapped the baby in a blanket and it is in her
+    // arms. Nothing of her body is shown and nothing is to be: keep the blanket.
     function ward(place) {
         const K = Places.kit, b = state.baby;
         const room = K.startRoom(place, 8, 7, 3.1, 0xf2f6f8, 0xcfd8dc);
         room.love = true;
         room.solid(1.2, 0.55, 2.2, 0xffffff, 0, 0.28, -2.2); room.box(1.2, 0.9, 0.1, 0xb9c6cf, 0, 0.75, -3.3);   // the bed
-        room.box(1.1, 0.1, 1.2, 0x8fc7f2, 0, 0.6, -1.7);                     // its blanket
+        room.box(1.24, 0.62, 1.7, 0x8fc7f2, 0, 0.86, -1.6);                  // the blanket, up to her waist
         room.solid(0.5, 1.3, 0.4, 0xdfe6ea, 1.3, 0.65, -3.1); room.glow(0.4, 0.3, 0.05, 0x39e08a, 1.3, 1.15, -2.88);   // the monitor
         room.solid(0.9, 0.5, 0.5, 0xe9eef1, -2.9, 0.25, -3.0);               // a cot for the baby
         room.solid(1.6, 0.45, 0.6, 0x6f8fa8, 3.2, 0.23, 1.0);                // a bench for visitors
-        let her = null, held = false;
+        let her = null, held = false, step = 0, wait = false, bundle = null;
+        const HELP = ['HOLD ' + state.name.toUpperCase() + "'S HAND", 'BREATHE WITH HER: IN... AND OUT...', 'SAY "ONE MORE PUSH!"'];
         room.actions.push({ x: 1.1, z: -1.6, reach: 1.3,
-            get label() { return b.stage !== 'born' || held ? '' : 'HOLD YOUR BABY'; },
+            get label() { return wait || held ? '' : b.stage !== 'born' ? HELP[step] : 'HOLD YOUR BABY'; },
             run: () => {
-                if (b.stage !== 'born' || held) return;
+                if (wait || held) return;
+                if (b.stage !== 'born') {
+                    if (step === 0) { says('It hurts! Do not let go of my hand.', 4000); UI.toast('Doctor: "You are doing very well. The baby is on the way."', 4000); step = 1; }
+                    else if (step === 1) { says('In... and out... in... and out... Okay. Okay.', 4000); UI.toast('Nurse: "Good. Nice and slow. Nearly there."', 4000); step = 2; }
+                    else {
+                        wait = true; says('Aaaah!', 2500); UI.toast('Doctor: "Here comes the baby! One more!"', 3000);
+                        setTimeout(() => {
+                            wait = false; b.stage = 'born'; state.hearts = MAX_HEARTS; store();
+                            if (bundle) bundle.visible = true;
+                            if (window.SelfDrive && SelfDrive.pin && SelfDrive.pin.label === 'Hospital') SelfDrive.clearPin();
+                            UI.toast('Waaah! It is a ' + (b.boy ? 'BOY' : 'GIRL') + '! The nurse wraps the baby in a blanket and lays ' + (b.boy ? 'him' : 'her') + ' in ' + state.name + "'s arms.", 6000);
+                            says('Look. Our ' + (b.boy ? 'son' : 'daughter') + '. ' + (b.boy ? 'He' : 'She') + ' has your nose.', 6000);
+                        }, 3000);
+                    }
+                    return;
+                }
                 held = true; says('Careful with ' + (b.boy ? 'his' : 'her') + ' head. There. ' + (b.boy ? 'He' : 'She') + ' is looking at you!', 5000);
                 UI.toast('Pick a name on the LOVE button. The hospital puts it on the birth certificate.', 6000);
                 room.hint = 'Name the baby on the LOVE button. E at the door to leave.';
             } });
-        room.hint = 'Go to the bed. E at the door to leave.';
+        room.hint = b.stage === 'born' ? 'Go to the bed. E at the door to leave.' : 'Go to the bed and help her: the baby is coming.';
         room.tick = (dt) => { if (her) Peds.animate(her, dt, false); };
         return K.finishRoom(room, () => {
             her = makeHer(false); her.position.set(0, 0.25, -2.5); her.rotation.y = 0; Peds.sit(her); room.group.add(her);
             const rug = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.42), new THREE.MeshLambertMaterial({ color: lin(b.boy ? 0x8fc7f2 : 0xffb3d1) }));
             const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), new THREE.MeshLambertMaterial({ color: lin(0xf0c9a8) }));
-            rug.position.set(0, 1.12, -2.05); rug.rotation.y = Math.PI / 2; head.position.set(0.26, 1.14, -2.05); room.group.add(rug); room.group.add(head);
+            bundle = new THREE.Group(); rug.position.set(0, 1.32, -2.1); rug.rotation.y = Math.PI / 2; head.position.set(0.26, 1.34, -2.1); bundle.add(rug); bundle.add(head);
+            bundle.visible = b.stage === 'born'; room.group.add(bundle);     // (the baby is there once born)
             K.stander(room, -1.3, -2.2, Math.PI / 2, Object.assign(Peds.lookFor('ward doctor'), { shirt: lin(0xffffff), pants: lin(0x2f6f9f) }), false);
             K.stander(room, 1.5, -1.9, -Math.PI / 2, Object.assign(Peds.lookFor('ward nurse'), { woman: true, shirt: lin(0x4fb3a5), pants: lin(0x4fb3a5) }), false);
         });
