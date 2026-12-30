@@ -963,8 +963,9 @@ window.Marry = (function () {
         for (let z = -0.45; z <= 0.46; z += 0.15) { part(0.04, 0.4, 0.04, -0.29, 0.66, z); part(0.04, 0.4, 0.04, 0.29, 0.66, z); }
         [[-0.28, -0.47], [0.28, -0.47], [-0.28, 0.47], [0.28, 0.47]].forEach(([x, z]) => part(0.06, 0.42, 0.06, x, 0.21, z));
         if (kids.length) {
-            const SPOTS = [[2.1, 0.2], [2.35, -0.5], [1.75, -0.55], [2.4, 0.6], [1.95, -1.15]];
-            room.kids = kids.map((c, i) => { const k = makeKid(c, i); k.scale.set(1 / room.wider, 1, 1 / room.wider); k.position.set(SPOTS[i][0], 0.1, SPOTS[i][1]); k.rotation.y = -0.6 - i * 0.2; room.group.add(k); return k; });
+            // (in the open middle of the room, between the table and the TV: by the bed they stood where you stand to REST, and the owner could not sleep)
+            const SPOTS = [[-0.9, 0.3], [-0.3, 0.5], [-1.45, 0.5], [-0.6, 1.0], [-1.25, -0.15]];
+            room.kids = kids.map((c, i) => { const k = makeKid(c, i); k.scale.set(1 / room.wider, 1, 1 / room.wider); k.position.set(SPOTS[i][0], 0.1, SPOTS[i][1]); k.rotation.y = 0.3 - i * 0.25; room.group.add(k); return k; });
             const DO = ['PLAY CATCH WITH', 'READ A STORY TO', 'HELP WITH HOMEWORK:', 'HUG'], kx = SPOTS[0][0], kz = SPOTS[0][1];
             let t = 0;
             const who = () => kids[Math.floor(t / 4) % kids.length];             // (four things with one, then the next one's turn)
