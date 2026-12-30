@@ -1356,11 +1356,28 @@ window.Marry = (function () {
             return 'Where to? Say "drive to San Jose", or "drive home", or set an address on the MAP.';
         }],
         [/\b(kiss|smooch)/, () => { setTimeout(M.kiss, 700); return fresh(['Come here.', 'Yes please. Come here, ' + pet() + '.', 'I thought you would never ask.']); }],
+        // "we are going on an airplane": at an airport the ticket desk opens, anywhere else San
+        // Francisco Airport is set as the address; on the plane she sits beside you (`M.family`)
+        [/\b(air ?planes?|planes?|flights?|fly|flying|airport|vacation|holiday)\b/, (m, text) => {
+            if (!window.Airport || !/\b(going|go|take|let|lets|want|wanna|fly|book|now|today)\b/.test(text)) return fresh(['I would love to fly somewhere with you. Say "we are going on an airplane".', 'Planes are fun. I always want the window seat.']);
+            const kids = kidsHere().length ? ' The kids are coming too!' : '';
+            if (Airport.here()) { setTimeout(() => Airport.open(), 900); return 'We are at the airport already! Pick where we fly. I want the seat next to yours.' + kids; }
+            const sfo = (Airport.list || []).find(a => a.id === 'sfo');
+            if (window.SelfDrive && sfo && sfo.gate) SelfDrive.setPin(sfo.gate.clone(), 'San Francisco Airport');
+            return fresh(['An airplane! Where are we flying? I will pack a bag.', 'A trip! I love flying with you.']) + ' San Francisco Airport is on the map now: drive us there and press BOOK A FLIGHT.' + kids;
+        }],
         // a date is planned only when you ask for one; "I like coffee" is just talk
         [/\b(coffee|cafe)\b/, (m, text) => asks(text) ? (setTimeout(() => M.plan('coffee'), 700), 'Coffee? Yes please!') : fresh(['I love coffee too. Shall we go for one? Say "let us get coffee".', 'Mmm, coffee. With lots of milk for me.'])],
         [/\b(movie|cinema|film)/, (m, text) => asks(text) ? (setTimeout(() => M.plan('movie'), 700), 'Ooh, a movie! Let us go.') : fresh(['I like funny films best. Shall we see one? Say "let us see a movie".', 'Was it good? I want to see it too.'])],
         [/\b(dinner|restaurant|eat out|hungry|food|lunch)/, (m, text) => asks(text) || /hungry|starving/.test(text) ? (setTimeout(() => M.plan('dinner'), 700), 'I am starving. Dinner it is!') : fresh(['Now I am hungry too. Shall we go out? Say "let us have dinner".', 'What is your favourite food? Mine is pasta.'])],
-        [/\bdate\b/, () => 'I would love a date. Coffee, a movie or dinner? Just say which.'],
+        // "we are going on a date": she picks the best one you can pay for and it is planned
+        [/\bdate\b/, (m, text) => {
+            if (!/\b(going|go|take|let|lets|want|wanna|have|now|tonight|today)\b/.test(text)) return 'I would love a date. Coffee, a movie or dinner? Just say which.';
+            const coins = Game.state.coins, kind = coins >= DATES.dinner.price ? 'dinner' : coins >= DATES.movie.price ? 'movie' : coins >= DATES.coffee.price ? 'coffee' : null;
+            if (!kind) return 'A date! I would love to, but we have no coins for one. Let us earn some first.';
+            setTimeout(() => M.plan(kind), 700);
+            return fresh(['A date! Yes! Let us go for ' + DATES[kind].what + '. I will get my coat.', 'Ooh, a date with you. ' + DATES[kind].what.replace(/^./, c => c.toUpperCase()) + ' it is!']);
+        }],
         [/\b(wait|stay)( here| there)?\b/, () => { state.stay = true; store(); return 'Okay, I will wait right here. Say "come" when you want me.'; }],
         [/\b(come|follow|let'?s go|walk with)/, () => { state.stay = false; store(); return 'Coming! Right beside you.'; }],
         [/\b(go|drive|take (me|us)) home\b|\bhome\b/, () => {
