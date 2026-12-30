@@ -556,7 +556,7 @@ window.Marry = (function () {
         Peds.animate(room.her, dt, false);
         if (!room.together) { room.together = true; doTogether(room); }
         if (room.race) keepRace(room, dt);
-        dogAtHome(room, dt);
+        dogAtHome(room, dt); babyAtHome(room);
     }
     // More to do together (the owner asked, Dec 2026). In the living room: COOK DINNER WITH HER
     // at the kitchen counter (three presses, then a dinner in your bag and a heart) and WATCH A
@@ -689,6 +689,90 @@ window.Marry = (function () {
             if (there >= far * 2) { room.fetch = null; d.rotation.y = 0.5; says(fresh(['Good boy, ' + state.dog.name + '!', 'He brought it back! Clever dog.', 'He never gets tired of that.']) + (gladAgain('dog') ? '  ' + hearts() : ''), 3500); }
         }
         moveDog(d, dt, !!f);
+    }
+
+    // ---------- a baby ----------
+    // A baby of your own (the owner asked, Dec 2026: look up how children are born, and have one
+    // with your girlfriend or wife). What the game shows is what a family really does: a baby
+    // grows inside the mother for about nine months, she sees a doctor for check-ups on the way
+    // (at the one about half way an ultrasound shows whether it is a boy or a girl), the room is
+    // made ready, the baby is born in a hospital with a doctor and nurses helping, and the
+    // hospital sends in the birth certificate once the parents have picked a name. How a baby is
+    // started is not in the game: it is a game for children, and that is for a grown-up to tell.
+    // `state.baby` = { stage: 'expecting' | 'born', t: seconds of play so far, visits, crib, boy,
+    // name }. A month is a minute of play. Born, the baby is in a crib in the living room.
+    const MONTH = 60, MONTHS = 9, VISIT = 20, CRIB = 80, VISIT_AT = [1, 5];
+    const BABY_NAMES = { true: ['Leo', 'Max', 'Arjun', 'Noah', 'Kai', 'Theo'], false: ['Mia', 'Zoe', 'Anya', 'Lily', 'Ruby', 'Ella'] };
+    const month = () => Math.min(MONTHS, Math.floor(state.baby.t / MONTH) + 1);
+    function cover(text, color, ms, done) {
+        if (!screen) { screen = document.createElement('div'); screen.style.cssText = 'position:fixed;inset:0;z-index:40;background:#ff8fbf;color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 8vw;font-size:2rem;font-weight:800;letter-spacing:0.06em;opacity:0;pointer-events:none;transition:opacity 0.5s'; document.body.appendChild(screen); }
+        screen.style.background = color; screen.textContent = text; screen.style.opacity = '0.97';
+        setTimeout(() => { screen.style.opacity = '0'; setTimeout(() => { screen.style.background = '#ff8fbf'; }, 600); done(); }, ms);
+    }
+    M.baby = function (what) {
+        if (!state || !together()) return;
+        const b = state.baby, N = state.name;
+        if (what === 'start' && !b) {
+            state.baby = { stage: 'expecting', t: 0, visits: 0, crib: false, boy: Math.random() < 0.5, name: '' }; store();
+            tell('Shall we have a baby?', 'Yes! Oh, yes. A little one of our own. It takes nine months, you know. We have a lot to get ready!');
+        } else if (what === 'visit' && b && b.stage === 'expecting' && b.visits < 2 && month() >= VISIT_AT[b.visits]) {
+            if (Game.state.coins < VISIT) { UI.toast('Not enough coins.', 2500); return; }
+            Game.addCoins(-VISIT); b.visits++; store();
+            if (b.visits === 1) tell('How did the check-up go?', 'The doctor says the baby is healthy and growing well. I have to eat well and rest.');
+            else tell('What did the ultrasound show?', 'We saw the baby on the screen, waving a tiny hand! And it is a ' + (b.boy ? 'BOY' : 'GIRL') + '!');
+        } else if (what === 'crib' && b && !b.crib) {
+            if (Game.state.coins < CRIB) { UI.toast('Not enough coins.', 2500); return; }
+            Game.addCoins(-CRIB); b.crib = true; store();
+            tell('I bought a crib.', 'It is so small! Put it in the living room, where we can see it.');
+        } else if (what === 'born' && b && b.stage === 'expecting' && b.t >= MONTH * MONTHS && b.visits >= 2 && b.crib) {
+            UI.closeModals();
+            cover('At the hospital. The doctor and the nurses are helping ' + N + '...', '#3f7fb5', 6000, () => {
+                b.stage = 'born'; state.hearts = MAX_HEARTS; store();
+                says('Look. Our ' + (b.boy ? 'son' : 'daughter') + '. ' + (b.boy ? 'He' : 'She') + ' has your nose.', 6000);
+                UI.toast('Your baby ' + (b.boy ? 'boy' : 'girl') + ' is born! Pick a name on the LOVE button.', 6000);
+            });
+        } else if (what === 'name' && b && b.stage === 'born' && !b.name) {
+            const box = document.getElementById('love-babyname');
+            const typed = box ? box.value.replace(/[^A-Za-z .'-]/g, '').trim().slice(0, 14) : '';
+            b.name = typed || BABY_NAMES[b.boy][Math.floor(Math.random() * 6)]; store();
+            tell('Let us call ' + (b.boy ? 'him ' : 'her ') + b.name + '.', b.name + '. It is perfect. The hospital will put it on the birth certificate. Welcome home, ' + b.name + '!');
+        }
+    };
+    function keepBaby(dt) {
+        const b = state && state.baby; if (!b || b.stage !== 'expecting' || !together()) return;
+        const was = month(), full = b.t >= MONTH * MONTHS;
+        b.t += dt;
+        if (!full && b.t >= MONTH * MONTHS) { store(); says('It is time! The baby is coming. Press GO TO THE HOSPITAL on the LOVE button!', 7000); }
+        else if (month() !== was) { store(); says(fresh(['Month ' + month() + '. The baby is growing.', 'I felt the baby kick! Month ' + month() + '.', 'Month ' + month() + ' already. I am hungry all the time.']), 4000); }
+    }
+    // at home: the crib beside the table, with the baby in it once born
+    const CRIB_AT = { x: 1.9, z: 1.25 };
+    function babyAtHome(room) {
+        const b = state.baby;
+        if (!b || !b.crib || room.crib || room.pool || room.herSpot) return;
+        room.crib = true;
+        const g = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: lin(0xf3efe6) });
+        const part = (w, h, d, x, y, z, m) => { const k = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || wood); k.position.set(x, y, z); g.add(k); return k; };
+        part(0.62, 0.08, 1.02, 0, 0.42, 0); part(0.62, 0.4, 0.05, 0, 0.66, 0.5); part(0.62, 0.4, 0.05, 0, 0.66, -0.5);
+        for (let z = -0.45; z <= 0.46; z += 0.15) { part(0.04, 0.4, 0.04, -0.29, 0.66, z); part(0.04, 0.4, 0.04, 0.29, 0.66, z); }
+        [[-0.28, -0.47], [0.28, -0.47], [-0.28, 0.47], [0.28, 0.47]].forEach(([x, z]) => part(0.06, 0.42, 0.06, x, 0.21, z));
+        if (b.stage === 'born') {
+            const rug = new THREE.MeshLambertMaterial({ color: lin(b.boy ? 0x8fc7f2 : 0xffb3d1) }), skin = new THREE.MeshLambertMaterial({ color: lin(0xf0c9a8) });
+            part(0.3, 0.14, 0.5, 0, 0.53, -0.08, rug);
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), skin); head.position.set(0, 0.57, 0.27); g.add(head);
+        }
+        g.scale.set(1 / room.wider, 1, 1 / room.wider); g.position.set(CRIB_AT.x, 0.1, CRIB_AT.z); g.userData.keep = true; room.group.add(g);
+        room.blocks.push({ x: CRIB_AT.x, z: CRIB_AT.z, hx: 0.3, hz: 0.5 });
+        if (b.stage !== 'born') return;
+        const ax = CRIB_AT.x - 0.75, DO = ['FEED', 'ROCK', 'PLAY PEEKABOO WITH', 'SING TO'];
+        let k = 0;
+        room.actions.push({ x: ax, z: CRIB_AT.z, reach: 0.7, hers: true, at: room.group.localToWorld(new THREE.Vector3(ax, 0.1, CRIB_AT.z)),
+            get label() { return DO[k % 4] + ' ' + (b.name || 'THE BABY').toUpperCase(); },
+            run: () => {
+                const n = b.name || 'The baby', he = b.boy ? 'He' : 'She';
+                UI.toast([n + ' drinks the whole bottle. Burp!', n + ' yawns and falls asleep.', 'Peekaboo! ' + n + ' giggles.', he + ' looks at you with big eyes and smiles.'][k % 4], 3000);
+                if (k++ % 4 === 3) says(fresh(['You are such a good dad.', 'Look how ' + (b.boy ? 'he' : 'she') + ' smiles at you.', 'I think ' + (b.boy ? 'he' : 'she') + ' knows your voice.']) + (gladAgain('baby') ? '  ' + hearts() : ''), 4000);
+            } });
     }
 
     // ---------- tic-tac-toe ----------
@@ -856,6 +940,7 @@ window.Marry = (function () {
         tell(mine.charAt(0).toUpperCase() + mine.slice(1) + '!', hers.charAt(0).toUpperCase() + hers.slice(1) + '! ' + out + ' That is ' + score[0] + ' to you, ' + score[1] + ' to me.');
     };
     const ANSWERS = [
+        [/\b(our baby|the baby|have a (baby|kid|child)|a kid|our (son|daughter|kid|child))\b/, () => { const b = state.baby; return !b ? 'A baby? I would love that. Press HAVE A BABY TOGETHER on the LOVE button.' : b.stage === 'expecting' ? 'Month ' + month() + ' of nine. I can not wait to meet the baby.' : (b.name || 'The baby') + ' is at home in the crib. Shall we go and see ' + (b.boy ? 'him' : 'her') + '?'; }],
         [/\b(stop|pull over|i('?ll| will) drive|my turn)\b/, () => { if (M.driving()) { setTimeout(M.driveStop, 500); return 'Stopping.'; } return 'I am not driving, ' + pet() + '.'; }],
         [/\b(drift|slide)/, () => { setTimeout(() => M.driveMode('drift'), 300); return 'Ooh, yes!'; }],
         [/\b(slow(er| down|ly)?|careful|speed limit|too fast)\b/, () => { setTimeout(() => M.driveMode('slow'), 300); return 'Okay, okay.'; }],
@@ -1049,7 +1134,7 @@ window.Marry = (function () {
         }
         keepWaiting(dt);
         if (smooch) kissScene(dt); else keepPal(dt);
-        keepSeat(); keepHome(dt); keepDog(dt); chatter(dt); keepDrive(dt);
+        keepSeat(); keepHome(dt); keepDog(dt); keepBaby(dt); chatter(dt); keepDrive(dt);
     };
 
     // ---------- the panel ----------
@@ -1061,8 +1146,8 @@ window.Marry = (function () {
         modal.querySelector('#love-close').onclick = () => modal.classList.remove('open');
         const body = modal.querySelector('#love-body');
         const send = () => { const box = body.querySelector('#love-text'); if (box && box.value.trim()) { M.talk(box.value); box.value = ''; box.focus(); } };
-        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-dance') M.dance(); else if (id === 'love-dog') M.adoptDog(); else if (id.indexOf('love-ttt-') === 0) M.ttt(+id.slice(9)); else if (id === 'love-say') send(); else if (id.indexOf('love-mode-') === 0) { M.driveMode(id.slice(10)); M.render(); } else if (id.indexOf('love-rps-') === 0) { M.rps(id.slice(9)); } else if (id.indexOf('love-gift-') === 0) { M.gift(id.slice(10)); } else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
-        body.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'love-text') { e.stopPropagation(); if (e.key === 'Enter') send(); } });
+        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-dance') M.dance(); else if (id === 'love-dog') M.adoptDog(); else if (id.indexOf('love-baby-') === 0) M.baby(id.slice(10)); else if (id.indexOf('love-ttt-') === 0) M.ttt(+id.slice(9)); else if (id === 'love-say') send(); else if (id.indexOf('love-mode-') === 0) { M.driveMode(id.slice(10)); M.render(); } else if (id.indexOf('love-rps-') === 0) { M.rps(id.slice(9)); } else if (id.indexOf('love-gift-') === 0) { M.gift(id.slice(10)); } else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
+        body.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'love-babyname') { e.stopPropagation(); if (e.key === 'Enter') M.baby('name'); } if (e.target && e.target.id === 'love-text') { e.stopPropagation(); if (e.key === 'Enter') send(); } });
     }
     M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); const log = modal.querySelector('#love-log'); if (log) log.scrollTop = log.scrollHeight; };
     let sure = false;
@@ -1100,6 +1185,24 @@ window.Marry = (function () {
             h += '<div style="display:flex;gap:12px;align-items:center;margin:4px 0 8px"><div style="display:grid;grid-template-columns:repeat(3,40px);gap:4px">' + board.map((c, i) => '<button class="toggle-btn" id="love-ttt-' + i + '" style="width:40px;height:40px;padding:0;font-size:20px;font-weight:800;background:#16263a;color:' + (c === 'X' ? '#7dc4ff' : '#ff8fbf') + '">' + c + '</button>').join('') + '</div><span style="color:#9fb3c8">Tic-tac-toe: you are X.' + (ttt && ttt.over ? ' Press a square for a new game.' : '') + '</span></div>';
             h += '<div id="love-log" style="background:#0b1420;border-radius:8px;padding:8px 10px;height:120px;overflow:auto;font-size:14px">' + logHtml() + '</div>';
             h += '<p style="display:flex;gap:6px;margin-top:6px"><input id="love-text" maxlength="120" placeholder="Say anything to ' + n + '..." style="flex:1;padding:8px;border-radius:8px;border:0;font-size:15px"><button class="toggle-btn" id="love-say" style="background:#d6337a;color:#fff">SAY</button></p>';
+        }
+        if (together()) {
+            const b = state.baby;
+            if (!b) h += btn('love-baby-start', 'HAVE A BABY TOGETHER', true, '#3f9f8a');
+            else if (b.stage === 'expecting') {
+                const m = month(), due = b.t >= MONTH * MONTHS;
+                h += '<p><b>' + n + ' is expecting a baby.</b> Month ' + m + ' of ' + MONTHS + ' (a month is a minute of play). This is what a family really does:</p>';
+                h += tick(b.visits >= 1, 'A first check-up with the doctor, to see that mother and baby are well.');
+                if (b.visits === 0) h += btn('love-baby-visit', 'GO TO THE CHECK-UP · ' + VISIT + ' coins', coins >= VISIT);
+                h += tick(b.visits >= 2, 'The ultrasound about half way: a picture of the baby, and whether it is a boy or a girl.');
+                if (b.visits === 1) h += btn('love-baby-visit', m >= VISIT_AT[1] ? 'GO TO THE ULTRASOUND · ' + VISIT + ' coins' : 'THE ULTRASOUND IS IN MONTH ' + VISIT_AT[1], m >= VISIT_AT[1] && coins >= VISIT);
+                h += tick(b.crib, 'Get the house ready: a crib for the baby to sleep in.');
+                if (!b.crib) h += btn('love-baby-crib', 'BUY A CRIB · ' + CRIB + ' coins', coins >= CRIB);
+                h += tick(false, 'After nine months the baby is born at the hospital, with a doctor and nurses helping.');
+                h += btn('love-baby-born', due ? (b.visits >= 2 && b.crib ? 'IT IS TIME! GO TO THE HOSPITAL' : 'IT IS TIME! FINISH THE LIST FIRST') : 'THE BABY COMES IN MONTH ' + MONTHS, due && b.visits >= 2 && b.crib, '#3f7fb5');
+            } else if (!b.name) {
+                h += '<p><b>Your baby ' + (b.boy ? 'boy' : 'girl') + ' is born!</b> The hospital needs a name for the birth certificate:</p><p style="display:flex;gap:6px"><input id="love-babyname" maxlength="14" placeholder="Type a name, or leave it to ' + n + '" style="flex:1;padding:8px;border-radius:8px;border:0;font-size:15px"><button class="toggle-btn" id="love-baby-name" style="background:#3f9f8a;color:#fff">NAME THE BABY</button></p>';
+            } else h += '<p>Your ' + (b.boy ? 'son' : 'daughter') + ' <b>' + esc(b.name) + '</b> is in the crib at home. Go and feed, rock and play with ' + (b.boy ? 'him' : 'her') + '.</p>';
         }
         if (state.stage === 'engaged') {
             h += '<p><b>Planning the wedding.</b> This is what people really do to get married:</p>';
