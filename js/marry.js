@@ -556,7 +556,7 @@ window.Marry = (function () {
         Peds.animate(room.her, dt, false);
         if (!room.together) { room.together = true; doTogether(room); }
         if (room.race) keepRace(room, dt);
-        dogAtHome(room, dt); babyAtHome(room);
+        dogAtHome(room, dt); babyAtHome(room); if (room.kid) Peds.animate(room.kid.userData.p, dt, false);
     }
     // More to do together (the owner asked, Dec 2026). In the living room: COOK DINNER WITH HER
     // at the kitchen counter (three presses, then a dinner in your bag and a heart) and WATCH A
@@ -738,8 +738,42 @@ window.Marry = (function () {
             tell('Let us call ' + (b.boy ? 'him ' : 'her ') + b.name + '.', b.name + '. It is perfect. The hospital will put it on the birth certificate. Welcome home, ' + b.name + '!');
         }
     };
+    // The baby grows up (the owner asked): five minutes of play after the naming, the baby is a
+    // kid (`stage` 'kid') who walks with the two of you out of doors, waits in the living room at
+    // home, and talks from the back seat on a drive.
+    const GROW = 300, KID_SAYS = ['Are we there yet?', 'Faster, Dad! Faster!', 'I saw a police car!', 'Can we get ice cream?', 'I am hungry.', 'Look, a train!', 'Can I drive when I am big?'];
+    function makeKid() {
+        const b = state.baby, g = new THREE.Group();
+        const m = Peds.person(Object.assign(Peds.lookFor(b.name || 'kid'), { woman: !b.boy, shirt: lin(b.boy ? 0x2f7fe0 : 0xffc21e), pants: lin(b.boy ? 0x2a3550 : 0x7a3fb0) }));
+        m.scale.multiplyScalar(0.62); g.add(m); g.userData.p = m; g.userData.keep = true;
+        return g;
+    }
+    function freeKid(g) { if (g.parent) g.parent.remove(g); Peds.dispose(g.userData.p); }
+    let child = null, kidSaid = 40;
+    function keepKid(dt) {
+        const b = state && state.baby, W = window.Walk;
+        if (!b || b.stage !== 'kid' || !together()) { if (child) { freeKid(child); child = null; } return; }
+        // in the car: a word from the back seat now and then
+        if (W && !W.active && !Places.inside && Math.abs(Car.mph) > 20 && (kidSaid -= dt) < 0) { kidSaid = 70 + Math.random() * 60; UI.toast(b.name + ', from the back seat: "' + fresh(KID_SAYS) + '"', 3500); }
+        const out = W && W.active && !W.room && !Places.inside && !W.passenger && !W.ride && !W.cuffed && !smooch && !(window.Pilot && Pilot.on) && !(window.Airport && Airport.flight);
+        if (!out) { if (child) { freeKid(child); child = null; } return; }
+        const tx = W.pos.x + Math.cos(W.yaw) * 1.7 - Math.sin(W.yaw) * 0.8, tz = W.pos.z - Math.sin(W.yaw) * 1.7 - Math.cos(W.yaw) * 0.8;
+        if (!child) { child = makeKid(); child.position.set(tx, W.pos.y, tz); game.scene.add(child); }
+        const p = child.position, dx = tx - p.x, dz = tz - p.z, left = Math.hypot(dx, dz);
+        if (left > 25) p.set(tx, W.pos.y, tz);
+        p.y += (W.pos.y - p.y) * Math.min(1, dt * 8);
+        const run = left > 0.4;
+        if (run) { const sp = left > 3 ? 6 : 2.6, go = Math.min(left, sp * dt); p.x += dx / left * go; p.z += dz / left * go; child.rotation.y = Math.atan2(dx, dz); }
+        Peds.animate(child.userData.p, dt, run, left > 3);
+    }
     function keepBaby(dt) {
-        const b = state && state.baby; if (!b || b.stage !== 'expecting' || !together()) return;
+        const b = state && state.baby; if (!b || !together()) return;
+        if (b.stage === 'born' && b.name) {
+            const was = Math.floor((b.age || 0) / 30); b.age = (b.age || 0) + dt;
+            if (b.age >= GROW) { b.stage = 'kid'; store(); says(b.name + ' is walking! And talking! When did ' + (b.boy ? 'he' : 'she') + ' get so big?', 6000); UI.toast(b.name + ' has grown up into a kid and comes along with you now.', 6000); }
+            else if (Math.floor(b.age / 30) !== was) store();
+        }
+        if (b.stage !== 'expecting') return;
         const was = month(), full = b.t >= MONTH * MONTHS;
         b.t += dt;
         if (!full && b.t >= MONTH * MONTHS) { store(); says('It is time! The baby is coming. Press GO TO THE HOSPITAL on the LOVE button!', 7000); }
@@ -756,6 +790,18 @@ window.Marry = (function () {
         part(0.62, 0.08, 1.02, 0, 0.42, 0); part(0.62, 0.4, 0.05, 0, 0.66, 0.5); part(0.62, 0.4, 0.05, 0, 0.66, -0.5);
         for (let z = -0.45; z <= 0.46; z += 0.15) { part(0.04, 0.4, 0.04, -0.29, 0.66, z); part(0.04, 0.4, 0.04, 0.29, 0.66, z); }
         [[-0.28, -0.47], [0.28, -0.47], [-0.28, 0.47], [0.28, 0.47]].forEach(([x, z]) => part(0.06, 0.42, 0.06, x, 0.21, z));
+        if (b.stage === 'kid') {
+            const k = makeKid(), kx = 2.1, kz = 0.2, n = b.name, he = b.boy ? 'He' : 'She';
+            k.scale.set(1 / room.wider, 1, 1 / room.wider); k.position.set(kx, 0.1, kz); k.rotation.y = -0.6; room.group.add(k); room.kid = k;
+            const DO = ['PLAY CATCH WITH', 'READ A STORY TO', 'HELP WITH HOMEWORK:', 'HUG'];
+            let t = 0;
+            room.actions.push({ x: kx, z: kz, reach: 0.8, hers: true, at: room.group.localToWorld(new THREE.Vector3(kx, 0.1, kz)),
+                get label() { return DO[t % 4] + ' ' + n.toUpperCase(); },
+                run: () => {
+                    UI.toast([n + ' catches it! "Again, again!"', 'You read the one about the racing car. ' + n + ' knows it by heart.', 'Seven times eight? ' + n + ' gets it right. Fifty-six!', n + ' hugs you back, very hard. "I love you, Dad."'][t % 4], 3200);
+                    if (t++ % 4 === 3) says(fresh([he + ' is just like you.', 'We made a good one.', he + ' talks about you all day.']) + (gladAgain('kid') ? '  ' + hearts() : ''), 4000);
+                } });
+        }
         if (b.stage === 'born') {
             const rug = new THREE.MeshLambertMaterial({ color: lin(b.boy ? 0x8fc7f2 : 0xffb3d1) }), skin = new THREE.MeshLambertMaterial({ color: lin(0xf0c9a8) });
             part(0.3, 0.14, 0.5, 0, 0.53, -0.08, rug);
@@ -940,7 +986,7 @@ window.Marry = (function () {
         tell(mine.charAt(0).toUpperCase() + mine.slice(1) + '!', hers.charAt(0).toUpperCase() + hers.slice(1) + '! ' + out + ' That is ' + score[0] + ' to you, ' + score[1] + ' to me.');
     };
     const ANSWERS = [
-        [/\b(our baby|the baby|have a (baby|kid|child)|a kid|our (son|daughter|kid|child))\b/, () => { const b = state.baby; return !b ? 'A baby? I would love that. Press HAVE A BABY TOGETHER on the LOVE button.' : b.stage === 'expecting' ? 'Month ' + month() + ' of nine. I can not wait to meet the baby.' : (b.name || 'The baby') + ' is at home in the crib. Shall we go and see ' + (b.boy ? 'him' : 'her') + '?'; }],
+        [/\b(our baby|the baby|have a (baby|kid|child)|a kid|our (son|daughter|kid|child))\b/, () => { const b = state.baby; return !b ? 'A baby? I would love that. Press HAVE A BABY TOGETHER on the LOVE button.' : b.stage === 'expecting' ? 'Month ' + month() + ' of nine. I can not wait to meet the baby.' : b.stage === 'kid' ? b.name + ' is right here with us. Growing so fast!' : (b.name || 'The baby') + ' is at home in the crib. Shall we go and see ' + (b.boy ? 'him' : 'her') + '?'; }],
         [/\b(stop|pull over|i('?ll| will) drive|my turn)\b/, () => { if (M.driving()) { setTimeout(M.driveStop, 500); return 'Stopping.'; } return 'I am not driving, ' + pet() + '.'; }],
         [/\b(drift|slide)/, () => { setTimeout(() => M.driveMode('drift'), 300); return 'Ooh, yes!'; }],
         [/\b(slow(er| down|ly)?|careful|speed limit|too fast)\b/, () => { setTimeout(() => M.driveMode('slow'), 300); return 'Okay, okay.'; }],
@@ -1134,7 +1180,7 @@ window.Marry = (function () {
         }
         keepWaiting(dt);
         if (smooch) kissScene(dt); else keepPal(dt);
-        keepSeat(); keepHome(dt); keepDog(dt); keepBaby(dt); chatter(dt); keepDrive(dt);
+        keepSeat(); keepHome(dt); keepDog(dt); keepBaby(dt); keepKid(dt); chatter(dt); keepDrive(dt);
     };
 
     // ---------- the panel ----------
@@ -1202,7 +1248,8 @@ window.Marry = (function () {
                 h += btn('love-baby-born', due ? (b.visits >= 2 && b.crib ? 'IT IS TIME! GO TO THE HOSPITAL' : 'IT IS TIME! FINISH THE LIST FIRST') : 'THE BABY COMES IN MONTH ' + MONTHS, due && b.visits >= 2 && b.crib, '#3f7fb5');
             } else if (!b.name) {
                 h += '<p><b>Your baby ' + (b.boy ? 'boy' : 'girl') + ' is born!</b> The hospital needs a name for the birth certificate:</p><p style="display:flex;gap:6px"><input id="love-babyname" maxlength="14" placeholder="Type a name, or leave it to ' + n + '" style="flex:1;padding:8px;border-radius:8px;border:0;font-size:15px"><button class="toggle-btn" id="love-baby-name" style="background:#3f9f8a;color:#fff">NAME THE BABY</button></p>';
-            } else h += '<p>Your ' + (b.boy ? 'son' : 'daughter') + ' <b>' + esc(b.name) + '</b> is in the crib at home. Go and feed, rock and play with ' + (b.boy ? 'him' : 'her') + '.</p>';
+            } else if (b.stage === 'kid') h += '<p>Your ' + (b.boy ? 'son' : 'daughter') + ' <b>' + esc(b.name) + '</b> is a big kid now: ' + (b.boy ? 'he' : 'she') + ' walks with you, rides in the back seat, and plays with you at home.</p>';
+            else h += '<p>Your ' + (b.boy ? 'son' : 'daughter') + ' <b>' + esc(b.name) + '</b> is in the crib at home. ' + (b.boy ? 'He' : 'She') + ' will grow into a kid after about ' + Math.max(1, Math.ceil((GROW - (b.age || 0)) / 60)) + ' more minutes of play. Go and feed, rock and play with ' + (b.boy ? 'him' : 'her') + '.</p>';
         }
         if (state.stage === 'engaged') {
             h += '<p><b>Planning the wedding.</b> This is what people really do to get married:</p>';
