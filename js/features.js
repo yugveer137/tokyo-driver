@@ -64,14 +64,61 @@ window.Features = (function () {
     // it rains when it rains); Features.testRain() is for trying things from the console.
     // R.amount is how hard it is raining (it comes on and goes off over a few seconds) and R.wet
     // how wet the roads are, which outlasts the rain by half a minute.
-    const R = { amount: 0, wet: 0, mesh: null, count: 1800, testUntil: 0, was: false };
+    const R = { amount: 0, wet: 0, mesh: null, count: 1800, testUntil: 0, was: false, stormUntil: 0, storm: 0, stormWas: false };
     const stir = (n) => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return (n ^ (n >>> 15)) >>> 0; };
     const showery = (minute) => stir(minute) % 5 === 0;
     const rainsIn = (minute) => showery(minute) && !showery(minute - 1);
     const weatherClock = () => (window.Multiplayer && Multiplayer.now) ? Multiplayer.now() : Date.now();
     function raining() {
         const now = weatherClock(), minute = Math.floor(now / 60000);
-        return now < R.testUntil || rainsIn(minute);
+        return now < R.testUntil || rainsIn(minute) || storming();
+    }
+    // A rainstorm, only sometimes (the owner asked, Dec 30 2026, on the night of a real one):
+    // the clock is cut into ten-minute blocks and about one block in six opens with a storm of
+    // three minutes, so one comes about every hour, on every screen of a room at once. In a storm
+    // it pours, the wind slants the rain, the sky goes darker and lightning flashes: the sky and
+    // the screen light up white for a blink and a bolt stands in the distance. No thunder: the
+    // game is silent. Features.testStorm() is for trying it from the console.
+    const STORM_BLOCK = 600000, STORM_LASTS = 180000;
+    function storming() {
+        const now = weatherClock(), block = Math.floor(now / STORM_BLOCK);
+        return now < R.stormUntil || (stir(block + 7777) % 6 === 0 && now - block * STORM_BLOCK < STORM_LASTS);
+    }
+    F.storming = storming;
+    F.testStorm = function (seconds) { R.stormUntil = weatherClock() + (seconds === undefined ? 60 : seconds) * 1000; };   // (console only)
+    // lightning: a white blink over the picture, a brighter sky, and a jagged bolt far off
+    function lightning(eye) {
+        if (!R.blink) {
+            R.blink = document.createElement('div');
+            R.blink.style.cssText = 'position:fixed;inset:0;z-index:4;background:#eef4ff;opacity:0;pointer-events:none';
+            document.body.appendChild(R.blink);
+            R.bolt = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff, fog: false }));
+            R.bolt.frustumCulled = false; R.bolt.visible = false; scene.add(R.bolt);
+        }
+        // the bolt: from the clouds to the ground in ten crooked steps, drawn three times side by side so it has some width
+        const dir = Math.random() * Math.PI * 2, far = 350 + Math.random() * 350;
+        let x = eye.x + Math.sin(dir) * far, z = eye.z + Math.cos(dir) * far, y = eye.y + 320;
+        const ground = Terrain.height(x, z), drop = (y - ground) / 10, pts = [];
+        for (let i = 0; i < 10; i++) {
+            const nx = x + (Math.random() - 0.5) * 50, nz = z + (Math.random() - 0.5) * 50, ny = y - drop;
+            [0, 1.6, -1.6].forEach(o => pts.push(x + o, y, z + o, nx + o, ny, nz + o));
+            x = nx; y = ny; z = nz;
+        }
+        R.bolt.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+        R.flash = 1;
+    }
+    function updateStorm(dt, indoors) {
+        const want = storming();
+        if (want !== R.stormWas) { R.stormWas = want; UI.toast(want ? 'A rainstorm is coming in. Drive carefully!' : 'The storm has passed'); }
+        R.storm = Math.max(0, Math.min(1, (R.storm || 0) + (want ? dt : -dt) / 6));
+        Sky.storm = R.storm;
+        if (R.storm > 0.6 && (R.nextFlash = (R.nextFlash === undefined ? 4 : R.nextFlash) - dt) < 0) {
+            R.nextFlash = Math.random() < 0.3 ? 0.35 : 5 + Math.random() * 11;   // (now and then two close together)
+            lightning(game.camera.position);
+        }
+        R.flash = Math.max(0, (R.flash || 0) - dt * 4);                     // (a flash is gone in a quarter of a second)
+        Sky.flash = R.flash;
+        if (R.blink) { R.blink.style.opacity = indoors ? 0 : (R.flash * 0.3).toFixed(2); R.bolt.visible = R.flash > 0.25 && !indoors; }
     }
     F.raining = raining;
     F.testRain = function (seconds) { R.testUntil = weatherClock() + (seconds === undefined ? 60 : seconds) * 1000; };   // (console only)
@@ -94,8 +141,9 @@ window.Features = (function () {
         const want = raining();
         if (want !== R.was) {                                              // (a shower of the weather's own: say so)
             R.was = want;
-            UI.toast(want ? 'It is starting to rain' : 'The rain has stopped');
+            if (!storming() && !R.stormWas) UI.toast(want ? 'It is starting to rain' : 'The rain has stopped');
         }
+        updateStorm(dt, !!(window.Walk && Walk.active && Walk.room));
         R.amount = Math.max(0, Math.min(1, R.amount + (want ? dt : -dt) / 4));
         R.wet = want ? Math.min(1, Math.max(R.wet, R.amount)) : Math.max(0, R.wet - dt / 30);
         Sky.rain = R.amount;
@@ -107,10 +155,11 @@ window.Features = (function () {
         R.mesh.visible = !indoors;
         const inCar = Car.view === 'cockpit' && !(window.Walk && Walk.active) && !(window.Train && Train.riding);   // looking out from inside the car
         R.mesh.geometry.setDrawRange(inCar ? R.near * 2 : 0, Infinity);
-        R.mesh.material.opacity = 0.45 * R.amount;
+        R.mesh.material.opacity = (0.45 + 0.3 * R.storm) * R.amount;
+        R.mesh.rotation.z = 0.3 * R.storm;                                  // (the wind slants it)
         const p = R.mesh.geometry.attributes.position, a = p.array;
         for (let i = 0; i < R.count; i++) {
-            a[i * 6 + 1] -= 30 * dt; a[i * 6 + 4] -= 30 * dt;
+            const fall = (30 + 18 * R.storm) * dt; a[i * 6 + 1] -= fall; a[i * 6 + 4] -= fall;
             if (a[i * 6 + 1] < 0) { a[i * 6 + 1] += 40; a[i * 6 + 4] += 40; }
         }
         p.needsUpdate = true;

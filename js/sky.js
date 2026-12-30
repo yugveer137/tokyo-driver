@@ -242,6 +242,10 @@ window.Sky = (function () {
         // rain: thicker air, a darker sky, half the sun and grey clouds, all by how hard it is raining
         scene.fog.density = (0.0025 - 0.0017 * dl) * (1 + 0.8 * rain) * (S.fogBoost || 1);
         if (rain > 0) { u.uTop.value.multiplyScalar(1 - 0.45 * rain); u.uHorizon.value.multiplyScalar(1 - 0.3 * rain); sun.intensity *= 1 - 0.5 * rain; }
+        // a rainstorm (features.js): darker again, and the sky lights up white for a lightning flash
+        const storm = S.storm || 0, flash = S.flash || 0;
+        if (storm > 0) { u.uTop.value.multiplyScalar(1 - 0.45 * storm); u.uHorizon.value.multiplyScalar(1 - 0.4 * storm); sun.intensity *= 1 - 0.4 * storm; }
+        if (flash > 0) { u.uTop.value.addScalar(0.5 * flash); u.uHorizon.value.addScalar(0.6 * flash); }
         // the clouds take the colour of the hour (nothing lights them): white by day, warm at dusk,
         // dark blue-grey at night, and rain-grey in a shower
         cloudMat.color.copy(col.cloudNight).lerp(col.cloudDay, dl).lerp(col.dusk, dusk * 0.4);
