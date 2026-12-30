@@ -457,10 +457,14 @@ window.Marry = (function () {
     // round to the side for five seconds. From the car you get out first.
     let smooch = null;
     const SMOOCH = 5;
-    M.kiss = function () {
+    M.kiss = function () { closeUp('kiss'); };
+    // A dance out of doors (the owner asked for more to do together): the same scene, but the two
+    // hold each other and turn round and round for nine seconds.
+    M.dance = function () { closeUp('dance'); };
+    function closeUp(kind) {
         if (!together() || smooch) return;
         const W = window.Walk;
-        if (Places.inside || W.room) { UI.toast('Step outside first, then kiss her.', 3000); return; }
+        if (Places.inside || W.room) { UI.toast('Step outside first.', 3000); return; }
         if (W.passenger || W.ride || W.cuffed || (window.Pilot && Pilot.on) || (window.Airport && Airport.flight)) { UI.toast('Not right now.', 2500); return; }
         if (!W.active) {
             if (Math.abs(Car.mph) > 3) { UI.toast('Stop the car first.', 3000); return; }
@@ -472,13 +476,35 @@ window.Marry = (function () {
         // (straight out of the car she stood inside it at your side, and the car filled the picture)
         const cp = Car.body.position, far = (dx, dz) => Math.hypot(W.pos.x + dx - cp.x, W.pos.z + dz - cp.z);
         const rx = Math.cos(W.yaw), rz = -Math.sin(W.yaw);
-        smooch = { t: 0, x: W.pos.x, z: W.pos.z, yaw: W.yaw, cam: far(rx * 3, rz * 3) >= far(-rx * 3, -rz * 3) ? 1 : -1 };   // (she steps in front of you, the way you face, which is clear; the camera goes to the side away from the car)
+        smooch = { t: 0, x: W.pos.x, z: W.pos.z, yaw: W.yaw, cam: far(rx * 3, rz * 3) >= far(-rx * 3, -rz * 3) ? 1 : -1, dance: kind === 'dance', len: kind === 'dance' ? 9 : SMOOCH };   // (she steps in front of you, the way you face, which is clear; the camera goes to the side away from the car)
         pal.rotation.order = 'YXZ'; W.avatar.rotation.order = 'YXZ';
-        UI.toast('You kiss ' + state.name + '.', 3500);
-    };
+        UI.toast(kind === 'dance' ? 'You dance with ' + state.name + '.' : 'You kiss ' + state.name + '.', 3500);
+    }
+    const armsUp = (g, by) => (g.userData.arms || []).forEach(a => { a.rotation.x = by; });
+    function danceScene(dt) {
+        const W = window.Walk, k = smooch, me = W.avatar, y = W.pos.y;
+        k.t += dt;
+        W.pos.x = k.x; W.pos.z = k.z; W.yaw = k.yaw;
+        const near = Math.min(1, k.t / 0.8) * Math.min(1, Math.max(0, k.len - k.t) / 0.6);
+        // the middle of the dance is a step in front of you; the two go round it, facing each other
+        const cx = k.x + Math.sin(k.yaw) * 0.4, cz = k.z + Math.cos(k.yaw) * 0.4, a = k.yaw + k.t * 1.5 * near, half = 0.72 - 0.34 * near;
+        const dx = Math.sin(a), dz = Math.cos(a), hop = Math.abs(Math.sin(k.t * 5)) * 0.07 * near, sway = Math.sin(k.t * 5) * 0.07 * near;
+        me.position.set(cx - dx * half, y + hop, cz - dz * half); me.rotation.set(0, a, sway);
+        pal.position.set(cx + dx * half, y + hop, cz + dz * half); pal.rotation.set(0, a + Math.PI, sway);
+        Peds.animate(pal, dt, false);
+        armsUp(me, -1.25 * near); armsUp(pal, -1.25 * near);                  // (arms out to each other)
+        const back = 4.2, cam = game.camera;
+        cam.position.set(cx + Math.cos(k.yaw) * back * k.cam, y + 2.3, cz - Math.sin(k.yaw) * back * k.cam);
+        cam.lookAt(cx, y + 1.2, cz);
+        if (k.t >= k.len) {
+            smooch = null; me.rotation.z = 0; pal.rotation.z = 0; armsUp(me, 0); armsUp(pal, 0);
+            says(fresh(['You are a good dancer!', 'I am dizzy! Again?', 'You only stepped on my foot twice.', 'That was fun. One more song?']) + (gladAgain('dance') ? '  ' + hearts() : ''), 4000);
+        }
+    }
     function kissScene(dt) {
         const W = window.Walk, k = smooch, me = W.avatar;
-        if (!W.active || W.room || !pal || !me) { smooch = null; if (pal) pal.rotation.x = 0; if (me) me.rotation.x = 0; return; }
+        if (!W.active || W.room || !pal || !me) { smooch = null; if (pal) { pal.rotation.x = 0; pal.rotation.z = 0; armsUp(pal, 0); } if (me) { me.rotation.x = 0; me.rotation.z = 0; armsUp(me, 0); } return; }
+        if (k.dance) { danceScene(dt); return; }
         k.t += dt;
         W.pos.x = k.x; W.pos.z = k.z; W.yaw = k.yaw;                          // (you stand still for it)
         const close = Math.min(1, k.t / 1.3) * Math.min(1, Math.max(0, SMOOCH - k.t) / 0.7);
@@ -530,6 +556,7 @@ window.Marry = (function () {
         Peds.animate(room.her, dt, false);
         if (!room.together) { room.together = true; doTogether(room); }
         if (room.race) keepRace(room, dt);
+        dogAtHome(room, dt);
     }
     // More to do together (the owner asked, Dec 2026). In the living room: COOK DINNER WITH HER
     // at the kitchen counter (three presses, then a dinner in your bag and a heart) and WATCH A
@@ -585,6 +612,108 @@ window.Marry = (function () {
     }
 
     M.homeName = () => (state && together()) ? state.name : null;
+
+    // ---------- a dog ----------
+    // A dog of your own, the two of you (the owner asked for more to do together; she had been
+    // asking for one): ADOPT A DOG on the LOVE panel, kept as `state.dog` { name, coat }. He lives
+    // in the living room of any house of yours (PLAY WITH him: a pat, then a ball to fetch) and
+    // trots behind you when you walk out of doors. He is a few boxes; legs and tail move.
+    const DOG_COST = 50, DOG_NAMES = ['Biscuit', 'Mochi', 'Pepper', 'Turbo', 'Waffles', 'Scout'], COATS = [0xb9814a, 0xe8d9b8, 0x3a3230, 0xf2f2ee, 0x8a5a34];
+    function makeDog() {
+        const g = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ color: lin(state.dog.coat) }), dark = new THREE.MeshLambertMaterial({ color: lin(0x1c1a1a) });
+        const part = (w, h, d, x, y, z, m, to) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || mat); b.position.set(x, y, z); (to || g).add(b); return b; };
+        part(0.26, 0.24, 0.62, 0, 0.42, 0);                                   // body
+        part(0.24, 0.22, 0.26, 0, 0.6, 0.38);                                 // head
+        part(0.14, 0.11, 0.14, 0, 0.55, 0.55); part(0.06, 0.05, 0.04, 0, 0.6, 0.63, dark);   // muzzle, nose
+        part(0.04, 0.04, 0.02, -0.07, 0.65, 0.515, dark); part(0.04, 0.04, 0.02, 0.07, 0.65, 0.515, dark);   // eyes
+        part(0.07, 0.14, 0.05, -0.11, 0.7, 0.33, dark); part(0.07, 0.14, 0.05, 0.11, 0.7, 0.33, dark);       // ears
+        g.userData.legs = [[-0.09, 0.22], [0.09, 0.22], [-0.09, -0.22], [0.09, -0.22]].map(([x, z]) => {
+            const hip = new THREE.Group(); hip.position.set(x, 0.32, z); g.add(hip);
+            part(0.08, 0.32, 0.08, 0, -0.16, 0, mat, hip); return hip;
+        });
+        const tail = new THREE.Group(); tail.position.set(0, 0.5, -0.3); g.add(tail); part(0.05, 0.05, 0.24, 0, 0.06, -0.1, mat, tail);
+        tail.rotation.x = -0.7; g.userData.tail = tail; g.userData.keep = true; g.userData.t = 0;
+        return g;
+    }
+    function moveDog(g, dt, running) {
+        const u = g.userData; u.t += dt * (running ? 14 : 0);
+        u.legs.forEach((l, k) => { l.rotation.x = running ? Math.sin(u.t + (k === 0 || k === 3 ? 0 : Math.PI)) * 0.7 : l.rotation.x * 0.8; });
+        u.wag = (u.wag || 0) + dt * 11; u.tail.rotation.y = Math.sin(u.wag) * 0.6;
+    }
+    function freeDog(g) { g.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); if (g.parent) g.parent.remove(g); }
+    M.adoptDog = function () {
+        if (!state || !together() || state.dog) return;
+        if (Game.state.coins < DOG_COST) { UI.toast('Not enough coins.', 2500); return; }
+        Game.addCoins(-DOG_COST);
+        state.dog = { name: DOG_NAMES[Math.floor(Math.random() * DOG_NAMES.length)], coat: COATS[Math.floor(Math.random() * COATS.length)] };
+        state.hearts = Math.min(MAX_HEARTS, state.hearts + 1); store();
+        tell('Let us get a dog.', 'A DOG! Oh, look at him! Let us call him ' + state.dog.name + '. He can live at home and come on walks.  ' + hearts());
+    };
+    // out of doors he trots a little way behind you, on the other side from her
+    let hound = null;
+    function keepDog(dt) {
+        const W = window.Walk;
+        const out = state && state.dog && together() && W && W.active && !W.room && !Places.inside && !W.passenger && !W.ride && !W.cuffed && !smooch && !(window.Pilot && Pilot.on) && !(window.Airport && Airport.flight);
+        if (!out) { if (hound) { freeDog(hound); hound = null; } return; }
+        const tx = W.pos.x - Math.cos(W.yaw) * 0.8 - Math.sin(W.yaw) * 1.3, tz = W.pos.z + Math.sin(W.yaw) * 0.8 - Math.cos(W.yaw) * 1.3;
+        if (!hound) { hound = makeDog(); hound.position.set(tx, W.pos.y, tz); game.scene.add(hound); }
+        const p = hound.position, dx = tx - p.x, dz = tz - p.z, left = Math.hypot(dx, dz);
+        if (left > 25) p.set(tx, W.pos.y, tz);
+        p.y += (W.pos.y - p.y) * Math.min(1, dt * 8);
+        const run = left > 0.5;
+        if (run) { const go = Math.min(left, (left > 3 ? 7 : 3) * dt); p.x += dx / left * go; p.z += dz / left * go; hound.rotation.y = Math.atan2(dx, dz); }
+        moveDog(hound, dt, run);
+    }
+    // at home: by the middle of the living room; E beside him pats him, then throws his ball
+    const DOG_AT = { x: -0.6, z: -1.0 }, BALL_TO = 1.3;
+    function dogAtHome(room, dt) {
+        if (!state.dog || room.pool || room.herSpot || room.noDog) return;
+        if (!room.dog) {
+            const d = makeDog(); d.scale.set(1 / room.wider, 1, 1 / room.wider); d.position.set(DOG_AT.x, 0.1, DOG_AT.z); d.rotation.y = 0.5;
+            room.group.add(d); room.dog = d;
+            const D = state.dog.name, N = D.toUpperCase();
+            let turn = 0;
+            room.actions.push({ x: DOG_AT.x, z: DOG_AT.z, reach: 0.85, hers: true, at: room.group.localToWorld(new THREE.Vector3(DOG_AT.x, 0.1, DOG_AT.z)),
+                get label() { return room.fetch ? '' : turn % 2 ? 'THROW THE BALL FOR ' + N : 'PAT ' + N; },
+                run: () => {
+                    if (room.fetch) return;
+                    if (turn++ % 2 === 0) { UI.toast(fresh([D + ' wags his tail like mad.', D + ' rolls over for a tummy rub.', D + ' licks your hand.', 'Woof! ' + D + ' fetches his ball and drops it at your feet.']), 2800); return; }
+                    room.fetch = { t: 0 }; UI.toast('You throw the ball. ' + D + ' is after it!', 2500);
+                } });
+        }
+        const d = room.dog, f = room.fetch;
+        if (f) {
+            // out to the ball and back again, 2 m a second each way
+            f.t += dt; const far = BALL_TO - DOG_AT.z, there = f.t * 2.4, z = there < far ? DOG_AT.z + there : Math.max(DOG_AT.z, BALL_TO - (there - far));
+            d.position.z = z; d.rotation.y = there < far ? 0 : Math.PI;
+            if (there >= far * 2) { room.fetch = null; d.rotation.y = 0.5; says(fresh(['Good boy, ' + state.dog.name + '!', 'He brought it back! Clever dog.', 'He never gets tired of that.']) + (gladAgain('dog') ? '  ' + hearts() : ''), 3500); }
+        }
+        moveDog(d, dt, !!f);
+    }
+
+    // ---------- tic-tac-toe ----------
+    // Noughts and crosses against her on the LOVE panel: you are X. She takes a win when she sees
+    // one and blocks yours most of the time, so she can be beaten.
+    const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+    let ttt = null, tttScore = [0, 0];
+    const won = (b, m) => LINES.some(l => l.every(i => b[i] === m));
+    const gap = (b, m) => { for (const l of LINES) { const mine = l.filter(i => b[i] === m), free = l.filter(i => !b[i]); if (mine.length === 2 && free.length === 1) return free[0]; } return -1; };
+    M.ttt = function (i) {
+        if (!state || !together()) return;
+        if (!ttt || ttt.over) ttt = { b: ['', '', '', '', '', '', '', '', ''], over: false };
+        const b = ttt.b; if (b[i]) return;
+        const end = (you, she) => { ttt.over = true; tell(you, she + ' That is ' + tttScore[0] + ' to you, ' + tttScore[1] + ' to me.'); };
+        b[i] = 'X';
+        if (won(b, 'X')) { tttScore[0]++; end('Three in a row!', fresh(['You got me!', 'How did I miss that?', 'Well played.'])); return; }
+        if (b.every(x => x)) { end('Nobody wins.', 'A draw!'); return; }
+        let j = gap(b, 'O');
+        if (j < 0 && Math.random() < 0.75) j = gap(b, 'X');
+        if (j < 0) { const free = b.map((x, k) => x ? -1 : k).filter(k => k >= 0); j = !b[4] ? 4 : free[Math.floor(Math.random() * free.length)]; }
+        b[j] = 'O';
+        if (won(b, 'O')) { tttScore[1]++; end('Oh no.', fresh(['Three in a row! I win!', 'Ha! Got you.', 'I win! Again?'])); return; }
+        if (b.every(x => x)) { end('Nobody wins.', 'A draw!'); return; }
+        M.render();
+    };
 
     // ---------- she drives ----------
     // She can drive your car, and fast (the owner asked): 200 mph on the freeway, where the
@@ -832,7 +961,7 @@ window.Marry = (function () {
             return fresh(['That makes me happy too!', 'Good! I like it when you feel ' + f + '.', 'Me too, because I am with you.']);
         }
         const fav = t.match(/\b(favou?rite|fav) (colou?r|food|car|city|animal|movie|film|song|game|drink|place)\b/);
-        if (fav) return ({ color: 'Pink. And the blue of the bay in the morning.', colour: 'Pink. And the blue of the bay in the morning.', food: 'Pasta. With too much cheese.', car: 'Whichever one you are driving. But the red sports car is cute.', city: 'San Francisco at night, from the Golden Gate.', animal: 'Dogs! Can we get one, one day?', movie: 'The funny ones about dogs.', film: 'The funny ones about dogs.', song: 'The one you play on the MUSIC button.', game: 'Rock paper scissors. I always win.', drink: 'Coffee with lots of milk.', place: 'Our house. And the pool!' })[fav[2]];
+        if (fav) return ({ color: 'Pink. And the blue of the bay in the morning.', colour: 'Pink. And the blue of the bay in the morning.', food: 'Pasta. With too much cheese.', car: 'Whichever one you are driving. But the red sports car is cute.', city: 'San Francisco at night, from the Golden Gate.', animal: state.dog ? 'Dogs! And ' + state.dog.name + ' most of all.' : 'Dogs! Can we get one? Press ADOPT A DOG on the LOVE button.', movie: 'The funny ones about dogs.', film: 'The funny ones about dogs.', song: 'The one you play on the MUSIC button.', game: 'Rock paper scissors. I always win.', drink: 'Coffee with lots of milk.', place: 'Our house. And the pool!' })[fav[2]];
         if (/\bhow old\b/.test(t)) return 'Old enough to drive faster than you.';
         if (/\bwhat (are|r) (you|u) (doing|up to)\b|\bwhat'?s up\b|\bwassup\b/.test(t)) return fresh(['Just being with you. What shall we do?', 'Thinking about where we should drive next.', 'Waiting for you to take me somewhere nice.']);
         if (/\bwhat do (you|u) (like|want|love)\b|\bwhat (should|shall|can) we do\b/.test(t)) return fresh(['Long drives, the pool, and you. Shall we go for a drive?', 'Let us cook dinner at home, or race in the pool!', 'A date! Coffee, a movie or dinner. You choose.']);
@@ -920,7 +1049,7 @@ window.Marry = (function () {
         }
         keepWaiting(dt);
         if (smooch) kissScene(dt); else keepPal(dt);
-        keepSeat(); keepHome(dt); chatter(dt); keepDrive(dt);
+        keepSeat(); keepHome(dt); keepDog(dt); chatter(dt); keepDrive(dt);
     };
 
     // ---------- the panel ----------
@@ -932,7 +1061,7 @@ window.Marry = (function () {
         modal.querySelector('#love-close').onclick = () => modal.classList.remove('open');
         const body = modal.querySelector('#love-body');
         const send = () => { const box = body.querySelector('#love-text'); if (box && box.value.trim()) { M.talk(box.value); box.value = ''; box.focus(); } };
-        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-say') send(); else if (id.indexOf('love-mode-') === 0) { M.driveMode(id.slice(10)); M.render(); } else if (id.indexOf('love-rps-') === 0) { M.rps(id.slice(9)); } else if (id.indexOf('love-gift-') === 0) { M.gift(id.slice(10)); } else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
+        body.addEventListener('click', (e) => { if (!e.target) return; const id = e.target.id; if (id === 'love-kiss') M.kiss(); else if (id === 'love-dance') M.dance(); else if (id === 'love-dog') M.adoptDog(); else if (id.indexOf('love-ttt-') === 0) M.ttt(+id.slice(9)); else if (id === 'love-say') send(); else if (id.indexOf('love-mode-') === 0) { M.driveMode(id.slice(10)); M.render(); } else if (id.indexOf('love-rps-') === 0) { M.rps(id.slice(9)); } else if (id.indexOf('love-gift-') === 0) { M.gift(id.slice(10)); } else if (id === 'love-dmap') M.driveWhere(); else if (id === 'love-don') M.driveOn(); else if (id === 'love-dhome') M.driveHome(); else if (id === 'love-dstop') { M.driveStop(); M.render(); } });
         body.addEventListener('keydown', (e) => { if (e.target && e.target.id === 'love-text') { e.stopPropagation(); if (e.key === 'Enter') send(); } });
     }
     M.open = function () { load(); if (!modal) build(); UI.closeModals(); modal.classList.add('open'); sure = false; M.render(); const log = modal.querySelector('#love-log'); if (log) log.scrollTop = log.scrollHeight; };
@@ -958,6 +1087,7 @@ window.Marry = (function () {
         h += '<p style="color:#9fb3c8">Dates so far: ' + state.dates + '</p>';
         if (together()) {
             h += btn('love-kiss', 'KISS ' + n.toUpperCase(), true, '#ff5fa2');
+            h += btn('love-dance', 'DANCE WITH ' + n.toUpperCase(), true, '#b455d6');
             const dr = M.driving(), pin = window.SelfDrive && SelfDrive.pin;
             h += '<p style="margin:8px 0 4px"><b>' + n + ' drives your car.</b> ' + (dr ? 'She is driving now. Touch the wheel to take over.' : 'Be in the car, then:') + '</p><p>';
             const small = (id, text, ok) => '<button class="toggle-btn" id="' + id + '" style="margin:3px;background:' + (ok ? '#1b4fd6' : '#39404d') + ';color:#fff"' + (ok ? '' : ' disabled') + '>' + text + '</button>';
@@ -965,6 +1095,9 @@ window.Marry = (function () {
             else h += small('love-dmap', 'PICK A PLACE ON THE MAP', true) + small('love-don', pin ? 'DRIVE TO ' + esc(String(pin.label || 'THE ADDRESS')).toUpperCase() : 'NO ADDRESS SET', !!pin) + small('love-dhome', 'DRIVE HOME', !!(window.Shop && Shop.homes().length));
             h += '</p><p style="margin:2px 0 6px">How she drives: ' + Object.keys(MODES).map(m => '<button class="toggle-btn" id="love-mode-' + m + '" style="margin:3px;background:' + (mode() === m ? '#ff5fa2' : '#39404d') + ';color:#fff">' + MODES[m] + '</button>').join('') + '</p>';
             h += '<p style="margin:2px 0 6px">Play: ' + ['rock', 'paper', 'scissors'].map(x => small('love-rps-' + x, x.toUpperCase(), true)).join('') + ' &nbsp; Give: ' + Object.keys(GIFTS).map(g => small('love-gift-' + g, GIFTS[g].name.toUpperCase() + ' · ' + GIFTS[g].cost, Game.state.coins >= GIFTS[g].cost)).join('') + '</p>';
+            h += '<p style="margin:2px 0 6px">' + (state.dog ? 'Your dog <b>' + esc(state.dog.name) + '</b> lives at home and comes on walks with you.' : small('love-dog', 'ADOPT A DOG · ' + DOG_COST, Game.state.coins >= DOG_COST)) + '</p>';
+            const board = ttt ? ttt.b : ['', '', '', '', '', '', '', '', ''];
+            h += '<div style="display:flex;gap:12px;align-items:center;margin:4px 0 8px"><div style="display:grid;grid-template-columns:repeat(3,40px);gap:4px">' + board.map((c, i) => '<button class="toggle-btn" id="love-ttt-' + i + '" style="width:40px;height:40px;padding:0;font-size:20px;font-weight:800;background:#16263a;color:' + (c === 'X' ? '#7dc4ff' : '#ff8fbf') + '">' + c + '</button>').join('') + '</div><span style="color:#9fb3c8">Tic-tac-toe: you are X.' + (ttt && ttt.over ? ' Press a square for a new game.' : '') + '</span></div>';
             h += '<div id="love-log" style="background:#0b1420;border-radius:8px;padding:8px 10px;height:120px;overflow:auto;font-size:14px">' + logHtml() + '</div>';
             h += '<p style="display:flex;gap:6px;margin-top:6px"><input id="love-text" maxlength="120" placeholder="Say anything to ' + n + '..." style="flex:1;padding:8px;border-radius:8px;border:0;font-size:15px"><button class="toggle-btn" id="love-say" style="background:#d6337a;color:#fff">SAY</button></p>';
         }
