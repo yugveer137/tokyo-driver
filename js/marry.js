@@ -740,10 +740,11 @@ window.Marry = (function () {
             if (SelfDrive.pin) { setTimeout(M.driveOn, 600); return 'Give me the keys. Hold on tight!'; }
             return 'Where to? Say "drive to San Jose", or "drive home", or set an address on the MAP.';
         }],
-        [/\b(kiss|smooch)/, () => { setTimeout(M.kiss, 700); return 'Come here.'; }],
-        [/\b(coffee|cafe)\b/, () => { setTimeout(() => M.plan('coffee'), 700); return 'Coffee? Yes please!'; }],
-        [/\b(movie|cinema|film)/, () => { setTimeout(() => M.plan('movie'), 700); return 'Ooh, a movie! Let us go.'; }],
-        [/\b(dinner|restaurant|eat out|hungry|food|lunch)/, () => { setTimeout(() => M.plan('dinner'), 700); return 'I am starving. Dinner it is!'; }],
+        [/\b(kiss|smooch)/, () => { setTimeout(M.kiss, 700); return fresh(['Come here.', 'Yes please. Come here, ' + pet() + '.', 'I thought you would never ask.']); }],
+        // a date is planned only when you ask for one; "I like coffee" is just talk
+        [/\b(coffee|cafe)\b/, (m, text) => asks(text) ? (setTimeout(() => M.plan('coffee'), 700), 'Coffee? Yes please!') : fresh(['I love coffee too. Shall we go for one? Say "let us get coffee".', 'Mmm, coffee. With lots of milk for me.'])],
+        [/\b(movie|cinema|film)/, (m, text) => asks(text) ? (setTimeout(() => M.plan('movie'), 700), 'Ooh, a movie! Let us go.') : fresh(['I like funny films best. Shall we see one? Say "let us see a movie".', 'Was it good? I want to see it too.'])],
+        [/\b(dinner|restaurant|eat out|hungry|food|lunch)/, (m, text) => asks(text) || /hungry|starving/.test(text) ? (setTimeout(() => M.plan('dinner'), 700), 'I am starving. Dinner it is!') : fresh(['Now I am hungry too. Shall we go out? Say "let us have dinner".', 'What is your favourite food? Mine is pasta.'])],
         [/\bdate\b/, () => 'I would love a date. Coffee, a movie or dinner? Just say which.'],
         [/\b(wait|stay)( here| there)?\b/, () => { state.stay = true; store(); return 'Okay, I will wait right here. Say "come" when you want me.'; }],
         [/\b(come|follow|let'?s go|walk with)/, () => { state.stay = false; store(); return 'Coming! Right beside you.'; }],
@@ -758,15 +759,15 @@ window.Marry = (function () {
             Game.addCoins(-FLOWERS); state.hearts = Math.min(MAX_HEARTS, state.hearts + 1); store();
             return 'Flowers, for me? They are beautiful! Thank you.  ' + hearts() + '  (-' + FLOWERS + ' coins)';
         }],
-        [/\bi love (you|u)\b|\blove (you|u)\b/, () => any(['I love you too, ' + pet() + '.', 'I love you more!', 'And I love you. Always.'])],
+        [/\bi love (you|u)\b|\blove (you|u)\b/, () => fresh(['I love you too, ' + pet() + '.', 'I love you more!', 'And I love you. Always.'])],
         [/\bmiss(ed)? (you|u)\b/, () => 'I missed you too. Do not go so far next time.'],
         [/\b(marry|wedding|wife|husband)\b/, () => state.stage === 'married' ? 'Best day of my life. I still have a piece of the cake.' : state.stage === 'engaged' ? 'I cannot wait for our wedding! Is the list done?' : 'Are you asking me something? If you have a ring, ask me on the LOVE panel.'],
         [/\b(break up|divorce|leave you|hate you)\b/, () => 'Please do not say that. If you really mean it, the button is at the bottom of the panel.'],
-        [/\b(beautiful|pretty|cute|gorgeous|look (nice|good|great)|lovely)\b/, () => any(['Aw, stop it. No, go on.', 'Thank you! You are not so bad yourself.', 'You always say the nicest things.'])],
+        [/\b(beautiful|pretty|cute|gorgeous|look (nice|good|great)|lovely)\b/, () => fresh(['Aw, stop it. No, go on.', 'Thank you! You are not so bad yourself.', 'You always say the nicest things.'])],
         [/\b(stupid|ugly|dumb|idiot|shut up|fat)\b/, () => 'That is not a nice thing to say. Try again, kindly.'],
         [/\bsorry\b/, () => 'It is okay. I forgive you.'],
         [/\b(thank|thanks)\b/, () => 'Any time, ' + pet() + '.'],
-        [/\bhow are (you|u)\b|\bhow('?s| is) it going\b|\byou ok/, () => any(['I am happy. I am with you.', 'A little tired, but good. And you?', 'Great! What shall we do today?'])],
+        [/\bhow are (you|u)\b|\bhow('?s| is) it going\b|\byou ok/, () => fresh(['I am happy. I am with you.', 'A little tired, but good. And you?', 'Great! What shall we do today?'])],
         [/\b(what('?s| is) your name|who are you)\b/, () => 'I am ' + state.name + ', silly. Did you forget already?'],
         [/\bmy name is (\w+)/, (m) => 'I know, ' + m[1] + '. I like saying it.'],
         [/\bwhere are we\b|\bwhere am i\b|\bwhat (city|town|place)\b/, () => { const p = window.Walk && Walk.active ? Walk.pos : Car.body.position; return 'This is ' + World.areaAt(p) + '.'; }],
@@ -793,22 +794,64 @@ window.Marry = (function () {
         [/\b(police|cops?)\b/, () => 'Do not get us pulled over again!'],
         [/\b(rob|robbery|steal)\b/, () => 'I did not hear that. I know nothing about any robbery.'],
         [/\b(plane|fly|flight|airport|holiday|vacation)\b/, () => 'Take me to Honolulu! BOOK A FLIGHT at the airport.'],
-        [/\b(joke|funny|laugh)\b/, () => any(['Why did the car get a flat tyre? There was a fork in the road!', 'What do you call a sleeping bull? A bulldozer!', 'Why do bees have sticky hair? They use honeycombs!'])],
+        [/\b(joke|funny|laugh)\b/, () => fresh(['Why did the car get a flat tyre? There was a fork in the road!', 'What do you call a sleeping bull? A bulldozer!', 'Why do bees have sticky hair? They use honeycombs!'])],
         [/\b(sing|song|music)\b/, () => 'La la la... okay, I cannot sing. Press MUSIC and I will dance instead.'],
         [/\b(tired|sleep|bed|night|goodnight)\b/, () => 'Goodnight, ' + pet() + '. Sweet dreams.'],
         [/\b(morning)\b/, () => 'Good morning! Did you sleep well?'],
         [/\b(bye|goodbye|see you|later)\b/, () => 'I am not going anywhere. I am right here with you.'],
-        [/\b(hi|hello|hey|yo|sup)\b/, () => any(['Hi, ' + pet() + '!', 'Hey you.', 'Hello! I was just thinking about you.'])],
-        [/\b(yes|yeah|yep|ok|okay|sure)\b/, () => any(['Good!', 'I knew you would say that.', 'Okay then.'])],
-        [/\b(no|nope|never)\b/, () => any(['Oh. Okay.', 'No? All right.', 'Fine, be like that.'])],
-        [/\b(why)\b/, () => any(['Because I said so.', 'I do not know. Why not?', 'Because I love you, that is why.'])],
-        [/\?\s*$/, () => any(['Hmm, good question. What do you think?', 'I am not sure. Ask me something easier!', 'Maybe. Let us find out together.'])],
+        [/\b(hi|hello|hey|yo|sup)\b/, () => fresh(['Hi, ' + pet() + '!', 'Hey you.', 'Hello! I was just thinking about you.'])],
+        [/\b(yes|yeah|yep|ok|okay|sure)\b/, () => fresh(['Good!', 'I knew you would say that.', 'Okay then.'])],
+        [/\b(no|nope|never)\b/, () => fresh(['Oh. Okay.', 'No? All right.', 'Fine, be like that.'])],
+        [/\b(why)\b/, () => fresh(['Because I said so.', 'I do not know. Why not?', 'Because I love you, that is why.'])],
+        [/\?\s*$/, () => fresh(['Hmm, good question. What do you think?', 'I am not sure. Ask me something easier!', 'Maybe. Let us find out together.'])],
     ];
+    // Before the list: what you MEAN (the owner: "Make her smart. She just kisses me", to "I want
+    // to kiss you a million times"). A wish, a feeling, a compliment, a question about her or
+    // something you tell her about your day is answered as talk; only a plain ask does the thing.
+    const WISH = /\b(i (want|wanna|wish|would love|would like|like|love|dream)|i'?d (love|like)|i'?m (going to|gonna)|i am going to|i will|i'?ll|gonna|thinking (of|about)|can'?t wait|could)\b/;
+    const BIG = /\b(million|billion|trillion|thousand|hundred|forever|always|all day|every day|so much|times|infinity)\b/;
+    const asks = (t) => /\b(let'?s|let us|shall we|wanna|want to|take you|go (for|to|get|out)|going (for|to|out)|how about|can we|could we|buy you|get (a|some)|fancy|time for)\b/.test(t) || t.split(/\s+/).length <= 2;
+    function understand(t) {
+        const big = t.match(BIG), num = t.match(/million|billion|trillion|thousand|hundred/);
+        if (/\b(kiss|smooch)/.test(t) && !/\b(kiss me|give me a kiss|let'?s kiss|kiss now|can (i|we) (have a |get a )?kiss|kiss please|one kiss)\b/.test(t) && (WISH.test(t) || big) && t.split(/\s+/).length > 2)
+            return fresh(num ? ['A ' + num[0] + ' kisses? That will take all week. Shall we start with one? Say "kiss me".', 'Only a ' + num[0] + '? I was hoping for more.', 'How nice! You make me blush. Start counting, ' + pet() + '.']
+                : big ? ['How nice! I would like that too. Start now: say "kiss me".', 'You say the sweetest things, ' + pet() + '.']
+                : ['How nice! I want to kiss you too. Just say "kiss me".', 'You are sweet. Come and get one: say "kiss me".', 'Aw. I was thinking the same thing.']);
+        if (/\b(hug|cuddle|snuggle|hold (your|ur|my) hand)/.test(t)) return fresh(['Come here, big hug. Mmm, that is better.', 'I love your hugs. Do not let go yet.', 'Yes! Hugs are my favourite.']);
+        if (/\bdo (you|u) (love|like) me\b|\bam i (your|ur)\b/.test(t)) return fresh(['Of course I do. More than anything.', 'Yes! Every day a bit more.', 'Silly question. Yes, yes, yes.']);
+        if (/\b(are (you|u)|r u) (real|a robot|an? ai|a bot|human|alive)\b/.test(t)) return fresh(['I am the girl in your game, ' + pet() + '. Not a real person, but I do like being here with you.', 'I live in Bay Area Driver 1. I am not real, but my jokes are.']);
+        if (/\b(you('?re| are)|ur|u r|you look) (so |very |really |the )?(nice|smart|clever|funny|best|amazing|sweet|kind|cool|awesome|perfect|great|good|wonderful)\b/.test(t)) return fresh(['How nice of you to say! You are the best too.', 'Stop, you are making me blush.', 'Thank you, ' + pet() + '. That made my day.']);
+        const feel = t.match(/\b(i'?m|i am|i feel|feeling) (so |very |really |a bit |too )?(sad|upset|angry|mad|bored|happy|excited|scared|sick|lonely|tired|great|good|fine|bad|nervous|hungry)\b/);
+        if (feel) {
+            const f = feel[3];
+            if (f === 'hungry') return null;                                // (the list plans dinner)
+            if (/sad|upset|lonely|bad|sick|scared|nervous/.test(f)) return fresh(['Oh no. Come here, I am with you. What happened?', 'I am sorry you feel ' + f + '. Tell me about it.', 'Whatever it is, we will sort it out together.']);
+            if (/angry|mad/.test(f)) return fresh(['Take a breath, ' + pet() + '. Who made you ' + f + '?', 'Let us go for a drive, that always helps.']);
+            if (f === 'bored') return fresh(['Bored? Let us race in the pool, or go for a drive!', 'Then take me on a date. Coffee, a movie or dinner?', 'Rock paper scissors? The buttons are on this panel.']);
+            if (f === 'tired') return fresh(['Then rest, ' + pet() + '. I can drive: say "you drive".', 'Go home and sleep. I will be right there.']);
+            return fresh(['That makes me happy too!', 'Good! I like it when you feel ' + f + '.', 'Me too, because I am with you.']);
+        }
+        const fav = t.match(/\b(favou?rite|fav) (colou?r|food|car|city|animal|movie|film|song|game|drink|place)\b/);
+        if (fav) return ({ color: 'Pink. And the blue of the bay in the morning.', colour: 'Pink. And the blue of the bay in the morning.', food: 'Pasta. With too much cheese.', car: 'Whichever one you are driving. But the red sports car is cute.', city: 'San Francisco at night, from the Golden Gate.', animal: 'Dogs! Can we get one, one day?', movie: 'The funny ones about dogs.', film: 'The funny ones about dogs.', song: 'The one you play on the MUSIC button.', game: 'Rock paper scissors. I always win.', drink: 'Coffee with lots of milk.', place: 'Our house. And the pool!' })[fav[2]];
+        if (/\bhow old\b/.test(t)) return 'Old enough to drive faster than you.';
+        if (/\bwhat (are|r) (you|u) (doing|up to)\b|\bwhat'?s up\b|\bwassup\b/.test(t)) return fresh(['Just being with you. What shall we do?', 'Thinking about where we should drive next.', 'Waiting for you to take me somewhere nice.']);
+        if (/\bwhat do (you|u) (like|want|love)\b|\bwhat (should|shall|can) we do\b/.test(t)) return fresh(['Long drives, the pool, and you. Shall we go for a drive?', 'Let us cook dinner at home, or race in the pool!', 'A date! Coffee, a movie or dinner. You choose.']);
+        if (/\bguess what\b/.test(t)) return fresh(['What? Tell me!', 'Ooh, what? I cannot guess.']);
+        // something you tell her about your day
+        if (/\b(crash(ed)?|accident|wreck(ed)?|hit a)\b/.test(t)) return fresh(['You crashed? Are you okay? The workshop will fix the car.', 'Oh no! Are you hurt? Please drive carefully.']);
+        if (/\b(i )?(won|win|beat|first place|came first)\b/.test(t)) return fresh(['You won? I knew you would! I am so proud.', 'My champion! Tell me everything.']);
+        if (/\b(lost|lose|second place|last place)\b/.test(t)) return fresh(['Never mind, ' + pet() + '. You will win the next one.', 'It does not matter. You are still my favourite.']);
+        if (/\b(i )?(bought|got a new|got myself|ordered)\b/.test(t)) return fresh(['Ooh, you did? Show me!', 'A new one? I want to see it.']);
+        if (/\bi (went|drove|flew|rode|saw|visited|was at|have been)\b/.test(t)) return fresh(['You did? Was it fun? Take me next time!', 'Tell me everything. What was it like?', 'Without me? Next time I am coming too.']);
+        if (/\b(a|one) (million|billion|trillion)\b/.test(t)) return fresh(['That is a lot! Even for you.', 'A ' + t.match(/million|billion|trillion/)[0] + '? You always think big. I like that.']);
+        return null;
+    }
     function answer(text) {
         const t = text.toLowerCase();
+        const meant = understand(t); if (meant) return meant;
         for (const [re, f] of ANSWERS) { const m = t.match(re); if (m) return f(m, t); }
         const words = t.replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(w => w.length > 3);
-        return words.length ? any(['Tell me more about ' + words[words.length - 1] + '.', 'Really? ' + words[words.length - 1][0].toUpperCase() + words[words.length - 1].slice(1) + '?', 'Mm-hm. Go on.']) : any(['Mm-hm.', 'Go on, I am listening.', 'Say that again?']);
+        return words.length ? fresh(['Tell me more about ' + words[words.length - 1] + '.', 'Really? ' + words[words.length - 1][0].toUpperCase() + words[words.length - 1].slice(1) + '?', 'Mm-hm. Go on.', 'Oh? And then what happened?', 'I like it when you tell me things. Go on.']) : fresh(['Mm-hm.', 'Go on, I am listening.', 'Say that again?']);
     }
     function heard(who, text) {
         talks.push([who, text]); if (talks.length > 40) talks.shift();
