@@ -304,6 +304,7 @@
             Freeze.part('the driver, the truck and multiplayer');
             Rental.update(dt);
             if (window.TruckJob) TruckJob.update(dt);                          // (the delivery job with the rented truck: truckjob.js)
+            if (window.FireJob) FireJob.update(dt);                            // (the firefighter's alarm, fire engine and hose: firejob.js)
             Driver.update(dt);
             if (window.Marry) Marry.update(dt);                                // (a girlfriend, dates and the wedding: marry.js)
             if (window.Airport) Airport.update(dt, Walk.active ? Walk.pos : focus);                // (after Walk.update: a flight takes the camera)

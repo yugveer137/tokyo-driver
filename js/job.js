@@ -21,7 +21,7 @@ window.Job = (function () {
         { kind: 'hostess', re: /host|steward|attendant|cabin crew|air ho/i },
         { kind: 'police', re: /police|\bcop|officer|sheriff|detective|trooper/i },
         // more jobs (the owner asked, Dec 31 2026): each a building with its own room (places.js jobLook) and its own work
-        { kind: 'fire', re: /fire/i, label: 'PUT OUT A FIRE', pay: 40, what: 'Fire station' },
+        { kind: 'fire', re: /fire/i, label: 'ANSWER THE ALARM', pay: 60, what: 'Fire station' },   // (real work: firejob.js)
         { kind: 'astronaut', re: /astronaut|space|rocket|nasa/i, label: 'TRAIN FOR SPACE', pay: 50, what: 'Space centre' },
         { kind: 'vet', re: /\bvet|animal|\bpets?\b|\bzoo|\bdogs?\b|\bcats?\b/i, label: 'TREAT A PET', pay: 35, what: 'Animal clinic' },
         { kind: 'dentist', re: /dentist|teeth|tooth/i, label: 'CHECK SOMEBODY\'S TEETH', pay: 40, what: 'Dentist' },
@@ -120,6 +120,7 @@ window.Job = (function () {
                   : '')
               + (kindOf(st.name).kind === 'engineer' && window.Eng ? '' : kindOf(st.name).kind === 'pilot' && window.Pilot
                   ? '<p>Flight school. Your pilot level: <b>' + Pilot.level() + ' of ' + Object.keys(Pilot.LEVELS).length + '</b> (' + Pilot.progress().landed + ' good landings). Go in: <b>FLY LEVEL 1</b> (passenger jet, ' + Pilot.LEVELS[1].pay + ' coins) at the desk, <b>FLY LEVEL 2</b> (cargo plane, ' + Pilot.LEVELS[2].pay + ' coins) at the simulator' + (Pilot.level() < 2 ? ', open once you land Level 1' : '') + '. Customers also pay a little while you are away.</p>'
+                  : kindOf(st.name).kind === 'fire' ? '<p>Fire station. Go into your building and press <b>ANSWER THE ALARM</b> at the desk: you get a fire engine, drive to the building that is on fire and spray water until it is out. Each fire pays 60 coins' + (st.count ? ' (' + st.count + ' put out so far)' : '') + '. Customers also pay a little while you are away.</p>'
                   : '<p>' + kindOf(st.name).what + '. Go into your building and press <b>' + kindOf(st.name).label + '</b> at the desk: each shift pays ' + kindOf(st.name).pay + ' coins. Customers also pay a little while you are away.</p>')
               + '<p><button class="toggle-btn" id="job-go">SHOW ME THE WAY</button> <button class="toggle-btn" id="job-quit">GIVE UP THE BUILDING</button></p>';
         }

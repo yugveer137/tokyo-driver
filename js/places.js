@@ -1349,9 +1349,15 @@ window.Places = (function () {
         room.solid(2.4, 0.45, 0.8, 0x2f5d8c, -2.8, 0.22, 2.6);                // a sofa for customers
         const kind = Job.kind();
         if (kind.kind === 'engineer' && window.Eng) { Eng.decorate(room); return finishWork(room, place); }   // (tech engineering: projects, parts, the 3D printer: engineer.js)
+        if (kind.kind === 'fire' && window.FireJob) {
+            // a firefighter really goes out (firejob.js): the alarm at the desk, and the engine handed back beside it
+            room.actions.push({ x: 0, z: -0.6, reach: 1.6, label: 'ANSWER THE ALARM', run: () => UI.toast(FireJob.alarm(place), 6000) });
+            room.actions.push({ x: 1.4, z: 1.2, reach: 1.1, get label() { return FireJob.onDuty() ? 'GIVE BACK THE FIRE ENGINE' : ''; }, run: () => FireJob.giveBack() });
+        } else
         room.actions.push({ x: 0, z: -0.6, reach: 1.6, get label() { return Job.working() ? '' : kind.label; }, run: () => UI.toast(Job.work(), 3000) });
         jobLook(room, kind.kind);
         room.hint = 'Your own ' + Job.title() + '. Press ' + Job.kind().label + ' at the desk for a shift. E at the door to leave.';
+        if (kind.kind === 'fire' && window.FireJob) room.hint = 'Your fire station. ANSWER THE ALARM at the desk: you get a fire engine and a fire to put out. E at the door to leave.';
         if (kind.kind === 'pilot' && window.Pilot) {
             // a pilot's Level 2, the cargo plane, at the simulator: open once a Level 1 lesson has landed (pilot.js)
             room.actions.push({ x: 1.15, z: 1.2, reach: 1.1, get label() { return Job.working() ? '' : Pilot.level() >= 2 ? 'FLY LEVEL 2: CARGO PLANE' : 'LEVEL 2 IS LOCKED'; },
