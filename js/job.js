@@ -210,22 +210,26 @@ window.Job = (function () {
     // closing. When the keys are handed over you get 20% of what it sold for (`J.listingSold`).
     function realtorPanel(body) {
         const me = Walk.active ? Walk.pos : Car.body.position;
-        if (!st.listings || !st.listings.length) {
-            const city = World.cities.filter(c => !c.satellite && c.suburbCols).sort((a, b) => Math.hypot(me.x - a.center.x, me.z - a.center.z) - Math.hypot(me.x - b.center.x, me.z - b.center.z))[0];
-            st.listings = city && window.Shop && Shop.forSale ? Shop.forSale(city).filter(h => (st.sold || []).indexOf(h.key) < 0).slice(0, 3).map(h => {
-                const plan = City.housePlan(city, h.i, h.j, h.side, h.k);
-                return { key: h.key, city: city.id, cityName: city.name, address: h.address, price: h.price, x: plan.p.x, y: plan.p.y, z: plan.p.z };
-            }) : [];
-            store();
-        }
+        // One house in each of the three nearest cities and towns (the owner: "why is it always
+        // Daly City houses": all three used to be in the one nearest city, and stayed there).
+        // A listing you have not started on is swapped when you open the panel somewhere else.
+        const near = World.cities.filter(c => !c.satellite && c.suburbCols).sort((a, b) => Math.hypot(me.x - a.center.x, me.z - a.center.z) - Math.hypot(me.x - b.center.x, me.z - b.center.z)).slice(0, 3);
+        st.listings = (st.listings || []).filter(l => l.stage || near.some(c => c.id === l.city));
+        if (window.Shop && Shop.forSale) near.forEach(city => {
+            if (st.listings.length >= 3 || st.listings.some(l => l.city === city.id)) return;
+            const h = Shop.forSale(city).filter(h => (st.sold || []).indexOf(h.key) < 0 && (st.passed || []).indexOf(h.key) < 0)[0]; if (!h) return;
+            const plan = City.housePlan(city, h.i, h.j, h.side, h.k);
+            st.listings.push({ key: h.key, city: city.id, cityName: city.name, address: h.address, price: h.price, x: plan.p.x, y: plan.p.y, z: plan.p.z });
+        });
+        store();
         let h = '<p>You are a <b>realtor</b> (' + esc(st.name) + '): no building and no rent. Here are your listings. Drive to one and walk up to its front door: you meet the seller, set the price, tidy up, take photos, put up the sign, hold an open house, take the best offer and hand over the keys. When it sells you get 20% of the price.</p>';
         h += '<p>Sold so far: ' + (st.sold || []).length + ' · Earned: <b>' + Math.floor(st.earned || 0) + ' coins</b></p>';
-        st.listings.forEach((l, i) => { h += '<div style="margin:6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>' + esc(l.address) + '</b>, ' + esc(l.cityName) + ' · ' + l.price + ' coins · <i>' + (window.Realtor ? Realtor.stageText(l) : '') + '</i></span><button class="toggle-btn" data-list="' + i + '">SEE IT</button></div>'; });
+        st.listings.forEach((l, i) => { h += '<div style="margin:6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>' + esc(l.address) + '</b>, ' + esc(l.cityName) + ' · ' + l.price + ' coins · you get about <b>' + Math.round(l.price * 0.2) + '</b> · <i>' + (window.Realtor ? Realtor.stageText(l) : '') + '</i></span><button class="toggle-btn" data-list="' + i + '">SEE IT</button></div>'; });
         if (!st.listings.length) h += '<p>No houses for sale near here. Drive nearer a city and open JOB again.</p>';
         h += '<p><button class="toggle-btn" id="job-new">NEW LISTINGS NEAR ME</button> <button class="toggle-btn" id="job-rename">CHANGE MY JOB</button></p>';
         body.innerHTML = tabs() + h;
         body.querySelectorAll('[data-list]').forEach(b => b.onclick = () => { const l = st.listings[+b.dataset.list]; UI.closeModals(); SelfDrive.setPin(new THREE.Vector3(l.x, l.y, l.z), l.address + ', ' + l.cityName); UI.toast(l.address + ' is on your map.', 3000); });
-        document.getElementById('job-new').onclick = () => { st.listings = []; store(); J.render(); };
+        document.getElementById('job-new').onclick = () => { st.passed = (st.passed || []).concat(st.listings.filter(l => !l.stage).map(l => l.key)); st.listings = st.listings.filter(l => l.stage); store(); J.render(); };   // (other houses: the ones not started on are passed over)
         document.getElementById('job-rename').onclick = () => { st = null; store(); J.render(); };
     }
     // the listing whose front door you are standing at, on foot
