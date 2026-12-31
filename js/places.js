@@ -383,6 +383,7 @@ window.Places = (function () {
             room.actions.push({ x: 2.7, z: -2.3, reach: 0.8, pool: true, label: 'GO OUT TO THE POOL', run: () => { const b = pool(place, () => { const r = ownHouse(place); return [r, r.actions.find(a => a.pool).at]; }); moveTo(b); UI.toast(b.hint, 5000); } });
             return finishRoom(room, () => {});
         }
+        if (view.sell && window.Realtor) return Realtor.decorate(room, view.sell, upper, { finishRoom, stander });   // (you are the realtor here, selling it: realtor.js)
         // a viewing: the papers are on the table (E there to bid), and E anywhere else asks the realtor
         const who = Shop.realtor(), h = view.h;
         room.box(0.5, 0.02, 0.35, 0xf4f1ea, 0.9, 0.8, -0.4);
@@ -1486,6 +1487,7 @@ window.Places = (function () {
     // marry.js builds its own rooms (a date, the wedding) with the same kit, and walks you into them
     P.kit = { startRoom, finishRoom, stander, nameBoard };
     P.go = (place, room) => { P.inside = { place, room }; Walk.enterRoom(room); };
+    P.house = (place, view) => ownHouse(place, view);                       // (realtor.js: a house you are selling)
     P.goHome = (home) => enterHome(home);                                   // (shop.js: straight in from the garage)
 
     // how a place is called on the button where its board alone reads oddly ("go into the clothes")
@@ -1513,7 +1515,7 @@ window.Places = (function () {
         const friend = window.Shop && Shop.friendHomeNear ? Shop.friendHomeNear(Walk.pos, REACH) : null;   // or of another player's
         if (friend) return { label: 'GO INTO ' + String(friend.name).toUpperCase() + "'S HOUSE", run: () => enterFriend(friend) };
         const listing = window.Job && Job.listingNear(Walk.pos);              // (a realtor at one of his listings' doors: job.js)
-        if (listing) return { label: 'SHOW THE HOUSE TO A BUYER', run: () => UI.toast(Job.show(listing), 3500) };
+        if (listing && window.Realtor) return Realtor.prompt(listing);
         const station = window.Officer && Officer.prompt(Walk.pos);           // (a police officer at a station's door: officer.js)
         if (station) return station;
         const love = window.Marry && Marry.prompt(Walk.pos);                   // (a girl on the sidewalk, or your date waiting by a door: marry.js)

@@ -309,6 +309,7 @@
             if (window.Marry) Marry.update(dt);                                // (a girlfriend, dates and the wedding: marry.js)
             if (window.Airport) Airport.update(dt, Walk.active ? Walk.pos : focus);                // (after Walk.update: a flight takes the camera)
             if (window.Pilot) Pilot.update(dt);                                // (a flying lesson: after the airport, it takes the camera)
+            if (window.Realtor) Realtor.update(dt);                            // (a realtor's FOR SALE and SOLD signs: realtor.js)
             Job.update(dt);                                                    // (your job: rent every game day, shifts, customers)
             if (window.Call) Call.update(dt);
             if (window.Officer) Officer.update(dt);                            // (the police officer's job: officer.js)                                  // (the police you called on somebody: callcops.js)

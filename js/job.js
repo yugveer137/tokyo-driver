@@ -205,8 +205,9 @@ window.Job = (function () {
 
     // ---------- a realtor: houses to sell instead of a building ----------
     // Three listings at a time, houses for sale in the city you were nearest when you looked
-    // (shop.js `forSale`). Walk up to a listing's front door and press SHOW THE HOUSE TO A BUYER:
-    // you show them round for 12 s (stay by the door), the buyer buys, and you get 20% of the price.
+    // (shop.js `forSale`). At a listing's front door the realtor's real work begins (realtor.js):
+    // meet the seller, price it, tidy, photos, the sign, an open house, offers, the inspection,
+    // closing. When the keys are handed over you get 20% of what it sold for (`J.listingSold`).
     function realtorPanel(body) {
         const me = Walk.active ? Walk.pos : Car.body.position;
         if (!st.listings || !st.listings.length) {
@@ -217,9 +218,9 @@ window.Job = (function () {
             }) : [];
             store();
         }
-        let h = '<p>You are a <b>realtor</b> (' + esc(st.name) + '): no building and no rent. Here are your listings. Drive to one, walk up to its front door and press <b>SHOW THE HOUSE TO A BUYER</b>. When it sells you get 20% of the price.</p>';
+        let h = '<p>You are a <b>realtor</b> (' + esc(st.name) + '): no building and no rent. Here are your listings. Drive to one and walk up to its front door: you meet the seller, set the price, tidy up, take photos, put up the sign, hold an open house, take the best offer and hand over the keys. When it sells you get 20% of the price.</p>';
         h += '<p>Sold so far: ' + (st.sold || []).length + ' · Earned: <b>' + Math.floor(st.earned || 0) + ' coins</b></p>';
-        st.listings.forEach((l, i) => { h += '<div style="margin:6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>' + esc(l.address) + '</b>, ' + esc(l.cityName) + ' · ' + l.price + ' coins · you get ' + Math.round(l.price * 0.2) + '</span><button class="toggle-btn" data-list="' + i + '">SEE IT</button></div>'; });
+        st.listings.forEach((l, i) => { h += '<div style="margin:6px 0;display:flex;justify-content:space-between;align-items:center;gap:8px"><span><b>' + esc(l.address) + '</b>, ' + esc(l.cityName) + ' · ' + l.price + ' coins · <i>' + (window.Realtor ? Realtor.stageText(l) : '') + '</i></span><button class="toggle-btn" data-list="' + i + '">SEE IT</button></div>'; });
         if (!st.listings.length) h += '<p>No houses for sale near here. Drive nearer a city and open JOB again.</p>';
         h += '<p><button class="toggle-btn" id="job-new">NEW LISTINGS NEAR ME</button> <button class="toggle-btn" id="job-rename">CHANGE MY JOB</button></p>';
         body.innerHTML = tabs() + h;
@@ -238,30 +239,21 @@ window.Job = (function () {
         }
         return null;
     };
-    J.show = function (l) {
-        const wait = Math.ceil((restUntil - performance.now()) / 1000);
-        if (wait > 0) return 'The next buyer comes in ' + Math.floor(wait / 60) + ':' + String(wait % 60).padStart(2, '0') + '.';
-        shift = { left: SHIFT, house: l, stay: () => Walk.active && !Walk.room && Math.hypot(Walk.pos.x - l.x, Walk.pos.z - l.z) < 6 };
-        return 'A buyer is here! Showing them round ' + l.address + '... stay by the door.';
-    };
-    function sold(l) {
-        const fee = Math.round(l.price * 0.2);
-        Game.addCoins(fee); st.earned = (st.earned || 0) + fee;
-        st.sold = (st.sold || []).concat(l.key); st.listings = st.listings.filter(x => x !== l);
+    // every listing of both jobs, and a way to save what realtor.js writes into one
+    J.listings = () => { load(); slots[cur] = st; return slots.reduce((all, s) => all.concat(s && s.listings || []), []); };
+    J.keep = () => store();
+    // the keys are handed over: the realtor's share of what it sold for
+    J.listingSold = function (l, price) {
+        load(); slots[cur] = st;
+        const s = slots.find(s => s && s.listings && s.listings.indexOf(l) >= 0), fee = Math.round(price * 0.2);
+        Game.addCoins(fee);
+        if (s) { s.earned = (s.earned || 0) + fee; s.sold = (s.sold || []).concat(l.key); s.listings = s.listings.filter(x => x !== l); }
         store();
-        UI.toast('SOLD! ' + l.address + ' sold for ' + l.price + ' coins. You get ' + fee + ' coins. ' + (st.listings.length ? st.listings.length + ' listings left.' : 'JOB gives you new listings.'), 6000);
-    }
-    function tickShift(dt) {
-        shift.left -= dt;
-        const s = Math.ceil(shift.left);
-        if (s !== shift.shown) { shift.shown = s; if (s > 0) UI.toast((shift.house ? 'Showing ' + shift.house.address + '... ' : 'Working... ') + s + ' s', 1200); }
-        if (!shift.stay()) { shift = null; UI.toast('You walked away from the buyer: no sale.', 3000); return; }
-        if (shift.left <= 0) { const s0 = shift; shift = null; restUntil = performance.now() + REST * 1000; sold(s0.house); }
-    }
+        return fee;
+    };
 
     J.update = function (dt) {
         load();
-        if (Game.started && st && st.listings && shift) tickShift(dt);
         slots[cur] = st;
         if (!Game.started || !slots.some(s => s && s.key)) { last = null; return; }
         // the game day goes by: rent when it is up, and a little from the customers meanwhile,
@@ -281,15 +273,14 @@ window.Job = (function () {
             }
         });
         st = slots[cur];
-        if (shift && st && !shift.house) {                                 // (a realtor's showing is run by tickShift above)
+        if (shift && st) {
             shift.left -= dt;
             const s = Math.ceil(shift.left);
             if (s !== shift.shown) { shift.shown = s; if (s > 0) UI.toast('Working at ' + st.name + '... ' + s + ' s', 1200); }
             if (!shift.stay()) { shift = null; UI.toast('You left in the middle of it: no pay.', 3000); }
             else if (shift.left <= 0) {
                 const s0 = shift; shift = null; restUntil = performance.now() + REST * 1000;
-                if (s0.house) sold(s0.house);
-                else { Game.addCoins(s0.pay); st.earned = (st.earned || 0) + s0.pay; store(); UI.toast('Done! +' + s0.pay + ' coins from ' + st.name + '. Next one in 2 minutes.', 4500); }
+                { Game.addCoins(s0.pay); st.earned = (st.earned || 0) + s0.pay; store(); UI.toast('Done! +' + s0.pay + ' coins from ' + st.name + '. Next one in 2 minutes.', 4500); }
             }
         }
         if ((saveClock += dt) > 15) { saveClock = 0; store(); }
