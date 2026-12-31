@@ -55,6 +55,8 @@ window.UI = (function () {
             if (e.code === 'KeyC') { if (window.Train && Train.riding) Train.toggleView(); else Car.toggleView(); }
             // V is the two walking buttons on one key (the owner asked, Dec 25 2026): in the car it is WALK,
             // on foot it is GET INTO YOUR CAR, which brings you to the car from anywhere
+            // O switches the car off and on: black screens, the wipers stopped where they are (car.js)
+            if (e.code === 'KeyO' && !(window.Walk && Walk.active) && !(window.Uber && Uber.riding()) && !(window.Train && Train.riding)) U.toast(Car.power(), 3000);
             if (e.code === 'KeyV' && window.Walk) {
                 // (G did the same and was taken out, the owner asked the same day. Beside a robber friend's
                 // car or another player's car V gets you into that one, as G did.)

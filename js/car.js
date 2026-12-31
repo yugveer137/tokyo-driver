@@ -77,6 +77,7 @@ window.Car = (function () {
     C.spawn = function (data, pos, yaw) {
         C.destroy();
         C.data = data;
+        C.off = false;                                                      // (a new car is switched on)
         const t = tuning(data);
         C.tuning = t;
 
@@ -361,6 +362,15 @@ window.Car = (function () {
     // stays at nothing, so the code that asks about it goes on working. Do not add it back unasked.
     C.boostStart = function () {};
     let wipe = 0;                         // where the wipers are in their sweep, 0..1
+    // The car switched off (the owner asked, Dec 31 2026: a key that makes the screens go black and
+    // stops the wipers dead, in the middle of the glass if that is where they are). O in the car:
+    // every screen in the cabin is black, the wipers stay exactly where they were, and there is no
+    // power to the wheels until O switches it on again. A new car starts switched on.
+    C.off = false;
+    C.power = function () {
+        C.off = !C.off; dashFrame = 0;
+        return C.off ? 'The car is off. Press O to switch it on again.' : 'The car is on.';
+    };
     const WIPE_TIME = [1.2, 2.0, 1.2, 0.65];   // seconds a sweep: by themselves in rain, then speeds 1, 2, 3
     C.wipers = 0;                         // 0 = by themselves when it rains, 1..3 = on at that speed
     // the WIPERS side button: AUTO, 1, 2, 3 and round again
@@ -384,20 +394,25 @@ window.Car = (function () {
             wasReversing = C.reversing;
             const picked = camUntil > performance.now() ? camPick : null;
             const cam = C.reversing ? 'rear' : picked || (frontAuto ? 'front' : null);
-            const want = cam === 'rear' ? mirrorRT.texture : cam === 'front' ? frontTexture() : infoTex;
+            const want = C.off ? infoTex : cam === 'rear' ? mirrorRT.texture : cam === 'front' ? frontTexture() : infoTex;
             if (u.homeScreen.material.map !== want) { u.homeScreen.material.map = want; u.homeScreen.material.needsUpdate = true; }
-            if (u.camLines) u.camLines.visible = cam === 'rear';
+            if (u.camLines) u.camLines.visible = cam === 'rear' && !C.off;
             C.frontCamOn = cam === 'front';
         }
         if (u.crystal) { const want = (C.mph < 1 && !keys.fwd && !keys.back) ? 0 : Math.PI; u.crystal.rotation.x += (want - u.crystal.rotation.x) * Math.min(1, dt * 4); }
         if (u.boostBtn) u.boostBtn.material.color.setHex(C.boost.active > 0 ? (Math.floor(performance.now() / 150) % 2 ? 0xff5566 : 0x7a0010) : C.boost.cooldown > 0 ? 0x5a1a20 : 0x8fa3b8);
         if (u.steeringWheelSpin) u.steeringWheelSpin.rotation.z = steer * 2.5;
+        // (switched off: the climate panel and the door mirrors' screens are black too)
+        const lit = C.off ? 0 : 1;
+        if (u.climate) u.climate.material.color.setScalar(lit);
+        if (u.mirrors) u.mirrors.forEach(m => { if (m.material.map) m.material.color.setScalar(lit); });
         // the wipers: by themselves (C.wipers 0) they go while it rains, up the glass and back
         // every 1.2 s; the WIPERS button sets them going at speed 1, 2 or 3 whatever the weather.
         // Turned off, or when the rain stops, they finish the sweep they are on and lie down
         if (u.wipers) {
             const wet = C.wipers > 0 || (!!window.Sky && Sky.rain > 0.1);
-            if (wet || wipe > 0) { wipe += dt / WIPE_TIME[C.wipers || 0]; if (wipe >= 1) wipe = wet ? wipe - 1 : 0; }
+            if (C.off) { /* switched off: they stay where they are */ }
+            else if (wet || wipe > 0) { wipe += dt / WIPE_TIME[C.wipers || 0]; if (wipe >= 1) wipe = wet ? wipe - 1 : 0; }
             const up = 0.5 - 0.5 * Math.cos(wipe * Math.PI * 2);                // 0 lying down .. 1 upright
             u.wipers.forEach(w => { w.rotation.z = 1.5 - 1.62 * up; });
             C.wipeUp = up;                                                      // (features.js wipes the drops off the glass by it)
@@ -491,6 +506,7 @@ window.Car = (function () {
     }
     function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
     function drawCluster(c, W, H) {
+        if (C.off) { c.fillStyle = '#000'; c.fillRect(0, 0, W, H); return; }
         palette(); backdrop(c, W, H, 0, W);
         c.textAlign = 'center'; c.textBaseline = 'middle';
         const mph = Math.min(160, Math.max(0, C.mph)), PI = Math.PI;
@@ -542,6 +558,7 @@ window.Car = (function () {
     }
     // the home screen: the time and date, and the cards
     function drawHome(c, W, H) {
+        if (C.off) { c.fillStyle = '#000'; c.fillRect(0, 0, W, H); return; }
         palette();
         if (homeMode === 'map') { drawMapScreen(c, W, H); return; }
         backdrop(c, W, H, 0, 300);
@@ -771,6 +788,7 @@ window.Car = (function () {
         const grip = C.damageGrip === undefined ? 1 : C.damageGrip;
         if (grip < 1) { engine *= grip; if (C.mph > 45 + 60 * grip) engine = 0; }
         if (window.Battery && Battery.empty()) { engine = 0; brake = Math.max(brake, 18); C.throttle = 0; }   // (an empty battery: the car rolls to a stop and stays there; the TOW TRUCK takes it to a charger)   // badly damaged: a softer car and a lower top speed, never a dead one
+        if (C.off) { engine = 0; C.throttle = 0; }                          // (switched off: no power, it rolls)
         v.applyEngineForce(engine, 2); v.applyEngineForce(engine, 3);
         for (let i = 0; i < 4; i++) v.setBrake(brake, i);
 

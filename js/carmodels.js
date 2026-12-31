@@ -1784,6 +1784,7 @@
             const b = _iv.box(g, 0.2, 0.12, 0.02, black, sd * 0.9, 0.6, 0.38); b.rotation.y = -sd * 0.6;
             b.userData.tier = 1;
             const p = _iv.plane(g, 0.18, 0.1, opts.mirrorTexture ? screenMat(opts.mirrorTexture) : _iv.mat(0x1a2430), sd * 0.9 - sd * 0.011, 0.6, 0.385); p.rotation.y = -sd * 0.6; p.userData.tier = 1.5;
+            (g.userData.mirrors = g.userData.mirrors || []).push(p);              // (car.js: they go dark with the car switched off)
             _iv.box(g, 0.06, 0.5, 1.3, dark, sd * 0.98, 0.35, 0.05);           // door panel
             _iv.box(g, 0.06, 0.12, 1.3, leather, sd * 0.98, 0.62, 0.05);       // door top
             const tall = opts.passenger ? 0.84 : 0.6;                                // (up to the higher roof)
