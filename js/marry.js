@@ -1054,18 +1054,27 @@ window.Marry = (function () {
         }
         boards[k].beam.visible = lit;
     }
-    // School: drop the kids at the door, and two minutes of play later school is out and you
+    // School: drop the kids at the door, and seven hours later on the game's clock (the owner asked; it was two minutes of play) school is out and you
     // pick them up (at any town's school). Meanwhile they are not with you. `state.school` =
     // { left: seconds until school is out }.
-    const SCHOOL_TIME = 120;
+    // `left` is in minutes of the game's clock (`Sky.t` goes round once a day), so a rest in bed
+    // that jumps to the morning counts, and a small step back of the clock counts for nothing.
+    const SCHOOL_TIME = 7 * 60;
+    const howLong = (min) => { const m = Math.max(1, Math.ceil(min)); return m >= 60 ? Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min'; };
+    let schoolClock = null;
     const LEARNT = ['painted a racing car', 'learnt the seven times table', 'grew a bean in a cup', 'read a whole book', 'built a volcano that really fizzed', 'scored two goals at break', 'learnt where the Golden Gate Bridge is'];
     function keepTown(dt) {
         const c = cityHere(), s = state && state.school;
         if (s && s.left > 0) {
-            const was = Math.floor(s.left / 20); s.left -= dt;
+            const now = window.Sky ? Sky.t : 0;
+            let gone = schoolClock === null ? 0 : now - schoolClock; schoolClock = now;
+            if (gone < 0) gone += 1;
+            if (gone > 0.5) gone = 0;                                        // (the clock stepped back a little)
+            const was = Math.floor(s.left / 20); s.left -= gone * 1440;
             if (s.left <= 0) { store(); UI.toast('School is out! Go and pick the kids up at a SCHOOL.', 6000); }
             else if (Math.floor(s.left / 20) !== was) store();
         }
+        if (!s || s.left <= 0) schoolClock = null;
         keepBoard('school', townDoor(c, 0), 'SCHOOL', '#ffd21e', '#1f2f5a', !!(s && s.left <= 0));
         keepBoard('park', townDoor(c, 1), 'PLAYGROUND', '#3fae5a', '#ffffff', false);
     }
@@ -1085,10 +1094,10 @@ window.Marry = (function () {
         if (!kids.length) return { label: 'LOOK IN AT THE SCHOOL', run: () => UI.toast(fresh(['A class is singing the alphabet song.', 'Kids are painting. One has blue hands.', 'The teacher waves at you through the window.']), 3500) };
         if (!s) return { label: 'DROP THE KIDS AT SCHOOL', run: () => {
             state.school = { left: SCHOOL_TIME }; store(); dropBrood(); unpin('School');
-            UI.toast(listOf(kids) + (kids.length > 1 ? ' run' : ' runs') + ' in. "Bye, Dad!" School is out in two minutes.', 5000);
+            UI.toast(listOf(kids) + (kids.length > 1 ? ' run' : ' runs') + ' in. "Bye, Dad!" School is out in seven hours.', 5000);
             says(fresh(['They grow up so fast.', 'A bit of quiet! What shall we do?', 'Do not forget to pick them up!']), 4000);
         } };
-        if (s.left > 0) return { label: 'SCHOOL IS OUT IN ' + Math.ceil(s.left / 60) + ' MIN', run: () => UI.toast('The kids are still in class. Come back when school is out.', 3500) };
+        if (s.left > 0) return { label: 'SCHOOL IS OUT IN ' + howLong(s.left).toUpperCase(), run: () => UI.toast('The kids are still in class: ' + howLong(s.left) + ' to go on the clock. A rest in your bed passes the time.', 4500) };
         return { label: 'PICK UP THE KIDS', run: () => {
             state.school = null; const glad = gladAgain('school'); store(); unpin('School');
             const k = kids[Math.floor(Math.random() * kids.length)];
@@ -1625,7 +1634,7 @@ window.Marry = (function () {
             if (state.kids && state.kids.length) h += '<p>Your kids: <b>' + allKids().map(c => esc(c.name)).join(', ') + '</b> (' + allKids().length + ' of ' + MAX_KIDS + ').</p>';
             if (allKids().length) {
                 const sc = state.school;
-                if (sc && sc.left > 0) h += '<p>The kids are at school. School is out in about ' + Math.ceil(sc.left / 60) + ' min.</p>';
+                if (sc && sc.left > 0) h += '<p>The kids are at school. School is out in ' + howLong(sc.left) + ' on the game clock.</p>';
                 else h += btn('love-school', sc ? 'SCHOOL IS OUT: DRIVE TO THE SCHOOL' : 'DRIVE THE KIDS TO SCHOOL', true, '#c79a00');
                 if (!sc) h += btn('love-kidclothes', "CHANGE THE KIDS' CLOTHES · now: " + kidOutfit().name, true, '#3fae5a');
                 h += btn('love-park', 'DRIVE TO THE PLAYGROUND', true, '#3fae5a');
