@@ -142,7 +142,7 @@ window.Car = (function () {
 
         // the body: a real car shape (Kenney model) when the loader is there, else the built-in one
         let group;
-        if (window.Models && Models.ready) {
+        if (window.Models && Models.ready && !data.isSemi) {                             // (the trailer truck is built in code: the kit has none)
             const ch = CarModels.chassis(data.id);
             const lift = t.points[0][1] - t.rest - t.radius;                             // the wheel contact line, below the chassis origin
             group = Models.car(Models.nameFor(data), data.bodyColor || data.color, data.bodyLength || ch.half[2] * 2 + 0.5, { lift, width: t.half.x * 2 + 0.3, keepColors: data.keepColors });

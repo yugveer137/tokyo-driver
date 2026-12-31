@@ -90,9 +90,10 @@
                 maxSpeed: 110,
                 acceleration: 22,
                 handling: 0.007,
-                color: 0x2255aa,
-                bodyColor: 0x2255aa,
-                isTruck: true
+                color: 0xd8480f,
+                bodyColor: 0xd8480f,
+                isTruck: true,
+                isSemi: true                     // a cab pulling a long trailer, built in code (_builtinSemi): the kit has no such lorry
             },
             robber: {
                 // the crew's getaway lorry: only for sale (and only drivable) in ROBBERY mode
@@ -380,6 +381,30 @@
             }
         };
 
+        // Where a wheel's middle is in a truck body's frame when it stands on the road (the real
+        // wheels hang 0.3 to 0.4 under their fixing at y 0.4): the wheels that are only for show sit there.
+        const WHEEL_Y = 0.07;
+        // The side of the trailer: the truck's colour with white stripes that run along it and
+        // sweep up toward the back, and the name. Each side has its own picture so the words read
+        // the right way round and the stripes rise at the back on both.
+        function semiSide(color, sd) {
+            const c = document.createElement('canvas'); c.width = 1024; c.height = 304;
+            const x = c.getContext('2d'), W = c.width, H = c.height;
+            x.fillStyle = '#' + new THREE.Color(color).getHexString(); x.fillRect(0, 0, W, H);
+            // (on the right-hand side the truck's back is at the left of the picture)
+            x.save(); if (sd > 0) { x.translate(W, 0); x.scale(-1, 1); }
+            x.fillStyle = '#f4f1ea';
+            [[196, 20, 0], [226, 12, 34], [246, 8, 60]].forEach(([y, t, lean]) => {   // three stripes, the top one fattest
+                const turn = 640 + lean * 2, top = 26 + lean * 0.4, run = (y - top) * 1.25;
+                x.beginPath(); x.moveTo(0, y); x.lineTo(turn, y); x.lineTo(turn + run, top); x.lineTo(turn + run + t * 4.2, top);
+                x.lineTo(turn + t * 4.2 - (t * 1.25), y + t); x.lineTo(0, y + t); x.closePath(); x.fill();
+            });
+            x.restore();
+            x.fillStyle = '#231a16'; x.font = '900 70px Arial, Helvetica, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
+            x.fillText('BAY AREA TRAILERS', sd > 0 ? W - 360 : 360, 120);
+            const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+            return t;
+        }
         const _cv = {
             // Glossy car paint. Standard material picks up the city's neon point lights and
             // the bloom pass far better than the old flat Phong did.
@@ -860,7 +885,7 @@
                 _cv.box(g, 2.1, 0.05, 0.04, _cv.emissive(0xff1a1a), 0, 0.98, -2.66, 0, 0, 0, false);
             },
             // -- Trucks / commercial --
-            trailer: (g, d) => carVisuals._builtinTrailer(g, d),
+            trailer: (g, d) => carVisuals._builtinSemi(g, d),
             robber: (g, d) => carVisuals._builtinTrailer(g, d),
             gtbh: (g, d) => {
                 // Box truck. The cab now sits over the front wheels (z 2.8) and the cargo box
@@ -928,6 +953,58 @@
             gr4: (g, d) => carVisuals._builtinRaceCar(g, d),
 
             // === Built-in detailed builders (used by trailer/pickup/offroad/race archetypes) ===
+            // A trailer truck as the owner's picture shows one (Dec 31 2026: the kit's pickup stood in
+            // for it, "this is not what a trailer truck looks like"): a flat-nosed cab, and behind it
+            // a long box trailer on three axles, orange with white stripes. The four real wheels are
+            // the cab's front pair (z 2.8) and the trailer's first axle (z -4.0); the rest are for show.
+            _builtinSemi(g, d) {
+                const paint = _cv.phong(d.bodyColor), trim = _cv.trim(), chrome = _cv.chrome(), glass = _cv.glass();
+                paint.color.convertSRGBToLinear(); paint.metalness = 0.2; paint.roughness = 0.6;   // (the same orange as the painted sides)
+                const tyre = new THREE.MeshLambertMaterial({ color: 0x222222 }), hub = _cv.trim(0xb9bcc2);
+                // --- the cab: nose at z 3.9, back at z 1.7 ---
+                _cv.shell(g, 2.5, 2.5, 2.2, paint, 0, 1.75, 2.8, { cap: 0.14, inset: 0.08 });
+                _cv.box(g, 2.3, 0.75, 1.5, paint, 0, 3.2, 2.45, -0.32);                       // the wind deflector on the roof
+                _cv.box(g, 2.2, 0.9, 0.06, glass, 0, 2.25, 3.91, 0, 0, 0, false);             // windscreen
+                [-1, 1].forEach(sd => _cv.box(g, 0.06, 0.7, 1.1, glass, sd * 1.25, 2.25, 3.1, 0, 0, 0, false));
+                _cv.box(g, 2.0, 0.75, 0.06, trim, 0, 1.15, 3.91, 0, 0, 0, false);             // grille
+                for (let i = 0; i < 5; i++) _cv.box(g, 1.8, 0.04, 0.05, chrome, 0, 0.88 + i * 0.14, 3.94, 0, 0, 0, false);
+                _cv.box(g, 2.55, 0.42, 0.3, trim, 0, 0.5, 3.82);                              // bumper
+                _cv.headlights(g, 0.52, 3.98, 0.95);
+                _cv.mirrors(g, 3.0, 2.3, 3.7, trim);
+                [-1, 1].forEach(sd => _cv.box(g, 0.5, 0.1, 1.3, trim, sd * 1.05, 0.62, 2.8, 0, 0, 0, false));   // mudguards over the front wheels
+                // --- the tractor's frame, tanks and drive axle, under the trailer's nose ---
+                _cv.box(g, 1.0, 0.3, 3.6, trim, 0, 0.45, 0.4);
+                [-1, 1].forEach(sd => _cv.cyl(g, 0.3, 0.3, 0.95, 14, chrome, sd * 0.98, 0.4, 1.72, Math.PI / 2));
+                _cv.box(g, 1.3, 0.12, 1.2, trim, 0, 0.95, 0.5);                               // the plate the trailer sits on
+                // --- the trailer: z 1.25 back to z -7.5, floor at y 1.05 ---
+                const L = 8.75, mid = 1.25 - L / 2;
+                _cv.box(g, 2.55, 2.7, L, paint, 0, 2.4, mid);
+                _cv.box(g, 2.57, 0.1, L + 0.02, trim, 0, 1.03, mid, 0, 0, 0, false);          // the dark sill along the floor
+                _cv.box(g, 2.57, 0.06, L + 0.02, _cv.trim(0xb9bcc2), 0, 3.76, mid, 0, 0, 0, false);
+                _cv.box(g, 0.9, 0.25, L - 1.2, trim, 0, 0.88, mid - 0.4);                     // its frame
+                [-1, 1].forEach(sd => {
+                    // the painted side: stripes and a name of our own
+                    const side = new THREE.Mesh(new THREE.PlaneGeometry(L, 2.6), new THREE.MeshStandardMaterial({ map: semiSide(d.bodyColor, sd), metalness: 0.2, roughness: 0.6 }));
+                    side.position.set(sd * 1.282, 2.4, mid); side.rotation.y = sd * Math.PI / 2; g.add(side);
+                    _cv.box(g, 0.1, 0.75, 0.1, trim, sd * 0.85, 0.55, -1.0);                  // the legs it stands on when unhitched
+                    _cv.box(g, 0.3, 0.06, 0.3, trim, sd * 0.85, 0.2, -1.0);
+                    _cv.box(g, 0.08, 0.5, 2.0, trim, sd * 1.24, 0.78, -2.2, 0, 0, 0, false);  // the side guard between the axles
+                    _cv.box(g, 0.45, 0.08, 3.9, trim, sd * 1.05, 0.72, -5.2, 0, 0, 0, false); // mudguard over the three trailer axles
+                    // the wheels that are only for show: the tractor's drive axle and two more trailer axles
+                    [0.5, -5.2, -6.4].forEach(z => {
+                        _cv.cyl(g, 0.5, 0.5, 0.42, 16, tyre, sd * 1.08, WHEEL_Y, z, 0, 0, Math.PI / 2);
+                        _cv.cyl(g, 0.24, 0.24, 0.44, 12, hub, sd * 1.08, WHEEL_Y, z, 0, 0, Math.PI / 2);
+                    });
+                    for (let i = 0; i < 4; i++) _cv.box(g, 0.03, 0.1, 0.3, _cv.emissive(0xff7a00), sd * 1.29, 1.03, -0.2 - i * 2.2, 0, 0, 0, false);
+                });
+                // the back: two doors with their lock bars, the lights, the bar underneath
+                _cv.box(g, 0.04, 2.6, 0.03, trim, 0, 2.4, -7.51, 0, 0, 0, false);
+                [-0.7, -0.25, 0.25, 0.7].forEach(x => _cv.box(g, 0.05, 2.5, 0.05, chrome, x, 2.4, -7.52, 0, 0, 0, false));
+                _cv.box(g, 2.5, 0.3, 0.1, trim, 0, 0.85, -7.48);
+                _cv.taillights(g, 0.85, -7.54, 1.0);
+                _cv.box(g, 2.4, 0.12, 0.1, _cv.trim(0xb9bcc2), 0, 0.42, -7.46);
+                [-0.7, 0.7].forEach(x => _cv.box(g, 0.08, 0.4, 0.08, trim, x, 0.62, -7.46, 0, 0, 0, false));
+            },
             _builtinTrailer(g, d) {
                 const bodyMat = _cv.phong(d.bodyColor);
                 const trim = _cv.trim();
@@ -1542,8 +1619,8 @@
         ] : isTruck ? [
             { x: -1.3, y: 0.6, z: 3.8, side: 'left' },
             { x: 1.3, y: 0.6, z: 3.8, side: 'right' },
-            { x: -1.3, y: 1.0, z: -5.8, side: 'left' },
-            { x: 1.3, y: 1.0, z: -5.8, side: 'right' }
+            { x: -1.3, y: 1.0, z: d.isSemi ? -7.5 : -5.8, side: 'left' },
+            { x: 1.3, y: 1.0, z: d.isSemi ? -7.5 : -5.8, side: 'right' }
         ] : [
             { x: -1.0, y: 0.6, z: 2.0, side: 'left' },
             { x: 1.0, y: 0.6, z: 2.0, side: 'right' },
@@ -1571,8 +1648,8 @@
             { x: -0.9, y: 0.7, z: -2.51 },
             { x: 0.9, y: 0.7, z: -2.51 }
         ] : isTruck ? [
-            { x: -0.9, y: 1.0, z: -5.81 },
-            { x: 0.9, y: 1.0, z: -5.81 }
+            { x: -0.9, y: 1.0, z: d.isSemi ? -7.56 : -5.81 },
+            { x: 0.9, y: 1.0, z: d.isSemi ? -7.56 : -5.81 }
         ] : [
             { x: -0.6, y: 0.6, z: -2.01 },
             { x: 0.6, y: 0.6, z: -2.01 }
