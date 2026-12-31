@@ -400,6 +400,7 @@ window.Car = (function () {
             if (wet || wipe > 0) { wipe += dt / WIPE_TIME[C.wipers || 0]; if (wipe >= 1) wipe = wet ? wipe - 1 : 0; }
             const up = 0.5 - 0.5 * Math.cos(wipe * Math.PI * 2);                // 0 lying down .. 1 upright
             u.wipers.forEach(w => { w.rotation.z = 1.5 - 1.62 * up; });
+            C.wipeUp = up;                                                      // (features.js wipes the drops off the glass by it)
         }
         // the driver's arms: each sleeve runs from its elbow (low, either side of the wheel, just
         // in front of the eye) to its hand, wherever the wheel has turned it

@@ -137,7 +137,72 @@ window.Features = (function () {
         scene.add(m);
         return m;
     }
+    // Water on the screen: drops land on the glass you look through, sit a moment and run down
+    // (the owner asked, Dec 30 2026). A flat canvas over the picture, under the HUD; not indoors.
+    // Only the windscreen gets wet, so only in the view from inside the car, and the wipers wipe
+    // the drops off: a blade is a line from its foot at the bottom of the glass, and a drop that
+    // the line passed over since the last frame is gone.
+    const GLASS_TOP = 0.28, GLASS = 0.6;                 // the glass in the picture: from under the roof down to the dash
+    const BLADES = [[0.34, 0.42], [0.66, 0.42]];          // each blade's foot across the screen, and its length (of the width)
+    function wiped(d, w, h, was, now) {
+        if (was === now) return false;
+        const lo = Math.min(was, now) * 1.62, hi = Math.max(was, now) * 1.62;      // the blade's swing so far, lying flat = 0
+        for (const b of BLADES) {
+            const dx = d.x - b[0] * w, dy = h * GLASS - d.y;                      // (blades lie to the right and swing up)
+            if (Math.hypot(dx, dy) > b[1] * w) continue;
+            const a = Math.atan2(dy, dx) - 0.1;
+            if (a >= lo - 0.05 && a <= hi + 0.05) return true;
+        }
+        return false;
+    }
+    function updateDrops(dt, amount) {
+        if (!R.glass) {
+            if (amount <= 0) return;
+            R.glass = document.createElement('canvas');
+            R.glass.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
+            const pic = document.getElementById('game');                   // (straight after the picture, so the HUD stays on top)
+            pic.parentNode.insertBefore(R.glass, pic.nextSibling);
+            R.drops = [];
+        }
+        const c = R.glass, w = Math.round(innerWidth / 2), h = Math.round(innerHeight / 2);   // (half size: it is soft anyway)
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+        const g = c.getContext('2d');
+        g.clearRect(0, 0, w, h);
+        // new drops: a few a second in a shower, many in a storm
+        R.dropIn = (R.dropIn || 0) + dt * amount * (7 + 22 * (R.storm || 0));
+        while (R.dropIn >= 1 && R.drops.length < 90) {
+            R.dropIn -= 1;
+            R.drops.push({ x: Math.random() * w, y: h * (GLASS_TOP + Math.random() * (GLASS - GLASS_TOP) * 0.95), r: 2 + Math.random() * 4.5, wait: 0.3 + Math.random() * 2.2, v: 0, age: 0, tail: 0 });
+        }
+        if (R.dropIn > 1) R.dropIn = 1;
+        const now = Car.wipeUp || 0, was = R.wipeWas || 0; R.wipeWas = now;      // how far up the wipers are, last frame and this
+        for (let i = R.drops.length - 1; i >= 0; i--) {
+            const d = R.drops[i];
+            d.age += dt;
+            if (d.age > d.wait) {                       // it lets go and runs down, faster as it goes, the wind pushing it in a storm
+                d.v = Math.min(d.v + (60 + d.r * 40) * dt, 260);
+                d.y += d.v * dt; d.x += d.v * 0.3 * (R.storm || 0) * dt; d.tail = Math.min(d.tail + d.v * dt, 46);
+            }
+            const fade = amount > 0 ? 1 : 0;
+            d.life = (d.life === undefined ? 1 : d.life) - (fade ? 0 : dt * 1.5) - (d.age > 9 ? dt : 0);
+            if (d.y - d.tail > h * GLASS || d.life <= 0 || wiped(d, w, h, was, now)) { R.drops.splice(i, 1); continue; }
+            const a = Math.min(1, d.age * 6) * d.life;
+            if (d.tail > 1) {                           // the wet line it leaves
+                g.strokeStyle = 'rgba(205,225,245,' + (0.16 * a).toFixed(3) + ')'; g.lineWidth = d.r * 0.9; g.lineCap = 'round';
+                g.beginPath(); g.moveTo(d.x - d.tail * 0.3 * (R.storm || 0), d.y - d.tail); g.lineTo(d.x, d.y); g.stroke();
+            }
+            g.fillStyle = 'rgba(190,215,240,' + (0.22 * a).toFixed(3) + ')';
+            g.beginPath(); g.ellipse(d.x, d.y, d.r, d.r * 1.25, 0, 0, 6.2832); g.fill();
+            g.strokeStyle = 'rgba(255,255,255,' + (0.3 * a).toFixed(3) + ')'; g.lineWidth = 0.8; g.stroke();
+            g.fillStyle = 'rgba(255,255,255,' + (0.55 * a).toFixed(3) + ')';     // the glint
+            g.beginPath(); g.arc(d.x - d.r * 0.3, d.y - d.r * 0.4, d.r * 0.25, 0, 6.2832); g.fill();
+        }
+        c.style.display = R.drops.length ? '' : 'none';
+    }
     function updateRain(dt) {
+        const atWheel = Car.view === 'cockpit' && !Car.chauffeur && !(window.Uber && Uber.riding()) && !(window.Walk && Walk.active) && !(window.Train && Train.riding);   // (from the back seat the glass is too far off)
+        updateDrops(dt, atWheel ? R.amount : 0);
+        if (!atWheel && R.drops) R.drops.length = 0;
         const want = raining();
         if (want !== R.was) {                                              // (a shower of the weather's own: say so)
             R.was = want;
