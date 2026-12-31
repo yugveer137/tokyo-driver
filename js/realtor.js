@@ -122,7 +122,7 @@ window.Realtor = (function () {
             let wrong = 0;
             boxes.forEach(b => {
                 const typed = b.box.value.trim(), w = b.line.want;
-                const bad = !typed ? 'Type this line.' : typeof w === 'function' ? w(typed) : plain(typed) !== plain(w) ? 'That is not right. Look at what is written above.' : '';
+                const bad = !typed ? 'Type this line.' : typeof w === 'function' ? w(typed) : plain(typed) !== plain(w) ? 'That is not right. It should say: ' + w : '';   // (the owner got stuck on a line and had to ask: a wrong line now says what goes there)
                 b.note.textContent = bad || ''; if (bad) wrong++;
             });
             if (wrong) { UI.toast(wrong === 1 ? 'One line is not right yet.' : wrong + ' lines are not right yet.', 2500); return; }
