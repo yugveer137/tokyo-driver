@@ -71,7 +71,27 @@ window.Call = (function () {
     }
 
     // ---------- a call ----------
+    // The police also pull cars over by themselves (the owner asked, Dec 31 2026: "police can
+    // catch other cars also without needing your help"): every minute or two, while you drive, a
+    // traffic car 40 to 150 m away is stopped just as a called one is (`job.own`), with no arrow
+    // over it, no coins for you and one line of words. A call of yours takes the police off it.
+    let next = 40;
+    function ownStop(dt) {
+        if ((next -= dt) > 0) return;
+        next = 20;                                                          // (nobody to stop just now: look again soon)
+        if (!Car.body || (window.Walk && Walk.active) || (window.Train && Train.riding) || (window.Places && Places.inside)) return;
+        const p = me();
+        const cars = Traffic.cars.filter(c => { if (c.fixed || c.foreign || c.hold || c.cross || c.speed < 5) return false; const d = flat(c.mesh.position, p); return d > 40 && d < 150; });
+        if (!cars.length) return;
+        const car = cars[Math.floor(Math.random() * cars.length)];
+        car.hold = true;
+        job = { kind: 'car', own: true, target: car, phase: 'stop', t: 0, mark: arrow(), why: WHY_CAR[Math.floor(Math.random() * WHY_CAR.length)] };
+        job.mark.visible = false;
+        UI.toast('The police are pulling a car over for ' + job.why + '.', 4000);
+        next = 60 + Math.random() * 60;
+    }
     C.onCar = function () {
+        if (job && job.own) finish('');
         if (job) { UI.toast('The police are already on a call. Wait for them to finish.', 3000); return; }
         const n = nearestCar(); if (!n) { UI.toast('No car is near enough to call the police on.', 3000); return; }
         n.car.hold = true;
@@ -79,6 +99,7 @@ window.Call = (function () {
         UI.toast('You called the police on the car under the red arrow. They are on their way.', 4000);
     };
     C.onPed = function () {
+        if (job && job.own) finish('');
         if (job) { UI.toast('The police are already on a call. Wait for them to finish.', 3000); return; }
         const n = nearestPed(); if (!n) { UI.toast('Nobody is walking near enough to call the police on.', 3000); return; }
         // the street beside them, and the police car's lane on their side of it
@@ -110,12 +131,13 @@ window.Call = (function () {
     const gone = () => job.kind === 'car' ? Traffic.cars.indexOf(job.target) < 0 : Peds.walkers.indexOf(job.target) < 0;
 
     C.update = function (dt) {
-        if (!job || !Game.started) return;
+        if (!Game.started) return;
+        if (!job) { ownStop(dt); return; }
         const t = job.target, tp = t.mesh.position;
-        if (gone()) { finish(job.phase === 'leave' ? '' : 'They got away before the police came.'); return; }
+        if (gone()) { finish(job.phase === 'leave' || job.own ? '' : 'They got away before the police came.'); return; }
         if (flat(tp, me()) > 450) { finish(''); return; }
         if (job.cop && !Object.keys(job.cop.road.chunks).length) { finish(''); return; }
-        job.mark.visible = job.phase !== 'leave';
+        job.mark.visible = job.phase !== 'leave' && !job.own;
         job.mark.position.set(tp.x, tp.y + (job.kind === 'car' ? 3.4 : 2.7) + Math.sin(performance.now() / 250) * 0.15, tp.z);
         job.t += dt;
         const cop = job.cop;
@@ -143,7 +165,7 @@ window.Call = (function () {
             if (walk(job.man, job.spot, dt)) {
                 job.man.rotation.y = Math.atan2(tp.x - job.man.position.x, tp.z - job.man.position.z);
                 job.phase = 'ticket'; job.t = 0;
-                UI.toast(job.kind === 'car' ? 'The officer is writing the driver a ticket for ' + job.why + '.' : 'The officer is talking to them about ' + job.why + '.', 4500);
+                if (!job.own) UI.toast(job.kind === 'car' ? 'The officer is writing the driver a ticket for ' + job.why + '.' : 'The officer is talking to them about ' + job.why + '.', 4500);
             }
         } else if (job.phase === 'ticket') {
             Peds.animate(job.man, dt, false);
@@ -153,6 +175,7 @@ window.Call = (function () {
                 game.scene.remove(job.man); Peds.dispose(job.man); job.man = null;
                 if (job.kind === 'car') t.hold = false; else Peds.release(t);
                 job.phase = 'leave'; job.t = 0;
+                if (job.own) return;
                 const pay = job.kind === 'car' ? PAY_CAR : PAY_PED; Game.addCoins(pay);
                 UI.toast((job.kind === 'car' ? 'Ticket given. ' : 'The officer gave them a warning. ') + 'The police thank you for the call: +' + pay + ' coins.', 4500);
             }
@@ -201,6 +224,7 @@ window.Call = (function () {
         on('cops-car', C.onCar); on('cops-ped', C.onPed);
         people.forEach((p, i) => on('cops-p' + i, () => C.onPlayer(p.id, p.label)));
     };
-    C.state = () => job && { kind: job.kind, phase: job.phase, t: job.t };       // (for tests)
+    C.soon = () => { next = 0; };                                               // (for tests: the police stop a car of their own now)
+    C.state = () => job && { kind: job.kind, own: !!job.own, phase: job.phase, t: job.t };       // (for tests)
     return C;
 })();
