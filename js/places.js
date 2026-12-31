@@ -1384,6 +1384,82 @@ window.Places = (function () {
             room.box(2.6, 1.3, 0.04, 0x1b2a5e, -1.8, 1.7, -4.42); room.glow(2.3, 0.04, 0.02, 0xffd21e, -1.8, 1.7, -4.4);   // (the route map)
             room.box(0.08, 1.0, 0.08, 0x9aa0a8, -3.2, 0.5, 2.6); room.box(1.2, 0.18, 0.18, 0xf2f4f6, -3.2, 1.08, 2.6); room.box(0.12, 0.05, 1.1, 0xf2f4f6, -3.2, 1.1, 2.6); room.box(0.12, 0.35, 0.2, 0x02255a, -3.75, 1.25, 2.6);   // (a model plane on a stand)
         }
+        // --- the jobs added Dec 31 2026: a corner of the room each, at the right (x 2.6, z 1.2) and on the back wall ---
+        else if (kind === 'fire') {                                           // a fire engine, a hose reel, helmets on the wall
+            room.solid(1.8, 1.3, 3.6, 0xc8201c, 2.6, 0.65, 1.2); room.box(1.6, 0.5, 1.0, 0xc8201c, 2.6, 1.55, 2.4); room.glow(0.5, 0.12, 0.2, 0x3aa0ff, 2.6, 1.86, 2.4);
+            room.box(0.1, 0.1, 3.2, 0xd8dce2, 1.68, 1.2, 1.0);                 // (the ladder along its side)
+            [-2.4, -1.8, -1.2].forEach(x => room.box(0.34, 0.2, 0.3, 0xffd21e, x, 1.9, -4.3));
+            room.box(0.5, 0.5, 0.2, 0xe0303a, 1.4, 1.2, -4.38);
+        }
+        else if (kind === 'astronaut') {                                      // a rocket, a space suit, a screen of the stars
+            room.solid(0.9, 0.3, 0.9, 0x4a5262, 2.8, 0.15, 1.2); room.box(0.5, 2.0, 0.5, 0xf2f4f6, 2.8, 1.3, 1.2); room.box(0.34, 0.5, 0.34, 0xe0303a, 2.8, 2.55, 1.2);
+            [-1, 1].forEach(d => room.box(0.2, 0.5, 0.06, 0xe0303a, 2.8 + d * 0.35, 0.55, 1.2));
+            room.box(0.5, 1.5, 0.3, 0xf2f4f6, -3.4, 0.75, 0.6); room.glow(0.3, 0.26, 0.04, 0x26323f, -3.4, 1.62, 0.76); room.box(0.4, 0.4, 0.36, 0xf2f4f6, -3.4, 1.62, 0.6);
+            room.box(3.0, 1.4, 0.04, 0x0a1030, -1.6, 1.6, -4.42); [[-2.6, 1.9], [-1.9, 1.3], [-1.2, 2.0], [-0.6, 1.5], [-2.2, 1.6]].forEach(q => room.glow(0.06, 0.06, 0.02, 0xffffff, q[0], q[1], -4.4));
+        }
+        else if (kind === 'vet') {                                            // a table for the animals, a row of baskets, a paw on the wall
+            room.solid(1.6, 0.85, 0.8, 0xdfe3ea, 2.6, 0.42, 1.2); room.box(0.6, 0.3, 0.35, 0xb9895a, 2.6, 1.0, 1.2); room.box(0.26, 0.26, 0.26, 0xb9895a, 3.0, 1.2, 1.2);
+            [0.2, 1.0, 1.8].forEach(z => { room.box(0.6, 0.3, 0.6, 0x9a6b3a, -3.6, 0.15, z); room.box(0.46, 0.1, 0.46, 0xf2c8d0, -3.6, 0.32, z); });
+            room.glow(0.5, 0.5, 0.04, 0x3fb86a, 2.2, 2.1, -4.42);
+        }
+        else if (kind === 'dentist') {                                        // the chair that leans back, the lamp over it, a big tooth
+            room.solid(0.8, 0.5, 1.9, 0x9fd6e0, 2.6, 0.25, 1.2); room.box(0.8, 0.7, 0.2, 0x9fd6e0, 2.6, 0.8, 0.3, -0.5);
+            room.box(0.06, 1.9, 0.06, 0xb9bcc2, 3.3, 0.95, 0.4); room.box(0.8, 0.06, 0.06, 0xb9bcc2, 2.95, 1.9, 0.4); room.glow(0.3, 0.08, 0.3, 0xfff5cc, 2.6, 1.84, 0.4);
+            room.box(0.5, 0.5, 0.06, 0xffffff, 2.2, 2.2, -4.42); [-0.14, 0.14].forEach(d => room.box(0.16, 0.3, 0.06, 0xffffff, 2.2 + d, 1.85, -4.42));
+        }
+        else if (kind === 'barber') {                                         // two chairs, each before a lit mirror, and the striped pole
+            [0.4, 2.0].forEach(z => { room.solid(0.7, 0.5, 0.7, 0x8c1c2a, 2.7, 0.25, z); room.box(0.7, 0.7, 0.12, 0x8c1c2a, 2.7, 0.85, z + 0.3); room.glow(0.04, 1.0, 0.8, 0xcfe8ff, 4.42, 1.5, z); });
+            room.box(0.3, 0.9, 1.9, 0x6b4a32, 4.2, 0.45, 1.2);
+            room.box(0.18, 1.0, 0.18, 0xffffff, -4.1, 1.5, -4.1); [1.15, 1.5, 1.85].forEach((y, i) => room.box(0.19, 0.12, 0.19, i % 2 ? 0x2a5fd0 : 0xe0303a, -4.1, y, -4.1));
+        }
+        else if (kind === 'artist') {                                         // easels with paintings, pots of paint, pictures on the wall
+            [[2.4, 0.4, 0xffd21e], [3.2, 1.8, 0x3aa0ff]].forEach(q => { room.box(0.08, 1.6, 0.08, 0x9a6b3a, q[0], 0.8, q[1]); room.box(0.9, 0.7, 0.05, 0xfafafa, q[0], 1.3, q[1] + 0.06); room.box(0.5, 0.36, 0.02, q[2], q[0], 1.3, q[1] + 0.09); });
+            room.solid(1.0, 0.7, 0.5, 0x6b4a32, -3.4, 0.35, 0.8); [0xe0303a, 0x3fb86a, 0x2a5fd0, 0xffd21e].forEach((c, i) => room.box(0.14, 0.16, 0.14, c, -3.7 + i * 0.2, 0.78, 0.8));
+            [[-2.4, 0xff7a1a], [-1.2, 0x8a4fd0], [1.4, 0x3fb86a], [2.6, 0xe0303a]].forEach(q => { room.box(0.8, 0.6, 0.04, 0x2a2018, q[0], 1.7, -4.42); room.box(0.66, 0.46, 0.02, q[1], q[0], 1.7, -4.39); });
+        }
+        else if (kind === 'music') {                                          // a keyboard, drums, speakers and the mixing desk's lights
+            room.solid(1.6, 0.8, 0.5, 0x15191f, 2.6, 0.4, 0.4); room.box(1.5, 0.05, 0.3, 0xfafafa, 2.6, 0.83, 0.42);
+            room.solid(0.7, 0.6, 0.7, 0xc8201c, 2.9, 0.3, 2.2); room.box(0.5, 0.3, 0.5, 0xc8201c, 2.1, 0.8, 2.2); room.box(0.5, 0.03, 0.5, 0xd8b84a, 3.5, 1.2, 2.4);
+            [-4.0, -3.2].forEach(x => { room.box(0.6, 1.3, 0.5, 0x15191f, x, 0.65, -4.0); room.box(0.36, 0.36, 0.04, 0x3a4250, x, 0.9, -3.74); });
+            [0, 1, 2, 3, 4].forEach(i => room.glow(0.08, 0.08 + (i % 3) * 0.1, 0.02, i % 2 ? 0x4ade80 : 0xffd21e, 1.4 + i * 0.2, 2.0, -4.4));
+        }
+        else if (kind === 'bank') {                                           // the vault's round door, stacks of gold, a counter with a glass front
+            room.box(2.0, 2.2, 0.1, 0x8a8f98, 2.6, 1.1, -4.38); room.box(1.4, 1.4, 0.1, 0xb9bcc2, 2.6, 1.2, -4.3); room.box(0.7, 0.1, 0.12, 0x4a5262, 2.6, 1.2, -4.22); room.box(0.1, 0.7, 0.12, 0x4a5262, 2.6, 1.2, -4.22);
+            room.solid(1.0, 0.5, 0.8, 0x4a5262, 2.8, 0.25, 1.2); [[0, 0], [0.25, 0], [0.12, 0.13]].forEach(q => room.box(0.22, 0.12, 0.5, 0xe2b93b, 2.68 + q[0], 0.56 + q[1], 1.2));
+            room.solid(2.2, 1.0, 0.5, 0x6b4a32, -3.0, 0.5, 0.6); room.box(2.2, 0.7, 0.04, 0xbfe3ff, -3.0, 1.35, 0.6);
+        }
+        else if (kind === 'lawyer') {                                         // shelves of law books, the scales, a big dark desk for clients
+            room.solid(0.4, 2.2, 3.0, 0x4a3020, 4.2, 1.1, 1.0); [0.5, 1.0, 1.5, 2.0].forEach((y, i) => room.box(0.3, 0.3, 2.7, [0x7a1c1c, 0x1f4d2e, 0x1b2a5e, 0x7a5a1c][i], 4.0, y, 1.0));
+            room.solid(1.6, 0.8, 0.8, 0x3a2416, 2.2, 0.4, 1.4);
+            room.box(0.06, 0.5, 0.06, 0xd8b84a, 2.2, 1.05, 1.4); room.box(0.7, 0.04, 0.04, 0xd8b84a, 2.2, 1.3, 1.4); [-0.33, 0.33].forEach(d => room.box(0.2, 0.04, 0.2, 0xd8b84a, 2.2 + d, 1.1, 1.4));
+        }
+        else if (kind === 'florist') {                                        // steps of flowers in pots, a bench for making bunches
+            [[3.6, 0.9, 0xe0303a], [3.6, 1.5, 0xffd21e], [3.6, 2.1, 0xff7ab8], [3.0, 0.9, 0xff7a1a], [3.0, 1.5, 0x8a4fd0], [3.0, 2.1, 0xffffff]].forEach(q => {
+                const up = q[0] > 3.3 ? 0.5 : 0.2;
+                room.box(0.3, 0.3, 0.3, 0xb9643a, q[0], up + 0.15, q[1]); room.box(0.06, 0.4, 0.06, 0x2f8a3a, q[0], up + 0.5, q[1]); room.box(0.26, 0.2, 0.26, q[2], q[0], up + 0.8, q[1]);
+            });
+            room.solid(1.0, 0.5, 2.0, 0x8a6a4a, 3.6, 0.25, 1.5); room.solid(1.0, 0.2, 2.0, 0x8a6a4a, 3.0, 0.1, 1.5);
+            room.solid(1.4, 0.8, 0.6, 0xc9a26b, -3.2, 0.4, 0.8); room.box(0.5, 0.3, 0.3, 0xff7ab8, -3.2, 0.95, 0.8);
+        }
+        else if (kind === 'gamer') {                                          // a gaming desk with three screens, a camera on a stand, a ring light
+            room.solid(2.2, 0.75, 0.8, 0x15191f, 2.8, 0.375, 0.6); [-0.7, 0, 0.7].forEach(d => { room.box(0.62, 0.4, 0.05, 0x1c2026, 2.8 + d, 1.05, 0.4); room.glow(0.56, 0.34, 0.02, d ? 0x8a4fd0 : 0x4ade80, 2.8 + d, 1.05, 0.43); });
+            room.solid(0.6, 0.5, 0.6, 0xc8201c, 2.8, 0.25, 1.5); room.box(0.6, 0.8, 0.1, 0xc8201c, 2.8, 0.9, 1.8);
+            room.box(0.05, 1.5, 0.05, 0x4a5262, 1.4, 0.75, 2.4); room.box(0.22, 0.16, 0.26, 0x15191f, 1.4, 1.55, 2.4); room.glow(0.5, 0.5, 0.04, 0xfff5cc, 1.4, 1.9, 2.5);
+        }
+        else if (kind === 'photo') {                                          // a white backdrop, two lamps, a camera on three legs
+            room.box(0.06, 2.6, 2.6, 0xfafafa, 4.4, 1.3, 1.2); room.box(1.6, 0.04, 2.6, 0xfafafa, 3.6, 0.02, 1.2);
+            [0.0, 2.4].forEach(z => { room.box(0.05, 1.8, 0.05, 0x4a5262, 2.6, 0.9, z); room.glow(0.1, 0.5, 0.5, 0xfff5cc, 2.66, 1.8, z); });
+            room.box(0.05, 1.3, 0.05, 0x15191f, 1.6, 0.65, 1.2); room.box(0.3, 0.2, 0.2, 0x15191f, 1.6, 1.4, 1.2); room.box(0.16, 0.12, 0.12, 0x4a5262, 1.78, 1.4, 1.2);
+        }
+        else if (kind === 'writer') {                                         // walls of books and a reading table
+            [-2.6, 2.6].forEach(x => { room.box(2.4, 2.4, 0.3, 0x6b4a32, x, 1.2, -4.3); [0.5, 1.1, 1.7, 2.2].forEach((y, i) => room.box(2.2, 0.36, 0.2, [0x7a1c1c, 0x1f4d2e, 0x1b2a5e, 0xc9a26b][(i + (x > 0 ? 1 : 0)) % 4], x, y, -4.14)); });
+            room.solid(1.6, 0.75, 1.0, 0xc9a26b, 2.8, 0.375, 1.4); room.box(0.4, 0.06, 0.3, 0xfafafa, 2.8, 0.79, 1.4); room.box(0.3, 0.1, 0.24, 0x7a1c1c, 3.3, 0.8, 1.6);
+        }
+        else if (kind === 'coach') {                                          // weights on a rack, a punch bag, mats on the floor
+            room.solid(1.8, 0.9, 0.5, 0x4a5262, 3.0, 0.45, 0.2); [-0.6, 0, 0.6].forEach(d => { room.box(0.5, 0.08, 0.08, 0xb9bcc2, 3.0 + d, 1.0, 0.2); [-0.22, 0.22].forEach(e => room.box(0.1, 0.24, 0.24, 0x15191f, 3.0 + d + e, 1.0, 0.2)); });
+            room.box(0.06, 1.0, 0.06, 0x8a8f98, 3.2, 2.9, 2.2); room.box(0.44, 1.2, 0.44, 0xc8201c, 3.2, 1.7, 2.2);
+            [[-3.2, 0.6, 0x2a5fd0], [-3.2, 2.0, 0xe0303a]].forEach(q => room.box(1.6, 0.06, 1.0, q[2], q[0], 0.03, q[1]));
+        }
         else if (kind === 'mechanic') { room.solid(1.8, 1.0, 3.6, 0x2f6fd0, 2.6, 0.5, 1.2); [0.2, 2.2].forEach(z => room.box(0.3, 0.6, 0.6, 0x1c1e22, 1.7, 0.3, z)); }
     }
     function enter(place) {
