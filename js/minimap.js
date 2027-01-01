@@ -100,7 +100,7 @@ window.Minimap = (function () {
                 ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, 6); ctx.lineTo(-5, -6); ctx.closePath(); ctx.fill(); ctx.stroke();
             } else { ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 6.3); ctx.fill(); ctx.stroke(); }
             ctx.restore();
-            const m = Math.hypot(dx, dz), text = m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km';
+            const text = Real.say(Real.dist(playerPos, pin.p));
             ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(c - 26, S - 44, 52, 15);            // (clear of the N when north is at the bottom)
             ctx.fillStyle = '#ff9fcb'; ctx.fillText(text, c, S - 36);
@@ -117,7 +117,7 @@ window.Minimap = (function () {
             ctx.beginPath(); ctx.moveTo(x + 11, y + 6); ctx.lineTo(x + 19, y + 6); ctx.lineTo(x + 19, y + 14); ctx.stroke();
             ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
             ctx.fillStyle = '#1a1200'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText('EXIT', x + 40, y + 9); ctx.fillText(way.left < 450 ? 'NOW' : Math.round(way.left / 10) * 10 + ' m', x + 40, y + 21);
+            ctx.fillText('EXIT', x + 40, y + 9); ctx.fillText(way.left < 450 ? 'NOW' : Real.say(way.left * Real.k(playerPos.x, playerPos.z)), x + 40, y + 21);
         }
         // player arrow (always centre, pointing up)
         ctx.save(); ctx.translate(c, c);
@@ -209,7 +209,7 @@ window.Minimap = (function () {
                 c.fillStyle = NIGHT.way; c.beginPath(); c.arc(px, py, 8 * t, 0, 6.3); c.fill();
                 c.fillStyle = '#fff'; c.beginPath(); c.arc(px, py, 3.4 * t, 0, 6.3); c.fill();
             }
-            const m = Math.hypot(dx, dz), text = m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1) + ' km';
+            const text = Real.say(Real.dist(pos, pin.p));
             c.font = 'bold ' + Math.round(13 * t) + 'px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
             const tw = c.measureText(text).width + 16 * t, ty = y + h - 16 * t;
             c.fillStyle = 'rgba(10,14,30,0.8)'; panel(c, x + w / 2 - tw / 2, ty - 10 * t, tw, 20 * t, 10 * t); c.fill();

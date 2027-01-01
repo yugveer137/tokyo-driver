@@ -160,7 +160,7 @@ window.Uber = (function () {
         const el = document.getElementById('uber-options'); if (!el) return;
         const km = dropPoint(city).distanceTo(p) / 1000, coins = Game.state.coins;
         el.innerHTML = '<h3>Uber to ' + city.name + '</h3>' +
-            '<div style="font-size:0.8rem;opacity:0.75">About ' + km.toFixed(1) + ' km away. You have ' + coins + ' coins. Your own car will be waiting for you there.</div>' +
+            '<div style="font-size:0.8rem;opacity:0.75">About ' + Real.say(Real.dist(p, dropPoint(city))) + ' away. You have ' + coins + ' coins. Your own car will be waiting for you there.</div>' +
             KINDS.map(k => {
                 const cost = pay(km, k);
                 return '<button class="ride" data-kind="' + k.id + '"' + (cost > coins ? ' disabled' : '') + '><div><b>' + k.name + '</b></div>' +
@@ -373,7 +373,7 @@ window.Uber = (function () {
         }
         if (has(/how long|how far|there yet|how much longer|how many|eta|when do we|when will|minutes|almost there/)) {
             const km = kmLeft(), min = Math.max(1, Math.round((90 + km * 1000 / (U.top / CFG.MPH * 0.9)) / 60));
-            return { text: km < 0.4 ? 'We are almost there.' : km.toFixed(1) + ' km to go. About ' + min + (min === 1 ? ' minute.' : ' minutes.') };
+            return { text: km < 0.4 ? 'We are almost there.' : Real.say(km * 1000 * Real.k(Car.body.position.x, Car.body.position.z)) + ' to go. About ' + min + (min === 1 ? ' minute.' : ' minutes.') };
         }
         if (has(/where are we|where am i|what city|which city|what is this place|what road|where is this/)) {
             const at = UI.area || 'the Bay Area';                            // (a city, a freeway, or the name of a ramp)

@@ -30,3 +30,35 @@ window.CFG = {
     // Used until carmodels.js (the ported 32-car table) is loaded.
     DEFAULT_CAR: { id: 'starter', name: 'Starter', price: 0, maxSpeed: 80, acceleration: 12, handling: 0.1, color: 0x4466ff, bodyColor: 0x4466ff }
 };
+
+// Real distances (the owner asked, Jan 2027: real distance and real charging; he chose real
+// numbers on the same roads, not roads hundreds of miles long). The map is far smaller than
+// the real California and not by the same amount everywhere, so a metre of the game counts as
+// `Real.k(x, z)` real metres by where it lies: 3 round the bay (San Francisco to San Jose is
+// 25 km here and 48 miles really), 24.5 on the road south to Los Angeles (380 miles from San
+// Francisco), and 10 then 14 on the road to Sacramento and up to Truckee. What the player reads (the sat-nav,
+// the maps, the trip and the odometer) and what the battery uses are real miles by this.
+window.Real = (function () {
+    const R = {};
+    R.k = (x, z) => (z > 29100 ? 24.5 : z < -7100 ? 14 : x < -5500 ? 10 : 3);
+    // real metres between two spots, in a straight line
+    R.dist = function (a, b) {
+        const d = Math.hypot(b.x - a.x, b.z - a.z), N = 16; let sum = 0;
+        for (let i = 0; i < N; i++) { const t = (i + 0.5) / N; sum += R.k(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t); }
+        return d * sum / N;
+    };
+    // real metres of the next `m` game metres from `from`, going the way `toward` lies
+    R.ahead = function (from, toward, m) {
+        const d = Math.hypot(toward.x - from.x, toward.z - from.z);
+        if (d < 1) return m * R.k(from.x, from.z);
+        const f = m / d;
+        return R.dist(from, { x: from.x + (toward.x - from.x) * f, z: from.z + (toward.z - from.z) * f });
+    };
+    // how it is said: feet when near, then miles
+    R.say = function (metres) {
+        const mi = metres / 1609.34;
+        if (mi < 0.1) return Math.max(50, Math.round(mi * 5280 / 50) * 50) + ' ft';
+        return (mi < 10 ? mi.toFixed(1) : Math.round(mi)) + ' mi';
+    };
+    return R;
+})();

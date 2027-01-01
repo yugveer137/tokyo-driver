@@ -22,7 +22,9 @@ window.Nav = (function () {
     let graph = null, clock = 0, told = {}, strip = null;
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
     const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-    const far = (m) => (m < 950 ? Math.max(50, Math.round(m / 50) * 50) + ' m' : (m / 1000).toFixed(1) + ' km');
+    // a distance along the road ahead, said in real miles (config.js `Real`): the road is taken to lead toward the address
+    let from = null, toward = null;
+    const far = (m) => Real.say(from && toward ? Real.ahead(from, toward, m) : m * 3);
     const built = (r) => r && Object.keys(r.chunks).length > 0;
     const byId = (id) => World.cities.find(c => c.id === id);
     // which way along a freeway is south (+z in this world), as 'South' or 'North' for a direction of travel
@@ -213,6 +215,7 @@ window.Nav = (function () {
 
     // ---------- the plan ----------
     function plan(me, yaw, pin) {
+        from = me; toward = pin.p || pin;
         // San Francisco Airport (airport.js): its road, Airport Blvd, is in no graph. On the road,
         // follow it; anywhere else, the way is to where it starts on the west side of San
         // Francisco, and then along it (the owner: the sat-nav did not lead to the airport, Dec 2026)

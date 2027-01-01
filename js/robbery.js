@@ -211,7 +211,7 @@ window.Robbery = (function () {
         const n = Road.nearest(c.fw, me);
         const exitS = c.s - c.side * (c.town ? 650 : 1200);                  // the exit on the city's side
         const along = exitS - n.s, dist = Math.abs(along);
-        const far = dist > 2000 ? (dist / 1000).toFixed(1) + ' km' : Math.round(dist) + ' m';
+        const far = Real.say(dist * Real.k(me.x, me.z));
         if (n.dist > 400) {                                                 // off the city's freeway (the other one, or deep in a city)
             const other = (window.World && World.freeways || []).find(f => f !== c.fw && Road.nearest(f, me).dist < 400);
             // a road that runs straight into the city's freeway (I-880 into Highway 256, Highway 236 into I-680)
@@ -871,7 +871,7 @@ window.Robbery = (function () {
         const text = document.getElementById('rob-map-text');
         if (!next) { text.textContent = R.city.name + ': all robbed'; return; }
         const l = R.city.toLocal(next.p.x, next.p.z), a = SelfDrive.addressAt(R.city, l.lx, l.lz);
-        text.textContent = 'NEXT: ' + next.name + ' — ' + a.name + ', ' + R.city.name + ' — ' + (bd > 2000 ? (bd / 1000).toFixed(1) + ' km' : Math.round(bd) + ' m')
+        text.textContent = 'NEXT: ' + next.name + ' — ' + a.name + ', ' + R.city.name + ' — ' + Real.say(Real.dist(me, next.p))
             + (bd > 2500 ? ' · ' + R.wayToCity() : '');
     }
     return R;

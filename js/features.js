@@ -38,7 +38,7 @@ window.Features = (function () {
         const el = document.getElementById('hud-delivery');
         if (!D.active) { if (el) el.textContent = ''; return; }
         const pos = Car.body.position, d = pos.distanceTo(D.active.target);
-        if (el) el.textContent = 'Delivery: ' + D.active.label + ' — ' + (d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m');
+        if (el) el.textContent = 'Delivery: ' + D.active.label + ' — ' + Real.say(Real.dist(pos, D.active.target));
         D.beacon.rotation.y += dt;
         if (d < 16 && Car.mph < 12) {
             Game.addCoins(D.active.reward);

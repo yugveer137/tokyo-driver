@@ -382,7 +382,8 @@ window.Car = (function () {
     function updateCockpitExtras(dt) {
         if (C.boost.active > 0) C.boost.active = Math.max(0, C.boost.active - dt);
         if (C.boost.cooldown > 0) C.boost.cooldown = Math.max(0, C.boost.cooldown - dt);
-        C.trip = (C.trip || 0) + C.mph * dt / 3600; C.tripTime = (C.tripTime || 0) + dt;     // (the cluster's Current Trip)
+        C.trip = (C.trip || 0) + C.mph * dt / 3600 * Real.k(C.body.position.x, C.body.position.z);      // (real miles, config.js `Real`)
+        C.tripTime = (C.tripTime || 0) + dt;     // (the cluster's Current Trip)
         const I = C.interior; if (!I || !I.visible) return;
         const u = I.userData, b = C.body;
         if (!clickHooked && window.game && game.renderer) { clickHooked = true; const el = game.renderer.domElement; el.addEventListener('pointerdown', cockpitClick); el.addEventListener('pointerdown', lookDown); window.addEventListener('pointermove', lookMove); window.addEventListener('pointerup', lookUp); window.addEventListener('pointercancel', lookUp); window.addEventListener('blur', lookUp); el.addEventListener('wheel', lookWheel, { passive: false }); }
@@ -518,7 +519,7 @@ window.Car = (function () {
         const pct = window.Battery ? Battery.level : 47, range = window.Battery ? Battery.range() : 129;
         c.fillStyle = K.sub; c.font = FONT('500', 40); c.fillText('\u26A1 ' + range, 190, 255); c.font = FONT('500', 20); c.fillText('mi', 190, 285);
         c.fillStyle = '#9aa2b0'; c.fillRect(22, 272, 60, 20); c.fillStyle = pct < 15 ? '#e0303a' : '#21b56a'; c.fillRect(22, 272, 60 * pct / 100, 20);
-        if (window.Battery && Battery.charging) { c.fillStyle = '#21b56a'; c.font = FONT('bold', 24); c.fillText('\u26A1 CHARGING', 512, 30); }
+        if (window.Battery && Battery.charging) { c.fillStyle = '#21b56a'; c.font = FONT('bold', 24); c.fillText('\u26A1 CHARGING  ' + (Battery.power || 0) + ' kW  ' + Battery.minutesLeft() + ' min', 512, 30); }
         c.textAlign = 'left'; c.fillStyle = K.sub; c.font = FONT('500', 24); c.fillText(Math.round(pct) + '%', 88, 283); c.textAlign = 'center';
         // the gear, the belts, the lights and the speed limit
         const gearL = C.mph < 1 && !keys.fwd && !keys.back ? 'P' : keys.back && !keys.fwd ? 'R' : 'D';

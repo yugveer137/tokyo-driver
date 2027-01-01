@@ -327,10 +327,10 @@ window.SelfDrive = (function () {
         const cur = nearestRoad(Car.body.position);
         S.road = cur.r; S.dir = headingDir(cur.r, cur.n);
         S.laneIndex = S.road.lanes.filter(l => l.dir === S.dir).length - 1;
-        const far = Math.round(S.dest.distanceTo(Car.body.position)), km = far < 1000 ? far + ' m' : (far / 1000).toFixed(1) + ' km';
+        const km = Real.say(Real.dist(Car.body.position, S.dest));
         if (opts.quiet) return;
         if (opts.who) UI.toast(opts.who + ': "On our way' + (opts.label ? ' to ' + opts.label : '') + '." ' + km + '. Touch the wheel to drive yourself.', 4000);
-        else UI.toast('Self-drive on' + (opts.label ? ' to ' + opts.label : '') + ' — ' + far + ' m. Touch the wheel to cancel.', 3500);
+        else UI.toast('Self-drive on' + (opts.label ? ' to ' + opts.label : '') + ' — ' + km + '. Touch the wheel to cancel.', 3500);
     };
     S.cancel = function (quiet) {
         if (!S.active) return;
