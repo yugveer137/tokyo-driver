@@ -385,7 +385,7 @@ window.Car = (function () {
         C.trip = (C.trip || 0) + C.mph * dt / 3600; C.tripTime = (C.tripTime || 0) + dt;     // (the cluster's Current Trip)
         const I = C.interior; if (!I || !I.visible) return;
         const u = I.userData, b = C.body;
-        if (!clickHooked && window.game && game.renderer) { clickHooked = true; game.renderer.domElement.addEventListener('pointerdown', cockpitClick); }
+        if (!clickHooked && window.game && game.renderer) { clickHooked = true; const el = game.renderer.domElement; el.addEventListener('pointerdown', cockpitClick); el.addEventListener('pointerdown', lookDown); window.addEventListener('pointermove', lookMove); window.addEventListener('pointerup', lookUp); el.addEventListener('wheel', lookWheel, { passive: false }); }
         // the back-up camera on the home screen while reversing, or for a while after its card is pressed
         if (u.homeScreen && mirrorRT && infoTex) {
             // (after backing up the front camera stays on until the car has passed 15 mph)
@@ -658,7 +658,52 @@ window.Car = (function () {
     C.gearUp = function () { if (C.gear < CFG.GEARS.length - 1) C.gear++; C.manualTimer = 4; };
     C.gearDown = function () { if (C.gear > 1) C.gear--; C.manualTimer = 4; };   // (never down into R: see the gear stick below)
     // C cycles the camera: behind the car, the driver's seat, in front of the car looking back at it
-    C.toggleView = function () { C.view = C.view === 'chase' ? 'cockpit' : C.view === 'cockpit' ? 'front' : 'chase'; };
+    // ---- looking round from inside (the owner asked, Dec 31 2026: a button to look around, at who
+    // sits beside you and at the back seat, and to zoom, with the car still moving). `C.look` is
+    // where the head is turned now and where it is turning to (yaw: left is +, pitch: up is +) and
+    // the zoom. The LOOK button goes round four set looks, a drag on the picture turns the head
+    // freely, the mouse wheel and the ZOOM button zoom. The car drives on as it was.
+    const LOOKS = [['AHEAD', 0, 0], ['LEFT', 1.3, 0], ['BESIDE YOU', -1.25, -0.1], ['BACK SEAT', -2.7, -0.16]];
+    C.look = { yaw: 0, pitch: 0, zoom: 1, toYaw: 0, toPitch: 0, toZoom: 1, at: 0 };
+    const lookButtons = () => {
+        const a = document.getElementById('look-btn'), z = document.getElementById('zoom-btn');
+        if (a) a.textContent = 'LOOK: ' + LOOKS[C.look.at][0];
+        if (z) z.textContent = 'ZOOM: ' + Math.round(C.look.toZoom) + 'x';
+    };
+    const lookAhead = () => { const L = C.look; L.at = 0; L.toYaw = L.toPitch = 0; L.toZoom = 1; lookButtons(); };
+    C.lookNext = function () {
+        const L = C.look;
+        if (C.view !== 'cockpit') { C.view = 'cockpit'; L.at = 1; } else L.at = (L.at + 1) % LOOKS.length;   // (from outside: get in and look left first)
+        L.toYaw = LOOKS[L.at][1]; L.toPitch = LOOKS[L.at][2];
+        lookButtons();
+        return L.at ? 'Looking ' + (L.at === 3 ? 'at the back seat' : L.at === 2 ? 'at the seat beside you' : 'left') + '. Drag the picture to look anywhere.' : 'Looking ahead';
+    };
+    C.zoomNext = function () {
+        const L = C.look;
+        if (C.view !== 'cockpit') C.view = 'cockpit';
+        L.toZoom = L.toZoom >= 2.5 ? 1 : Math.round(L.toZoom) + 1;
+        lookButtons();
+        return 'Zoom ' + L.toZoom + 'x';
+    };
+    // (a drag on the picture turns the head; the wheel zooms)
+    let dragFrom = null;
+    function lookDown(e) { if (C.view === 'cockpit') dragFrom = { x: e.clientX, y: e.clientY, yaw: C.look.toYaw, pitch: C.look.toPitch, moved: false }; }
+    function lookMove(e) {
+        if (!dragFrom || C.view !== 'cockpit') return;
+        const dx = e.clientX - dragFrom.x, dy = e.clientY - dragFrom.y;
+        if (!dragFrom.moved && Math.hypot(dx, dy) < 6) return;
+        dragFrom.moved = true;
+        const L = C.look, k = 0.006 / L.toZoom;
+        L.toYaw = Math.max(-2.9, Math.min(2.9, dragFrom.yaw + dx * k));            // (drag the picture right and the head turns left, as if pulling the view)
+        L.toPitch = Math.max(-0.6, Math.min(0.6, dragFrom.pitch + dy * k));
+    }
+    function lookUp() { dragFrom = null; }
+    function lookWheel(e) {
+        if (C.view !== 'cockpit') return;
+        C.look.toZoom = Math.max(1, Math.min(3, C.look.toZoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+        lookButtons(); e.preventDefault();
+    }
+    C.toggleView = function () { lookAhead(); C.view = C.view === 'chase' ? 'cockpit' : C.view === 'cockpit' ? 'front' : 'chase'; };
 
     C.teleport = function (x, y, z, yaw) {
         const b = C.body; if (!b) return;
@@ -869,10 +914,17 @@ window.Car = (function () {
             tmpV.applyQuaternion(tmpQ).add(b.position);
             camera.position.copy(tmpV);
             if (back) camLook.set(0.25, 0.55, 8); else camLook.set(0.3, 0.5, 8);
+            // (the head turned: the same point eight metres off, swung round the eyes)
+            const L = C.look, ease = 1 - Math.exp(-dt * 7);
+            L.yaw += (L.toYaw - L.yaw) * ease; L.pitch += (L.toPitch - L.pitch) * ease; L.zoom += (L.toZoom - L.zoom) * ease;
+            if (Math.abs(L.yaw) > 0.001 || Math.abs(L.pitch) > 0.001) {
+                const ex = back ? 0.02 : 0.3, ez = back ? -1.0 : -0.08, p = Math.atan2(camLook.y - 0.86, 8) + L.pitch;
+                camLook.set(ex + Math.sin(L.yaw) * Math.cos(p) * 8, 0.86 + Math.sin(p) * 8, ez + Math.cos(L.yaw) * Math.cos(p) * 8);
+            }
             camLook.y += SEAT_UP();
             camLook.applyQuaternion(tmpQ).add(b.position);
             camera.lookAt(camLook);
-            camera.fov += ((80 + 12 * Math.min(C.mph / 200, 1)) - camera.fov) * (1 - Math.exp(-dt * 5));
+            camera.fov += ((80 + 12 * Math.min(C.mph / 200, 1)) / L.zoom - camera.fov) * (1 - Math.exp(-dt * 5));
             camera.updateProjectionMatrix();
             if (C.group.visible) { C.group.visible = false; C.wheels.forEach(w => w.visible = false); }
             return;

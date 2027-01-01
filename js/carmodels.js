@@ -1808,6 +1808,50 @@
             g.add(foot); return arm;
         });
         if (opts.passenger) backSeatView(g, dark, leather, opts.passenger, roofY);
+        else lookRound(g, dark, leather, roofY);
+        rearEnd(g, dark, roofY);
+    }
+    // Looking round from the driver's seat (the owner asked, Dec 31 2026: look at who sits beside
+    // you and at the back seat while the car drives): the cabin carries on behind the wheel as in
+    // the Uber's back-seat view, flat shell first, then the two front seats as real shapes. Your
+    // own seat has no headrest, or looking back you would stare into it.
+    function lookRound(g, dark, leather, roofY) {
+        const tier = (m, t) => { m.userData.tier = t; return m; };
+        const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear().getHex();
+        const roof = _iv.mat(0x1c1e22), carpet = _iv.mat(lin(0x2a2c31));
+        tier(_iv.box(g, 1.9, 0.04, 1.6, roof, 0, roofY, -1.05), 0.5);                      // the headliner, on back over the rear seat
+        tier(_iv.box(g, 1.96, 0.04, 3.0, carpet, 0, -0.2, -0.4), 0.3);                     // the floor
+        tier(_iv.box(g, 1.96, 0.7, 0.04, carpet, 0, 0.13, 1.08), 0.2);                     // ...and the wall under the dash (the road showed there with the head turned)
+        [-1, 1].forEach(sd => {
+            tier(_iv.box(g, 0.06, 0.34, 3.0, carpet, sd * 0.98, -0.05, -0.4), 0.35);       // the sill under the doors, front to back
+            tier(_iv.box(g, 0.06, 0.5, 1.1, dark, sd * 0.98, 0.35, -1.15), 0.5);           // rear door panel
+            tier(_iv.box(g, 0.06, 0.12, 1.1, leather, sd * 0.98, 0.62, -1.15), 0.5);       // ...and its top
+            tier(_iv.box(g, 0.07, roofY - 0.66, 0.09, dark, sd * 0.95, (roofY + 0.68) / 2, -0.62), 0.5);   // the pillar between the doors
+        });
+        const hide = new THREE.MeshStandardMaterial({ color: lin(0x565b66), roughness: 0.75 }), piping = new THREE.MeshStandardMaterial({ color: lin(0x8a8f9a), roughness: 0.7 });
+        const solid = (w, h, d, mat, x, y, z, lean) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.rotation.x = lean || 0; g.add(m); return tier(m, 6); };
+        [-1, 1].forEach(sd => {
+            solid(0.5, 0.14, 0.5, hide, sd * 0.42, -0.07, -0.1);                           // the cushion
+            solid(0.46, 0.6, 0.11, hide, sd * 0.42, 0.33, -0.36, -0.08);                   // the back
+            solid(0.05, 0.6, 0.13, piping, sd * 0.42 - 0.24, 0.33, -0.35, -0.08);          // ...and its two bolsters
+            solid(0.05, 0.6, 0.13, piping, sd * 0.42 + 0.24, 0.33, -0.35, -0.08);
+        });
+        solid(0.03, 0.12, 0.03, piping, 0.42 - 0.06, 0.68, -0.39);                         // the other seat's headrest on its two stalks
+        solid(0.03, 0.12, 0.03, piping, 0.42 + 0.06, 0.68, -0.39);
+        solid(0.22, 0.15, 0.09, hide, 0.42, 0.79, -0.39);
+    }
+    // ...and the very back, in every car seen from inside: the rear bench, the wall under the
+    // back window and the two pillars beside it. The window itself is left open to the road behind.
+    function rearEnd(g, dark, roofY) {
+        const tier = (m, t) => { m.userData.tier = t; return m; };
+        const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear().getHex();
+        const hide = new THREE.MeshStandardMaterial({ color: lin(0x565b66), roughness: 0.75 });
+        const solid = (w, h, d, x, y, z, lean) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), hide); m.position.set(x, y, z); m.rotation.x = lean || 0; g.add(m); return tier(m, 6); };
+        tier(_iv.box(g, 1.96, 0.8, 0.06, dark, 0, 0.22, -1.86), 0.4);                      // the wall under the back window
+        tier(_iv.box(g, 1.9, 0.04, 0.3, dark, 0, 0.62, -1.74), 0.45);                      // the shelf under it
+        [-1, 1].forEach(sd => tier(_iv.box(g, 0.14, roofY - 0.6, 0.1, dark, sd * 0.9, (roofY + 0.6) / 2, -1.84), 0.5));   // the pillars beside it
+        solid(1.7, 0.14, 0.5, 0, -0.07, -1.3);                                             // the bench
+        solid(1.7, 0.6, 0.12, 0, 0.3, -1.6, -0.12);                                        // ...and its back
     }
     // An Uber is seen from the back seat (the owner: "you're not driving the Uber, the person
     // who's driving it is"): the roof, the doors and a floor carry on back to where you sit, the

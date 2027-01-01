@@ -547,6 +547,22 @@ window.Marry = (function () {
         m.renderOrder = 999; m.traverse(o => { if (o.isMesh) o.renderOrder = 1004; else o.renderOrder = 999; });   // (drawn with the cabin: see car.js on the cockpit's draw order)
         cab.add(m); cab.userData.her = m;
     }
+    // ...and the kids on the back seat, up to three of them (the owner asked for a look round the
+    // car, Dec 31 2026: LOOK: BACK SEAT in car.js). Made again when who is with you changes.
+    function keepBackSeat() {
+        const cab = Car.interior; if (!cab) return;
+        const kids = withMe() && !Car.chauffeur && !(Car.data && Car.data.isUber) ? kidsHere().slice(0, 3) : [];
+        const sign = kids.map(k => k.name).join('|') + '/' + (state && state.kidOutfit || 0);
+        if (cab.userData.kidSign === sign) return;
+        (cab.userData.kids || []).forEach(freeKid);
+        cab.userData.kidSign = sign;
+        cab.userData.kids = kids.map((k, i) => {
+            const g = makeKid(k, i);
+            g.position.set([0, -0.55, 0.55][i], -0.43, -1.24); Peds.sit(g.userData.p);
+            g.traverse(o => { if (o.isMesh) o.renderOrder = 1004; else o.renderOrder = 999; });
+            cab.add(g); return g;
+        });
+    }
     // at home: on the sofa in front of the TV, and E beside her has a word
     const HOME_TALK = ['Welcome home! I missed you.', 'Shall we go out tonight? Pick a date on the LOVE button.', 'I love our house.', 'Come and watch this with me.', 'Did you drive safely today?'];
     function keepHome(dt) {
@@ -1585,7 +1601,7 @@ window.Marry = (function () {
         }
         keepWaiting(dt);
         if (smooch) kissScene(dt); else keepPal(dt);
-        keepSeat(); keepHome(dt); keepDog(dt); keepBaby(dt); keepKid(dt); keepClinic(); keepTown(dt); chatter(dt); keepDrive(dt);
+        keepSeat(); keepBackSeat(); keepHome(dt); keepDog(dt); keepBaby(dt); keepKid(dt); keepClinic(); keepTown(dt); chatter(dt); keepDrive(dt);
     };
 
     // ---------- the panel ----------

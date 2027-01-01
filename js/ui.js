@@ -118,6 +118,8 @@ window.UI = (function () {
         $('order-btn').onclick = () => { if (Game.started) Tech.openOrder(); };
         $('music-btn').onclick = () => { if (Game.started) Music.toggle(); };
         $('wipers-btn').onclick = () => { if (Game.started) Car.nextWipers(); };
+        $('look-btn').onclick = () => { if (Game.started) U.toast(Car.lookNext(), 2500); };
+        $('zoom-btn').onclick = () => { if (Game.started) U.toast(Car.zoomNext(), 1500); };
         $('cops-btn').onclick = () => { if (Game.started) Call.open(); };
         $('catch-btn').onclick = () => { if (Game.started) Officer.catch(); };
         // the Waymo's SELF DRIVE button: open the map to pick a city, then a street
