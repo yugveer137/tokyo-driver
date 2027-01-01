@@ -385,7 +385,7 @@ window.Car = (function () {
         C.trip = (C.trip || 0) + C.mph * dt / 3600; C.tripTime = (C.tripTime || 0) + dt;     // (the cluster's Current Trip)
         const I = C.interior; if (!I || !I.visible) return;
         const u = I.userData, b = C.body;
-        if (!clickHooked && window.game && game.renderer) { clickHooked = true; const el = game.renderer.domElement; el.addEventListener('pointerdown', cockpitClick); el.addEventListener('pointerdown', lookDown); window.addEventListener('pointermove', lookMove); window.addEventListener('pointerup', lookUp); el.addEventListener('wheel', lookWheel, { passive: false }); }
+        if (!clickHooked && window.game && game.renderer) { clickHooked = true; const el = game.renderer.domElement; el.addEventListener('pointerdown', cockpitClick); el.addEventListener('pointerdown', lookDown); window.addEventListener('pointermove', lookMove); window.addEventListener('pointerup', lookUp); window.addEventListener('pointercancel', lookUp); window.addEventListener('blur', lookUp); el.addEventListener('wheel', lookWheel, { passive: false }); }
         // the back-up camera on the home screen while reversing, or for a while after its card is pressed
         if (u.homeScreen && mirrorRT && infoTex) {
             // (after backing up the front camera stays on until the car has passed 15 mph)
@@ -690,6 +690,7 @@ window.Car = (function () {
     function lookDown(e) { if (C.view === 'cockpit') dragFrom = { x: e.clientX, y: e.clientY, yaw: C.look.toYaw, pitch: C.look.toPitch, moved: false }; }
     function lookMove(e) {
         if (!dragFrom || C.view !== 'cockpit') return;
+        if (!(e.buttons & 1) && e.pointerType !== 'touch') { dragFrom = null; return; }   // (the button was let go somewhere we were not told of: without this the head went on following the mouse, and the owner was left staring down at the wheel)
         const dx = e.clientX - dragFrom.x, dy = e.clientY - dragFrom.y;
         if (!dragFrom.moved && Math.hypot(dx, dy) < 6) return;
         dragFrom.moved = true;
