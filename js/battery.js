@@ -44,6 +44,51 @@ window.Battery = (function () {
         return best;
     }
 
+    // Not enough battery for the address (the owner asked, Jan 2027: with little left and a far
+    // address, the map knows and leads you to a charging station). A percent really lasts about
+    // 1.2 miles of driving; the road is longer than the straight line, so that counts 1.3 times.
+    // The address is then kept in `stop.goal` and the pin is put on a charging station on the way
+    // (`pin.charger` is its town); once the car has charged enough there, the address comes back.
+    // Nothing of this while somebody drives for you (self-drive goes to its own goal).
+    const PER_PERCENT = 1900, ROAD = 1.3;
+    let stop = null, planClock = 0;
+    const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+    const reaches = (from, to) => flat(from, to) * ROAD <= B.level * PER_PERCENT;
+    const stationOf = city => { const c = B.chargers.find(x => x.city === city && x.bays.length); return c ? c.bays[0] : null; };
+    B.stop = () => stop;
+    function planStop(p) {
+        const S = window.SelfDrive; if (!S || !S.setPin) return;
+        if (S.active) { stop = null; return; }
+        const pin = S.pin;
+        if (pin && !pin.charger) {
+            stop = null;                                                    // (a new address: judged afresh)
+            if (B.charging || reaches(p, pin.p)) return;
+            // the town to charge in: the one that adds least to the trip, among those the car can still reach
+            let best = null, bs = Infinity;
+            World.cities.forEach(c => {
+                if (c.satellite) return;                                    // (Sausalito has no station)
+                const d = flat(p, c.center), score = d + flat(c.center, pin.p) + (d * ROAD > B.level * PER_PERCENT ? 1e6 + d * 50 : 0);
+                if (score < bs) { bs = score; best = c; }
+            });
+            if (!best) return;
+            stop = { goal: { p: pin.p.clone(), label: pin.label }, city: best };
+            S.setPin(stationOf(best) || best.center, 'Charging station in ' + best.name, true);
+            S.pin.charger = best;
+            UI.toast('Battery ' + Math.floor(B.level) + '%: not enough to reach ' + stop.goal.label + '. The map leads you to the charging station in ' + best.name + ' first.', 6000);
+            return;
+        }
+        if (!stop) return;
+        if (pin) { const bay = stationOf(stop.city); if (bay && flat(bay, pin.p) > 1) pin.p.set(bay.x, 0, bay.z); return; }   // (the station is built now: the pin goes on its bay)
+        // at the station, the pin gone: wait for the charge, then the address comes back
+        if (B.charging && (B.level >= 100 || flat(p, stop.goal.p) * ROAD * 1.25 <= B.level * PER_PERCENT)) {
+            const g = stop.goal; stop = null;
+            S.setPin(g.p, g.label, true);
+            UI.toast('Charged to ' + Math.floor(B.level) + '%: enough to get there. The map leads you to ' + g.label + ' again.', 5000);
+        } else if (!B.charging && flat(p, stop.city.center) > stop.city.radius + 900) stop = null;      // (the address was cleared on the way)
+        else if (!B.charging && stationOf(stop.city) && flat(p, stationOf(stop.city)) < 60 && (tellClock += 1) % 12 === 1) UI.toast('Stand in one of the green bays of the charging station to charge.', 3500);
+    }
+    let tellClock = 0;
+
     B.update = function (dt) {
         if (!Game.started || !Car.body) return;
         const carried = (window.Uber && Uber.riding()) || (window.Train && Train.riding) || (window.Airport && Airport.flight) || (window.Walk && Walk.passenger);
@@ -68,6 +113,7 @@ window.Battery = (function () {
                 }
             });
         }
+        if ((planClock += dt) > 1) { planClock = 0; planStop(p); }
         if ((saveClock += dt) > 5) { saveClock = 0; Save.set('battery', Math.round(B.level * 10) / 10); }
         show();
     };
