@@ -573,7 +573,7 @@ window.Car = (function () {
         const cards = [
             ['EV', 'Range ' + range + ' mi', (x, y, w, h) => { const gr = c.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#9fd36a'); gr.addColorStop(1, '#4f8a2e'); c.fillStyle = gr; c.fillRect(x, y, w, h);
                 c.fillStyle = 'rgba(255,255,220,0.9)'; c.beginPath(); c.arc(x + w / 2, y + h * 0.45, 26, 0, Math.PI * 2); c.fill(); c.fillStyle = '#3c8a2a'; c.fillRect(x + w / 2 - 3, y + h * 0.4, 6, 22); }],
-            ['Map', me && window.World ? World.areaAt(me) : '', (x, y, w, h) => { const m = document.getElementById('minimap'); c.fillStyle = '#1b2230'; c.fillRect(x, y, w, h); if (m) c.drawImage(m, 0, 0, m.width, m.height, x, y + (h - w) / 2, w, w); }],
+            ['Map', me && window.World ? World.areaAt(me) : '', (x, y, w, h) => { c.fillStyle = K.page; c.fillRect(x, y, w, h); if (me && window.Minimap) Minimap.carMap(c, x, y, w, h, me, C.yaw(), 150); }],
             ['Destination', pin ? pin.label : '', (x, y, w, h) => { c.fillStyle = '#8a8f98'; c.fillRect(x, y, w, h); c.fillStyle = '#20242c'; c.fillRect(x + w / 2 - 3, y + 24, 6, 40); c.beginPath(); c.arc(x + w / 2, y + 24, 9, 0, Math.PI * 2); c.fill(); }],
             ['Music', '', (x, y, w, h) => { c.fillStyle = '#6b707a'; c.fillRect(x, y, w, h); c.strokeStyle = '#fff'; c.lineWidth = 4; roundRect(c, x + w / 2 - 22, y + h / 2 - 22, 44, 44, 10); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x + w / 2 - 6, y + h / 2 - 11); c.lineTo(x + w / 2 + 11, y + h / 2); c.lineTo(x + w / 2 - 6, y + h / 2 + 11); c.fill(); }],
             ['Setup', '', (x, y, w, h) => { c.fillStyle = '#5a5e66'; c.fillRect(x, y, w, h); c.strokeStyle = '#d0d3d8'; c.lineWidth = 8; c.beginPath(); c.arc(x + w / 2, y + h / 2, 20, 0, Math.PI * 2); c.stroke(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; c.beginPath(); c.moveTo(x + w / 2 + Math.cos(a) * 20, y + h / 2 + Math.sin(a) * 20); c.lineTo(x + w / 2 + Math.cos(a) * 30, y + h / 2 + Math.sin(a) * 30); c.stroke(); } }],
@@ -596,12 +596,11 @@ window.Car = (function () {
     // you are, the sat-nav's next step and the HOME button
     function drawMapScreen(c, W, H) {
         c.fillStyle = K.page; c.fillRect(0, 0, W, H);
-        const m = document.getElementById('minimap');
-        c.fillStyle = '#1b2230'; c.fillRect(300, 0, W - 300, H);
-        if (m) c.drawImage(m, 0, 0, m.width, m.height, 300 + (W - 300 - H) / 2, 0, H, H);
+        const me = C.body ? C.body.position : null;
+        // the dark blue map with the way to the address (minimap.js `carMap`), on all the screen right of the words
+        if (me && window.Minimap) Minimap.carMap(c, 306, 6, W - 312, H - 12, me, C.yaw(), 150);
         c.textAlign = 'left'; c.textBaseline = 'middle';
         c.fillStyle = K.title; c.font = FONT('500', 40); c.fillText(window.Sky ? Sky.clockText().replace(' ', '') : '', 24, 40);
-        const me = C.body ? C.body.position : null;
         c.font = FONT('600', 22); c.fillText(me && window.World ? World.areaAt(me) : '', 24, 96);
         const nav = window.Nav && Nav.route ? Nav.route.text : (window.SelfDrive && SelfDrive.pin ? SelfDrive.pin.label : 'No destination set');
         c.fillStyle = K.sub; c.font = FONT('500', 17);
