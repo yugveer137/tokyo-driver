@@ -12,7 +12,8 @@ window.Robbery = (function () {
     // I-880, I-280, Highway 1, then Napa on Highway 256 (level 24) and San Ramon on I-680 (level 25).
     // A new city on any freeway joins the end of the list by itself; after the last one it starts again.
     function cityForLevel(n) {
-        const list = World.freeways.flatMap(fw => fw.cities);
+        const all = World.freeways.flatMap(fw => fw.cities);
+        const list = all.filter(c => !c.late).concat(all.filter(c => c.late));   // (`late`: the places south of San Jose were added to US-101 afterwards, and come last so no level moved)
         return list[(n - 1) % list.length];
     }
     // deterministic pick of houses in the suburb, plus the landmark vault in SF (robbed from

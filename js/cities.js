@@ -425,39 +425,107 @@ window.CITIES = (function () {
             palette: [0xf3e7d0, 0xe6d6b8, 0xd9c7a6, 0xc7d1d8, 0xf6f1e6],
             landmarks: [], exitNumber: 18, parks: [[2, 2]]
         },
+        // --- US-101 south of San Jose (`south`: the owner asked, Dec 31 2026, for the real layout to
+        // Los Angeles): the real places on the real US-101, in the order you pass them. They are on
+        // fw 0 like the peninsula, but world.js gives them their own places past San Jose. `late`
+        // keeps them at the end of the robbery's list of levels, so nobody's level moved. ---
+        {
+            id: 'gilroy', name: 'Gilroy', sub: 'Downtown', town: true, south: true, late: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, side: -1,
+            streets: { ns: ['Monterey Rd', 'Church St', 'Eigleberry St', 'Wren Ave', 'Santa Teresa Blvd'], ew: ['Leavesley Rd', '1st St', '6th St', '10th St'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 357
+        },
+        {
+            id: 'salinas', name: 'Salinas', sub: 'Downtown', town: true, south: true, late: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, side: -1,
+            streets: { ns: ['Main St', 'Salinas St', 'Monterey St', 'Pajaro St', 'Sherwood Dr'], ew: ['Market St', 'Alisal St', 'Laurel Dr', 'Boronda Rd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 329
+        },
+        {
+            id: 'kingcity', name: 'King City', sub: 'Downtown', town: true, south: true, late: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, side: -1,
+            streets: { ns: ['Broadway St', '1st St', '2nd St', '3rd St', 'Canal St'], ew: ['Lynn St', 'Ellis St', 'Bassett St', 'Division St'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 282
+        },
+        {
+            id: 'pasorobles', name: 'Paso Robles', sub: 'Downtown', town: true, south: true, late: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, side: -1,
+            streets: { ns: ['Spring St', 'Pine St', 'Park St', 'Riverside Ave', 'Vine St'], ew: ['12th St', '13th St', '24th St', 'Niblick Rd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 231
+        },
+        {
+            id: 'slo', name: 'San Luis Obispo', sub: 'Downtown', town: true, south: true, late: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, side: -1,
+            streets: { ns: ['Higuera St', 'Marsh St', 'Monterey St', 'Santa Rosa St', 'Broad St'], ew: ['Chorro St', 'Osos St', 'Foothill Blvd', 'Madonna Rd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 203
+        },
+        {
+            id: 'santamaria', name: 'Santa Maria', sub: 'Downtown', town: true, south: true, late: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, side: -1,
+            streets: { ns: ['Broadway', 'Miller St', 'Blosser Rd', 'College Dr', 'Bradley Rd'], ew: ['Main St', 'Betteravia Rd', 'Stowell Rd', 'Donovan Rd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 171
+        },
+        {
+            id: 'santabarbara', name: 'Santa Barbara', sub: 'Downtown', town: true, south: true, late: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, side: -1,
+            streets: { ns: ['State St', 'Chapala St', 'Anacapa St', 'Santa Barbara St', 'Milpas St'], ew: ['Cabrillo Blvd', 'Carrillo St', 'Mission St', 'Haley St'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 98
+        },
+        {
+            id: 'ventura', name: 'Ventura', sub: 'Downtown', town: true, south: true, late: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, side: -1,
+            streets: { ns: ['Main St', 'Thompson Blvd', 'Telegraph Rd', 'Victoria Ave', 'Seaward Ave'], ew: ['California St', 'Mills Rd', 'Harbor Blvd', 'Telephone Rd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 70
+        },
+        {
+            id: 'la', name: 'Los Angeles', sub: 'Downtown', south: true, late: true, rows: 8, cols: 8, block: 56, street: 18, side: -1, suburb: 2,
+            streets: { ns: ['Figueroa St', 'Flower St', 'Hope St', 'Grand Ave', 'Olive St', 'Hill St', 'Broadway', 'Spring St', 'Main St'],
+                       ew: ['Sunset Blvd', 'Temple St', '1st St', '3rd St', 'Wilshire Blvd', '7th St', 'Olympic Blvd', 'Pico Blvd', 'Venice Blvd'] },
+            skyline: (d) => d < 0.35 ? [34, 100] : d < 0.7 ? [10, 28] : [6, 14],
+            palette: [0xf3e7d0, 0xe6d6b8, 0xd9c7a6, 0xc7d1d8, 0xf6f1e6],
+            landmarks: [], exitNumber: 3, parks: [[3, 4]]
+        },
         // --- I-80 (fw: 5) runs east and then north to Truckee (the owner asked, Dec 31 2026: the
         // real freeway to Truckee and its real cities): in the order you pass them, as on the real
         // road. Sacramento is a city, the rest are towns. world.js gives each its place. ---
         {
-            id: 'vallejo', name: 'Vallejo', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            id: 'vallejo', name: 'Vallejo', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5, late: true,
             streets: { ns: ['Sonoma Blvd', 'Tuolumne St', 'Broadway', 'Amador St', 'Sacramento St'], ew: ['Georgia St', 'Tennessee St', 'Redwood St', 'Springs Rd'] },
             skyline: () => [5, 10],
             palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
             landmarks: [], exitNumber: 30
         },
         {
-            id: 'fairfield', name: 'Fairfield', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            id: 'fairfield', name: 'Fairfield', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5, late: true,
             streets: { ns: ['Pennsylvania Ave', 'Jefferson St', 'Union Ave', 'Washington St', 'Beck Ave'], ew: ['Texas St', 'Travis Blvd', 'Air Base Pkwy', 'Kentucky St'] },
             skyline: () => [5, 10],
             palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
             landmarks: [], exitNumber: 44
         },
         {
-            id: 'vacaville', name: 'Vacaville', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            id: 'vacaville', name: 'Vacaville', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5, late: true,
             streets: { ns: ['Merchant St', 'Davis St', 'Depot St', 'Peabody Rd', 'Nut Tree Rd'], ew: ['Monte Vista Ave', 'Alamo Dr', 'Elmira Rd', 'Marshall Rd'] },
             skyline: () => [5, 10],
             palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
             landmarks: [], exitNumber: 55
         },
         {
-            id: 'davis', name: 'Davis', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            id: 'davis', name: 'Davis', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5, late: true,
             streets: { ns: ['Anderson Rd', 'B St', 'F St', 'Pole Line Rd', 'Mace Blvd'], ew: ['Russell Blvd', 'Covell Blvd', '5th St', 'Cowell Blvd'] },
             skyline: () => [5, 10],
             palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
             landmarks: [], exitNumber: 72
         },
         {
-            id: 'sacramento', name: 'Sacramento', sub: 'Downtown', rows: 6, cols: 7, block: 56, street: 18, fw: 5, side: 1, suburb: 2,
+            id: 'sacramento', name: 'Sacramento', sub: 'Downtown', rows: 6, cols: 7, block: 56, street: 18, fw: 5, side: 1, suburb: 2, late: true,
             streets: { ns: ['3rd St', '5th St', '7th St', '9th St', '10th St', '12th St', '15th St', '16th St'],
                        ew: ['I St', 'J St', 'K St', 'L St', 'Capitol Mall', 'N St', 'P St'] },
             skyline: () => [8, 22],
@@ -465,28 +533,28 @@ window.CITIES = (function () {
             landmarks: [], exitNumber: 86, parks: [[2, 3]]
         },
         {
-            id: 'roseville', name: 'Roseville', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            id: 'roseville', name: 'Roseville', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5, late: true,
             streets: { ns: ['Sunrise Ave', 'Harding Blvd', 'Riverside Ave', 'Vernon St', 'Foothills Blvd'], ew: ['Douglas Blvd', 'Atlantic St', 'Cirby Way', 'Eureka Rd'] },
             skyline: () => [5, 10],
             palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
             landmarks: [], exitNumber: 103
         },
         {
-            id: 'auburn', name: 'Auburn', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            id: 'auburn', name: 'Auburn', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5, late: true,
             streets: { ns: ['High St', 'Lincoln Way', 'Nevada St', 'Auburn Folsom Rd', 'Bell Rd'], ew: ['Elm Ave', 'Maple St', 'Sacramento St', 'Foresthill Rd'] },
             skyline: () => [5, 10],
             palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
             landmarks: [], exitNumber: 119
         },
         {
-            id: 'colfax', name: 'Colfax', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            id: 'colfax', name: 'Colfax', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5, late: true,
             streets: { ns: ['Main St', 'Auburn St', 'Church St', 'Rising Sun Rd', 'Canyon Way'], ew: ['Grass Valley St', 'Depot St', 'Oak St', 'Placer Hills Rd'] },
             skyline: () => [5, 10],
             palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
             landmarks: [], exitNumber: 135
         },
         {
-            id: 'truckee', name: 'Truckee', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            id: 'truckee', name: 'Truckee', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5, late: true,
             streets: { ns: ['Donner Pass Rd', 'Bridge St', 'Spring St', 'Jibboom St', 'Glenshire Dr'], ew: ['Commercial Row', 'West River St', 'Brockway Rd', 'Northwoods Blvd'] },
             skyline: () => [5, 10],
             palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],

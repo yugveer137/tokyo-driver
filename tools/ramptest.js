@@ -246,7 +246,7 @@ window.RampTest = (function () {
                 const x = g.position.x + off * Math.cos(g.rotation.y), z = g.position.z - off * Math.sin(g.rotation.y);
                 Road.all.forEach(rec => {
                     if (!rec.frames) return;
-                    let best = null, bd = 1e9;
+                    let best = null, bd = Infinity;
                     rec.frames.forEach(f => { const d = (f.p.x - x) ** 2 + (f.p.z - z) ** 2; if (d < bd) { bd = d; best = f; } });
                     const dx = x - best.p.x, dz = z - best.p.z;
                     if (Math.abs(dx * best.right.x + dz * best.right.z) < rec.halfW && Math.abs(dx * best.tan.x + dz * best.tan.z) < rec.segLen && best.p.y < g.position.y)

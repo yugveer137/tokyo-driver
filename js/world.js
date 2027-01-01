@@ -131,7 +131,7 @@ window.World = (function () {
         // 6000 past the city, clear of the bridge interchange). Towns are small: a short exit and
         // on-ramp on their own side, plus the far-side pair so both directions can get off.
         const GAP = 8400, TOWN_AT = [3800, 6000];                     // (3800: the first town's far ramps clear the bridge interchange's)
-        const bigP = CITIES.filter(c => !c.fw && !c.town), townsP = CITIES.filter(c => !c.fw && c.town);
+        const bigP = CITIES.filter(c => !c.fw && !c.town && !c.south), townsP = CITIES.filter(c => !c.fw && c.town && !c.south);
         const bigE = CITIES.filter(c => c.fw === 1 && !c.town), townsE = CITIES.filter(c => c.fw === 1 && c.town);
         const cityS = bigP.map((c, k) => 1700 + k * GAP), cityS880 = bigE.map((c, k) => 1700 + k * GAP);
         // everything along a freeway in order: each city, then the two towns in the gap after it
@@ -141,12 +141,19 @@ window.World = (function () {
         // Union City's, and there was 580 m of free wall there for a pair of ramps that needs 860)
         const S236 = cityS880[1] + BR.q + 860;                              // where Highway 236 leaves I-880: 860 m south of the San Mateo-Hayward Bridge
         const peninsula = lineUp(bigP, townsP, cityS), eastBay = lineUp(bigE, townsE, cityS880, k => k === 1 ? [4200, 6300] : TOWN_AT);
+        // ---- US-101 on to Los Angeles (the owner asked, Dec 31 2026: the real layout to Los
+        // Angeles, with more cities). The real US-101 carries on south from San Jose through
+        // Gilroy, Salinas, King City, Paso Robles, San Luis Obispo, Santa Maria, Santa Barbara and
+        // Ventura to Los Angeles, so ours does too: the same freeway, 23 km longer, the places in
+        // that order (cities.js marks them `south`), at these distances past San Jose. ----
+        const SOUTH_AT = [3600, 6000, 8400, 10800, 13200, 15600, 18000, 20400, 24500];
+        CITIES.filter(c => c.south).forEach((c, k) => peninsula.push({ spec: c, s: cityS[cityS.length - 1] + SOUTH_AT[k] }));
         // ---- US-101 down the peninsula: straight past each city, town and bridge interchange, a
         // gentle wiggle in between that fades in over 500 m (a hard switch left a jog in the deck) ----
         const zones = peninsula.map(e => [e.s - 1300, e.s + 1300]).concat(cityS.map(c => [c + 1500, c + 2900]));
         const wiggle = (s) => { let k = 1; zones.forEach(([a, b]) => { const out = s < a ? a - s : s > b ? s - b : 0; const t = Math.min(1, out / 500); k = Math.min(k, t * t * (3 - 2 * t)); }); return k; };
         const pts = [];
-        for (let z = -200; z <= cityS[cityS.length - 1] + 1100; z += 200) {
+        for (let z = -200; z <= peninsula[peninsula.length - 1].s + 1100; z += 200) {
             const x = wiggle(z + 400) * 40 * Math.sin(z / 900) * Math.sin(z / 350);
             pts.push([x, 0, z]);
         }
@@ -475,8 +482,8 @@ window.World = (function () {
         m.rotation.x = -Math.PI / 2; m.position.set(w.x, w.y, w.z); m.receiveShadow = true;
         game.scene.add(m); W.waterMesh = m;
         // the Pacific, from the beach west of Highway 1 out past the horizon
-        const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 40000), m.material);
-        sea.rotation.x = -Math.PI / 2; sea.position.set(W.ocean.x0 + 2000, W.ocean.y, 13000); sea.receiveShadow = true;
+        const sea = new THREE.Mesh(new THREE.PlaneGeometry(4000, 80000), m.material);      // (as far south as Los Angeles)
+        sea.rotation.x = -Math.PI / 2; sea.position.set(W.ocean.x0 + 2000, W.ocean.y, 25000); sea.receiveShadow = true;
         sea.onBeforeRender = tick;
         game.scene.add(sea);
     };

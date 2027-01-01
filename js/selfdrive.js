@@ -37,18 +37,19 @@ window.SelfDrive = (function () {
     };
     S.clearPin = function () { S.pin = null; };
     let hits = [];                                                     // city boxes on the overview, for clicks
-    const MAP = { z0: -21600, z1: 29100,                               // (z -21600 and x -17200: I-80 runs east to Davis and then north to Truckee)
+    const MAP = { z0: -21600, z1: 53600,                               // (z -21600 and x -17200: I-80 runs east to Davis and then north to Truckee)
  x0: -17200, x1: 5100, top: 22, bottom: 36,     // the world rectangle shown, and the canvas margins
- zm: -7100, zShare: 0.17, xm: -5500, xShare: 0.8 };
+ zm: -7100, zShare: 0.14, zs: 29100, sShare: 0.24, xm: -5500, xShare: 0.8 };   // (zs: south of San Jose US-101 runs on to Los Angeles, squeezed too)
     // The plan is drawn at two scales: the Bay Area itself (z from zm, x down to xm) keeps most of
     // the canvas, as it had before I-80 was built, and the long road to Truckee beyond those two
     // lines is squeezed into the strip that is left (with one scale the bay's names ran together).
-    const fz = (z) => z < MAP.zm ? MAP.zShare * (z - MAP.z0) / (MAP.zm - MAP.z0) : MAP.zShare + (1 - MAP.zShare) * (z - MAP.zm) / (MAP.z1 - MAP.zm);
+    const BAY = () => 1 - MAP.zShare - MAP.sShare;                   // the share of the width the Bay Area itself gets
+    const fz = (z) => z < MAP.zm ? MAP.zShare * (z - MAP.z0) / (MAP.zm - MAP.z0) : z < MAP.zs ? MAP.zShare + BAY() * (z - MAP.zm) / (MAP.zs - MAP.zm) : 1 - MAP.sShare + MAP.sShare * (z - MAP.zs) / (MAP.z1 - MAP.zs);
     const fx = (x) => x > MAP.xm ? MAP.xShare * (MAP.x1 - x) / (MAP.x1 - MAP.xm) : MAP.xShare + (1 - MAP.xShare) * (MAP.xm - x) / (MAP.xm - MAP.x0);
     const mapX = (z) => PAD + fz(z) * (W - 2 * PAD);
     const mapY = (x) => MAP.top + fx(x) * (H - MAP.top - MAP.bottom);
     // (and back, from a spot on the canvas to the world)
-    const worldZ = (mx) => { const f = (mx - PAD) / (W - 2 * PAD); return f < MAP.zShare ? MAP.z0 + f / MAP.zShare * (MAP.zm - MAP.z0) : MAP.zm + (f - MAP.zShare) / (1 - MAP.zShare) * (MAP.z1 - MAP.zm); };
+    const worldZ = (mx) => { const f = (mx - PAD) / (W - 2 * PAD); return f < MAP.zShare ? MAP.z0 + f / MAP.zShare * (MAP.zm - MAP.z0) : f < 1 - MAP.sShare ? MAP.zm + (f - MAP.zShare) / BAY() * (MAP.zs - MAP.zm) : MAP.zs + (f - 1 + MAP.sShare) / MAP.sShare * (MAP.z1 - MAP.zs); };
     const worldX = (my) => { const f = (my - MAP.top) / (H - MAP.top - MAP.bottom); return f < MAP.xShare ? MAP.x1 - f / MAP.xShare * (MAP.x1 - MAP.xm) : MAP.xm - (f - MAP.xShare) / (1 - MAP.xShare) * (MAP.xm - MAP.x0); };
     const toMap = (p) => ({ x: mapX(p.z), y: mapY(p.x) });
     // a click on open ground means the nearest spot on a freeway (cities are caught before this)
@@ -130,6 +131,7 @@ window.SelfDrive = (function () {
             else ctx.fillText(fw.name, mapX(fw.frames[0].p.z) - 34, mapY(fw.frames[0].p.x) - 7);
         });
         // cities: box + name (click one for its street map)
+        const names = [];                                                                 // where names already stand, so the next one can step clear
         World.cities.forEach(c => {
             const m = toMap(new THREE.Vector3(c.center.x, 0, c.center.z));
             const w = Math.max(14, mapX(c.center.z + c.D / 2) - mapX(c.center.z - c.D / 2)), h = Math.max(10, mapY(c.center.x - c.W / 2) - mapY(c.center.x + c.W / 2));
@@ -139,7 +141,12 @@ window.SelfDrive = (function () {
             // (the name goes on the side away from the city's freeway, where there is room)
             const above = c.center.x > Road.nearest(c.fw, new THREE.Vector3(c.center.x, 8, c.center.z)).frame.p.x;
             ctx.fillStyle = '#fff'; ctx.font = (c.town ? '10px' : 'bold 12px') + ' sans-serif'; ctx.textAlign = 'center';
-            ctx.fillText(c.name, m.x, above ? m.y - h / 2 - 4 : m.y + h / 2 + 12);
+            // (a name that would run into one already written goes a line further out)
+            const half = ctx.measureText(c.name).width / 2 + 2;
+            let ny = above ? m.y - h / 2 - 4 : m.y + h / 2 + 12;
+            for (let n = 0; n < 2 && names.some(q => Math.abs(q.y - ny) < 10 && Math.abs(q.x - m.x) < q.half + half); n++) ny += above ? -11 : 11;
+            names.push({ x: m.x, y: ny, half });
+            ctx.fillText(c.name, m.x, ny);
             hits.push({ city: c, x0: m.x - w / 2 - 6, x1: m.x + w / 2 + 6, y0: m.y - h / 2 - 6, y1: m.y + h / 2 + 6 });
         });
         // the Tech Museum beside Highway 236: an orange square (click it to set it as the address)

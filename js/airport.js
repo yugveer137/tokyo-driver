@@ -50,7 +50,7 @@ window.Airport = (function () {
     // 6 km and more apart so that only one is ever built.
     const PLACES = [
         { id: 'sfo', code: 'SFO', name: 'San Francisco Airport', city: 'San Francisco', x: 950, z: 2850, road: true, piers: [42, 88, 134, 180, 226, 272, 318] },
-        { id: 'lax', code: 'LAX', name: 'Los Angeles Airport', city: 'Los Angeles', x: -30000, z: 12000, piers: [50, 100, 150, 210, 260, 310] },
+        { id: 'lax', code: 'LAX', name: 'Los Angeles Airport', city: 'Los Angeles', x: -2400, z: 51000,   /* beside Los Angeles, across US-101 from downtown (it stood far out east until the road to Los Angeles was built) */ piers: [50, 100, 150, 210, 260, 310] },
         { id: 'sea', code: 'SEA', name: 'Seattle Airport', city: 'Seattle', x: -30000, z: -6000, piers: [50, 115, 180, 245, 310] },
         { id: 'las', code: 'LAS', name: 'Las Vegas Airport', city: 'Las Vegas', x: -36000, z: 12000, piers: [50, 115, 180, 245, 310] },
         { id: 'jfk', code: 'JFK', name: 'New York JFK Airport', city: 'New York', x: -42000, z: 3000, piers: [42, 88, 134, 180, 226, 272, 318] },
