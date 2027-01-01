@@ -51,6 +51,8 @@ window.Airport = (function () {
     const PLACES = [
         { id: 'sfo', code: 'SFO', name: 'San Francisco Airport', city: 'San Francisco', x: 950, z: 2850, road: 'Airport Blvd', from: 'on the west side of San Francisco', short: 'SF Airport', town: 'sf', piers: [42, 88, 134, 180, 226, 272, 318] },
         { id: 'lax', code: 'LAX', name: 'Los Angeles Airport', city: 'Los Angeles', x: -2400, z: 51000, road: 'Century Blvd', from: 'off the frontage road in Los Angeles', short: 'LA Airport', town: 'la',   /* beside Los Angeles, across US-101 from downtown (it stood far out east until the road to Los Angeles was built) */ piers: [50, 100, 150, 210, 260, 310] },
+        // San Jose's stands north of its downtown, west of US-101, as the real one does (the owner asked, Jan 2027)
+        { id: 'sjc', code: 'SJC', name: 'San Jose Airport', city: 'San Jose', x: 760, z: 25170, road: 'Airport Pkwy', from: 'off the frontage road in San Jose', short: 'SJ Airport', town: 'sanjose', gates: ['A', 'B'], piers: [] },
         { id: 'sea', code: 'SEA', name: 'Seattle Airport', city: 'Seattle', x: -30000, z: -6000, piers: [50, 115, 180, 245, 310] },
         { id: 'las', code: 'LAS', name: 'Las Vegas Airport', city: 'Las Vegas', x: -36000, z: 12000, piers: [50, 115, 180, 245, 310] },
         { id: 'jfk', code: 'JFK', name: 'New York JFK Airport', city: 'New York', x: -42000, z: 3000, piers: [42, 88, 134, 180, 226, 272, 318] },
@@ -64,6 +66,11 @@ window.Airport = (function () {
         ['sfo', 'las', 1.6, ['united', 'southwest', 'frontier']],
         ['sfo', 'jfk', 5.5, ['jetblue', 'delta', 'american', 'alaska']],
         ['sfo', 'hnl', 5.6, ['united', 'hawaiian']],
+        // (from San Jose only what really flies nonstop from there, looked up Jan 2027: nobody flies to New York JFK)
+        ['sjc', 'lax', 1.3, ['southwest', 'alaska', 'delta', 'frontier']],
+        ['sjc', 'sea', 2.2, ['alaska', 'southwest', 'delta']],
+        ['sjc', 'las', 1.5, ['southwest', 'frontier']],
+        ['sjc', 'hnl', 5.6, ['hawaiian', 'southwest']],
         ['lax', 'sea', 2.8, ['alaska', 'delta']],
         ['lax', 'las', 1.2, ['southwest', 'delta', 'american']],
         ['lax', 'jfk', 5.4, ['jetblue', 'delta', 'american']],
@@ -87,7 +94,10 @@ window.Airport = (function () {
     A.clock = (m) => { m = ((Math.floor(m) % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mm = m % 60; return ((h + 11) % 12 + 1) + ':' + (mm < 10 ? '0' : '') + mm + (h >= 12 ? ' PM' : ' AM'); };
     const hash = (text) => { let h = 7; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) % 100003; return h; };
     const nextDep = (from, to, air) => { const off = hash(from.id + to.id + air) % 30, n = now() + 25; return off + 30 * Math.ceil((n - off) / 30); };
-    const gateOf = (from, to, air) => (air === 'united' ? 'G' : 'A') + (1 + hash(to.id + air + from.id) % 12);
+    // (San Jose has Terminals A and B: Southwest and Alaska fly from B, the rest from A)
+    const hallsOf = (a) => a.gates || ['A', 'G'];
+    A.halls = hallsOf;
+    const gateOf = (from, to, air) => hallsOf(from)[(from.id === 'sjc' ? air === 'southwest' || air === 'alaska' : air === 'united') ? 1 : 0] + (1 + hash(to.id + air + from.id) % 12);
     // every flight leaving an airport soon: { to, air, airline, dep, gate } (places.js puts them on the gates' boards)
     A.departures = (from) => {
         const out = [];
@@ -111,13 +121,25 @@ window.Airport = (function () {
             a.y = Math.max(3, Math.round(Terrain.height(a.x, a.z)));
             // the land is level from 480 m east of the middle to 760 m west (the runways) and
             // 620 m north to 680 m south, and eases back into the hills over the next 200 m
-            const E = a.id === 'lax' ? 760 : 480;                               // (the runways of Los Angeles reach as far east as west)
-            const pad = (x, z, h) => { const k = Math.min(1, 1 - Math.max(a.x - E - x, x - a.x - 760, a.z - 620 - z, z - a.z - 680) / 200); return k <= 0 ? h : h + (a.y - h) * k * k * (3 - 2 * k); };
+            const E = a.east = a.id === 'lax' ? 760 : a.id === 'sjc' ? 260 : 480;   // (the runways of Los Angeles reach as far east as west; San Jose's airport is narrow, between US-101 and I-280)
+            const WEST = a.west = a.id === 'sjc' ? 460 : 760;
+            const pad = (x, z, h) => { const k = Math.min(1, 1 - Math.max(a.x - E - x, x - a.x - WEST, a.z - 620 - z, z - a.z - 680) / 200); return k <= 0 ? h : h + (a.y - h) * k * k * (3 - 2 * k); };
             pad.reach = { x: a.x + 140, z: a.z + 30, r: 1450 };
             Terrain.shapers.push(pad);
-            a.out = a.id === 'lax' ? -Math.PI / 2 : Math.PI;                    // the way you look, coming out of the doors
-            a.door = a.id === 'lax' ? new THREE.Vector3(a.x + 218, a.y, a.z - 40) : new THREE.Vector3(a.x, a.y, a.z + 118);                   // in front of ARRIVALS: where you stand after a flight
-            if (a.id === 'lax') {
+            a.out = a.id === 'lax' || a.id === 'sjc' ? -Math.PI / 2 : Math.PI;                    // the way you look, coming out of the doors
+            a.door = a.id === 'lax' ? new THREE.Vector3(a.x + 218, a.y, a.z - 40) : a.id === 'sjc' ? new THREE.Vector3(a.x - 49, a.y, a.z + 270) : new THREE.Vector3(a.x, a.y, a.z + 118);                   // in front of ARRIVALS: where you stand after a flight
+            // where you stand with a new ticket (outside DEPARTURES), and the runway a flight uses:
+            // where its roll starts and which way
+            a.kerb = a.id === 'lax' ? [230.2, 40] : a.id === 'sjc' ? [-45, 190] : [-40, 132.2];
+            a.take = a.id === 'lax' ? LAX_TAKE : a.id === 'sjc' ? SJC_TAKE : { x: 500, z: -550, yaw: 0 };
+            if (a.id === 'sjc') {
+                // Airport Pkwy: off San Jose's frontage road north of the last street, west under the
+                // railway, north past "Hands", round the north end and down past Terminal A to the
+                // doors of Terminal B
+                const c = World.cities.find(q => q.id === 'sanjose'), q = Road.at(c.fw, c.s - 430, c.side * 48).p;
+                a.points = [[q.x, 0, q.z], [q.x + 110, 0, q.z], [q.x + 300, 0, q.z - 8], [a.x - 250, 0, a.z + 800], [a.x - 200, 0, a.z + 690], [a.x - 192, 0, a.z + 560], [a.x - 192, 0, a.z + 200], [a.x - 192, 0, a.z - 360], [a.x - 182, 0, a.z - 425], [a.x - 127, 0, a.z - 470], [a.x - 74, 0, a.z - 425], [a.x - 62, 0, a.z - 360], [a.x - 62, 0, a.z], [a.x - 62, 0, a.z + 345]];
+                a.gate = new THREE.Vector3(a.x - 62, a.y, a.z + 230);
+            } else if (a.id === 'lax') {
                 // Century Blvd (the owner asked, Jan 2 2027: drive to the Los Angeles airport): off
                 // Los Angeles' frontage road between the police station and the on-ramp, under
                 // US-101, west along the north side of the runways, round their end and in on
@@ -159,7 +181,7 @@ window.Airport = (function () {
     A.covers = function (x, z) {
         for (let i = 0; i < A.list.length; i++) {
             const a = A.list[i];
-            if (x > a.x - (a.id === 'lax' ? 800 : 520) && x < a.x + 800 && z > a.z - 660 && z < a.z + 720) return true;
+            if (x > a.x - a.east - 40 && x < a.x + a.west + 40 && z > a.z - 660 && z < a.z + 720) return true;
             const pts = a.points || [];
             for (let j = 0; j < pts.length - 1; j++) {
                 const ax = pts[j][0], az = pts[j][2], dx = pts[j + 1][0] - ax, dz = pts[j + 1][2] - az;
@@ -741,6 +763,135 @@ window.Airport = (function () {
         }
         yield;
     }
+    // San Jose as it really lies (x grows to the west, z to the south): two runways side by side on
+    // the west, 12L/30R and 12R/30L, and the terminals in one long line beside them, Terminal A
+    // (1990) to the north and the silver Terminal B (2010) to the south, with planes on the runway
+    // side only. Across the road stand the car park of Terminal A and, before Terminal B, the long
+    // seven-storey rental car garage with "Hands" down its whole east side (1,200 ft of white
+    // plastic dots that make a row of giant hands). Airport Pkwy comes past that side first, goes
+    // round the north end and down between the terminals and the garages. About half the real size.
+    const SJC_TAKE = { x: 250, z: 560, yaw: Math.PI };                          // (planes leave to the north on 30R, as they mostly do)
+    let handsTex = null;
+    // the row of hands: drawn big and grey first, then turned into white dots, bigger where it is lighter
+    function handsPicture() {
+        if (handsTex) return handsTex;
+        const W = 2048, H = 160, c = document.createElement('canvas'); c.width = W; c.height = H;
+        const x = c.getContext('2d');
+        x.fillStyle = '#000'; x.fillRect(0, 0, W, H); x.lineCap = 'round';
+        const finger = (x0, y0, x1, y1, w) => {
+            [[w, '#8a8a8a', 0], [w * 0.72, '#cfcfcf', -1.5], [w * 0.3, '#ffffff', -3]].forEach(([lw, col, d]) => { x.strokeStyle = col; x.lineWidth = lw; x.beginPath(); x.moveTo(x0 + d, y0); x.lineTo(x1 + d, y1); x.stroke(); });
+        };
+        // each hand: how far it leans, how wide its fingers spread, which fingers are up, left or right
+        [[0, 1, 31], [0.2, 0.7, 31], [-0.15, 1.2, 6], [0.1, 0.5, 31], [-0.25, 1, 31], [0, 1.3, 2], [0.15, 0.9, 31], [-0.1, 0.6, 15], [0.2, 1.1, 31], [0, 1.2, 17], [-0.2, 0.8, 31], [0.1, 1, 30]].forEach(([tilt, wide, up], i) => {
+            x.save(); x.translate(86 + i * 170, 168); x.rotate(tilt); if (i % 2) x.scale(-1, 1);
+            finger(0, 10, 0, -38, 44);                                          // the wrist
+            finger(-12, -50, 12, -54, 50);                                      // the palm
+            [[-27, -24, 15, 62], [-9, -8, 16, 74], [9, 8, 16, 70], [26, 24, 14, 54]].forEach(([fx, lean, w, len], k) => {
+                const l = (up >> k) & 1 ? len : 20; finger(fx, -68, fx + lean * wide * l / 62, -68 - l, w);
+            });
+            if ((up >> 4) & 1) finger(-28, -44, -62, -74, 17); else finger(-22, -44, 4, -62, 16);      // the thumb, out or folded in
+            x.restore();
+        });
+        const light = x.getImageData(0, 0, W, H).data;
+        handsTex = Tex.textCanvas(4096, 320, (ctx, w, h) => {
+            ctx.fillStyle = '#3a4047'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#f4f6f7';
+            for (let y = 3; y < h; y += 6) for (let q = 3; q < w; q += 6) {
+                const v = light[((y >> 1) * W + (q >> 1)) * 4] / 255;
+                if (v > 0.05) { const r = 0.6 + v * 2.3; ctx.fillRect(q - r, y - r, r * 2, r * 2); }
+            }
+        });
+        return handsTex;
+    }
+    function* sjcSteps(a, K) {
+        const { put, box, solid, sheet, board, WALL, DARK, GREY, WHITE, paint, g } = K;
+        const SAND = 0xd9ccb4, SILVER = 0xc3c9ce;
+        const flat = (w, d, x, z, color, y, map) => { const o = sheet(new THREE.PlaneGeometry(w, d), color, map, y); o.position.x = x; o.position.z = z; return o; };
+        flat(200, 900, 100, 0, 0x9a9c9c, 0.05);                                 // the concrete the planes stand on
+        flat(26, 1120, 194, 0, 0x6f7376, 0.06);
+        [[250, '30R', '12L'], [370, '30L', '12R']].forEach(([x, south, north]) => {
+            const tex = runwayPicture().clone(); tex.needsUpdate = true; tex.repeat.set(1, 1180 / 60);
+            flat(45, 1180, x, 0, 0xffffff, 0.07, tex);
+            runwayNumber(K, south, x, 568, 0); runwayNumber(K, north, x, -568, Math.PI);
+        });
+        [-540, -270, 0, 270, 540].forEach(z => { flat(40, 24, 217, z, 0x6f7376, 0.065); flat(76, 24, 310, z, 0x6f7376, 0.065); });
+        flat(11, 800, -48, 0, 0xb9b4a8, 0.1);                                   // the kerb in front of the doors
+        flat(9, 800, -75, 0, 0xb9b4a8, 0.1);
+        yield;
+
+        // a plane nose-in on the runway side of the building, whose west wall is at x = half
+        const park = (air, half, z) => {
+            const off = half + 5 + 19.4, j = jet(air, 1, paint);
+            j.position.set(off, 0, z); j.rotation.y = -Math.PI / 2; g.add(j);
+            box(12, 2.6, 3, WHITE, half + 6, 4.3, z - 3.3); box(0.6, 3, 0.6, GREY, half + 10, 1.5, z - 3.3);
+            [-12, 0, 12].forEach(d => Solids.add(a, a.x + off + d, a.y, a.z + z, 2.1, 5));
+        };
+        // Terminal A: sand-coloured, low, bands of window, two rows of rounded roof lights
+        box(26, 13, 380, SAND, 0, 6.5, -230); solid(26, 13, 380, 0, -230); box(27, 0.7, 381, DARK, 0, 13.3, -230);
+        box(0.5, 4, 366, GLASS, 13.1, 7.4, -230); box(0.5, 3, 110, GLASS, -13.1, 8, -365); box(0.5, 3, 110, GLASS, -13.1, 8, -95);
+        for (let z = -400; z <= -60; z += 20) { const r = put(new THREE.CylinderGeometry(4, 4, 14, 14, 1, false, 0, Math.PI), GREY, 0, 13.4, z); r.rotation.z = Math.PI / 2; r.rotation.x = 0; }
+        box(30, 17, 140, SAND, -27, 8.5, -230); solid(30, 17, 140, -27, -230); box(31, 0.8, 141, DARK, -27, 17.3, -230);
+        box(0.5, 9, 126, GLASS, -42.1, 8.4, -230); box(11, 0.8, 130, WHITE, -47.5, 6.2, -230);
+        for (let z = -290; z <= -170; z += 20) box(0.7, 6.2, 0.7, WHITE, -52, 3.1, z);
+        board('TERMINAL A', 40, 4, -42.6, 14.8, -230, -Math.PI / 2, '#0d4f9e'); board('GATES 1 - 16', 20, 1.8, -53.1, 7.6, -230, -Math.PI / 2);
+        yield;
+        ['American', 'Delta', 'United', 'Hawaiian', 'American', 'Frontier', 'Delta', 'United'].forEach((n, i) => park(airlineKey(n), 13, -396 + i * 47.4));
+        yield;
+
+        // Terminal B: a long silver hall. The roof is one wing that rises toward the road, and the
+        // wall under it is glass behind upright metal blades, each turned a little more than the last
+        const wing = (w, h0, h1, len, x, z) => {                                // (a slab, high on the road side, a soft curve across)
+            const s = new THREE.Shape(), n = 12, y = (k) => h0 + (h1 - h0) * Math.pow(k, 1.6);
+            for (let i = 0; i <= n; i++) { const k = i / n; if (i) s.lineTo(w / 2 - k * w, y(k) + 1); else s.moveTo(w / 2, y(0) + 1); }
+            for (let i = n; i >= 0; i--) { const k = i / n; s.lineTo(w / 2 - k * w, y(k)); }
+            put(new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }), SILVER, x, 0, z - len / 2);
+        };
+        box(26, 13, 400, SILVER, 0, 6.5, 230); solid(26, 13, 400, 0, 230); wing(34, 13, 18, 404, 0, 230);
+        box(0.5, 7, 390, GLASS, 13.1, 7.5, 230);
+        for (let i = 0; i < 66; i++) { const z = 36 + i * 5.9; if (z > 146 && z < 314) continue; const o = box(0.25, 12, 2.6, WHITE, -14, 6.6, z); o.rotation.y = Math.sin(i * 0.45) * 0.7; }
+        box(30, 20, 164, GREY, -27, 10, 230); solid(30, 20, 164, -27, 230); wing(50, 20.2, 27, 172, -30, 230);
+        box(0.5, 17, 156, GLASS, -42.2, 9, 230);
+        for (let i = 0; i < 27; i++) { const o = box(0.25, 11, 2.2, WHITE, -43.4, 13.5, 153 + i * 5.9); o.rotation.y = Math.sin(i * 0.5) * 0.8; }
+        box(9, 0.7, 160, WHITE, -47, 7.4, 230);
+        [190, 270].forEach(z => box(0.3, 3.2, 7, DARK, -42.6, 1.6, z));          // the doors
+        board('SAN JOSE MINETA INTERNATIONAL AIRPORT', 96, 5, -51.8, 11, 230, -Math.PI / 2);
+        board('TERMINAL B', 24, 2.6, -51.8, 15.2, 230, -Math.PI / 2, '#0d4f9e');
+        board('DEPARTURES', 30, 2.8, -51.8, 6, 190, -Math.PI / 2, '#0d4f9e'); board('ARRIVALS', 30, 2.8, -51.8, 6, 270, -Math.PI / 2, '#1d7a3a');
+        yield;
+        ['Southwest', 'Southwest', 'Alaska', 'Southwest', 'Southwest', 'Alaska', 'Southwest', 'Southwest'].forEach((n, i) => park(airlineKey(n), 13, 62 + i * 48));
+        yield;
+
+        // the control tower, in the middle of the field between the two terminals
+        put(new THREE.CylinderGeometry(3.2, 3.8, 34, 8), WHITE, -24, 17, 0); solid(7, 34, 7, -24, 0);
+        put(new THREE.CylinderGeometry(7, 4, 5, 8), SAND, -24, 36.5, 0); put(new THREE.CylinderGeometry(7.6, 6.4, 4.4, 8), GLASS, -24, 41.2, 0);
+        put(new THREE.CylinderGeometry(8.2, 8.2, 0.8, 8), DARK, -24, 43.8, 0); box(0.3, 7, 0.3, DARK, -24, 47.5, 0);
+
+        // the car park of Terminal A
+        box(50, 14, 250, GREY, -122, 7, -230); solid(50, 14, 250, -122, -230);
+        [2.8, 6.2, 9.6].forEach(y => box(50.6, 1.4, 250.6, DARK, -122, y, -230));
+        board('TERMINAL A PARKING', 30, 2.6, -96.4, 12.4, -230, Math.PI / 2, '#1d7a3a');
+        // the rental car garage: seven floors, and "Hands" from end to end of its east side
+        box(50, 24, 320, GREY, -122, 12, 200); solid(50, 24, 320, -122, 200);
+        for (let y = 2.6; y < 23; y += 3.3) box(50.6, 1.5, 320.6, DARK, -122, y, 200);
+        [45, 355].forEach(z => box(53, 27, 9, WHITE, -122, 13.5, z));
+        const hands = new THREE.Mesh(new THREE.PlaneGeometry(301, 23), new THREE.MeshStandardMaterial({ map: handsPicture(), roughness: 0.6 }));
+        hands.position.set(-147.9, 12.4, 200); hands.rotation.y = -Math.PI / 2; hands.userData.keep = true; g.add(hands);
+        board('RENTAL CARS', 30, 3, -96.3, 21, 200, Math.PI / 2, '#12233a');
+        yield;
+
+        // palms down both sides of the way in, and people at the kerb
+        const palm = (x, z) => {
+            put(new THREE.CylinderGeometry(0.2, 0.35, 12, 7), 0x7a5a3a, x, 6, z);
+            for (let k = 0; k < 6; k++) { const leaf = box(3.6, 0.12, 0.8, 0x2f8a3c, x + Math.cos(k * 1.05) * 1.6, 11.8, z + Math.sin(k * 1.05) * 1.6, -k * 1.05); leaf.rotation.z = -0.4; }
+            Solids.add(a, a.x + x, a.y, a.z + z, 0.4, 8);
+        };
+        for (let z = -400; z <= 420; z += 41) { palm(-207, z); palm(-84, z); }
+        board('WELCOME TO SAN JOSE', 24, 3, -168, 5, 420, 0, '#0d4f9e'); [-178, -158].forEach(x => { box(0.5, 6, 0.5, GREY, x, 3, 419.6); Solids.add(a, a.x + x, a.y, a.z + 419.6, 0.4, 6); });
+        for (let i = 0; i < 8; i++) {
+            const p = Peds.person(Peds.lookFor(a.id + ' traveller ' + i));
+            p.position.set(-45 - (i % 3) * 1.6, 0.1, 165 + i * 18 + (i % 2) * 4); p.rotation.y = -Math.PI / 2 + (i % 3 - 1) * 0.5; g.add(p);
+        }
+        yield;
+    }
     const airlineKey = (name) => Object.keys(AIRLINES).find(k => !AIRLINES[k].cargo && (k + ' ' + AIRLINES[k].name).toLowerCase().includes(name.toLowerCase())) || Object.keys(AIRLINES)[0];
 
     // ---------- building one airport, a share a frame ----------
@@ -771,7 +922,7 @@ window.Airport = (function () {
         };
 
         const K = { g, paint, put, box, solid, sheet, board, WALL, DARK, GREY, WHITE };
-        if (a.id === 'lax') yield* laxSteps(a, K); else {
+        if (a.id === 'lax') yield* laxSteps(a, K); else if (a.id === 'sjc') yield* sjcSteps(a, K); else {
         // the ground: the concrete the planes stand on (with a gap for the road in), the road
         // side inside the ring, two pairs of runways that cross, and taxiways out to them
         const gap = a.road ? 4.5 : 0;
@@ -858,6 +1009,7 @@ window.Airport = (function () {
         Batch.merge(g);
         scene.add(g); a.group = g; a.loaded = true;
         if (a.id === 'lax') a.place = { kind: 'airport', name: 'AIRPORT', airport: a, p: new THREE.Vector3(a.x + 232, a.y + 0.1, a.z + 40), centre: new THREE.Vector3(a.x + 263, a.y, a.z + 40), yaw: -Math.PI / 2 };
+        else if (a.id === 'sjc') a.place = { kind: 'airport', name: 'AIRPORT', airport: a, p: new THREE.Vector3(a.x - 43, a.y + 0.1, a.z + 190), centre: new THREE.Vector3(a.x - 12, a.y, a.z + 190), yaw: -Math.PI / 2 };
         else a.place = { kind: 'airport', name: 'AIRPORT', airport: a, p: new THREE.Vector3(a.x - 40, a.y + 0.1, a.z + 134), centre: new THREE.Vector3(a.x - 40, a.y, a.z + 165), yaw: Math.PI };
         Places.extra.push(a.place);
     }
@@ -966,7 +1118,7 @@ window.Airport = (function () {
         UI.closeModals();
         A.ticket = { from, to, air, airline: AIRLINES[air].name, hours: route.hours, cls: A.cls, className: c[0], seat: c[2], checked: false, secure: false, dep: nextDep(from, to, air), gate: gateOf(from, to, air) };
         if (!Walk.active) Walk.getOut();
-        if (!Walk.room) { if (from.id === 'lax') Walk.pos.set(from.x + 230.2, from.y, from.z + 40); else Walk.pos.set(from.x - 40, from.y, from.z + 132.2); Walk.yaw = from.out + Math.PI; }   // (outside the DEPARTURES door)
+        if (!Walk.room) { Walk.pos.set(from.x + from.kerb[0], from.y, from.z + from.kerb[1]); Walk.yaw = from.out + Math.PI; }   // (outside the DEPARTURES door)
         UI.toast('Ticket booked: ' + A.ticket.airline + ' to ' + to.city + ', ' + c[0] + ', leaving at ' + A.clock(A.ticket.dep) + ' from gate ' + A.ticket.gate + '. Boarding closes 10 minutes before: don\'t miss it! Go in at DEPARTURES (E), check in, go through security, then to your gate.', 8000);
         return true;
     };
@@ -983,7 +1135,7 @@ window.Airport = (function () {
     function hideCar(hidden) { Car.group.visible = !hidden; Car.wheels.forEach(w => { w.visible = !hidden; }); }
     // the plane you fly in, on a runway: `along` metres from the runway's north end, `up` metres high
     function placeJet(f, a, along, up, pitch) {
-        const T = a.id === 'lax' ? LAX_TAKE : { x: 500, z: -550, yaw: 0 }, sn = Math.sin(T.yaw), cs = Math.cos(T.yaw);
+        const T = a.take, sn = Math.sin(T.yaw), cs = Math.cos(T.yaw);
         const J = f.jet.position; J.set(a.x + T.x + sn * along, a.y + up, a.z + T.z + cs * along);
         f.jet.rotation.order = 'YXZ'; f.jet.rotation.y = T.yaw; f.jet.rotation.x = pitch;
         camera.position.set(J.x + cs * 24 - sn * 50, J.y + 8, J.z - sn * 24 - cs * 50);   // (24 m to the side and 50 behind)

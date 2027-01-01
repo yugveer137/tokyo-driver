@@ -801,7 +801,11 @@ window.SelfDrive = (function () {
             });
             const rampFar = ramps.filter(r => r.along > -25).reduce((m, r) => Math.min(m, r.d), Infinity);   // (one leaving the other way counts too: we turn round for it)
             const roadFar = Road.at(S.road, S.dir === 1 ? S.road.length : 0, 0).p.distanceTo(S.dest);
-            const stayFar = Math.min(roadFar, rampFar);                        // what a side street has to beat; a ramp only has to beat the road's end
+            // (the airport road we are going to leaves this road further on: nothing beats driving on to it.
+            // San Jose's starts past the last downtown street, and the car went round a block first)
+            const gate = S.destRoad && S.destRoad.toAirport && S.destRoad !== S.road && Road.at(S.destRoad, 0, 0).p, gateAt = gate && Road.nearest(S.road, gate);
+            const wayIn = gateAt && gateAt.dist < 12 && (gateAt.s - n.s) * S.dir > -10;
+            const stayFar = wayIn ? 0 : Math.min(roadFar, rampFar);                        // what a side street has to beat; a ramp only has to beat the road's end
             // (a turn round is coming, for an on-ramp that leaves the other way: come down to a
             // crawl before it. Started at 40 mph the turn swung the car across the next side
             // street and onto the street beyond it, and it went round Napa in circles)

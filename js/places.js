@@ -1052,9 +1052,21 @@ window.Places = (function () {
                 UI.toast('You bought ' + item + ' for ' + PRICE + ' coins.' + (food ? ' SHOP lets you eat it.' : ' It is in your bag (SHOP).'), 3500);
             } });
         });
+        // San Jose: "Space Observer", the tall white machine on three legs that stands in the real
+        // Terminal B (8 m high, two long arms with propellers, a screen for an eye)
+        if (place.airport.id === 'sjc') {
+            const white = 0xf6f8fa, X = 5, Z = -15;
+            [0, 2.1, 4.2].forEach(an => { for (let k = 0; k < 5; k++) room.box(0.22, 0.62, 0.22, white, X + Math.cos(an) * (1.7 - k * 0.3), 0.3 + k * 0.55, Z + Math.sin(an) * (1.7 - k * 0.3)); });
+            room.blocks.push({ x: X, z: Z, hx: 1.6, hz: 1.6 });
+            room.box(1.3, 1.5, 1.3, white, X, 3.3, Z); room.box(0.5, 3.4, 0.5, white, X, 5.7, Z); room.box(1, 0.9, 1, white, X, 7.6, Z);
+            room.glow(0.7, 0.5, 0.05, 0x5ad1ff, X, 3.5, Z + 0.68);
+            [-1, 1].forEach(s => { room.box(3.2, 0.18, 0.18, white, X + s * 1.9, 6.2 + s * 0.5, Z); room.box(0.1, 1.9, 0.3, 0xd8dde2, X + s * 3.5, 6.2 + s * 0.5, Z); room.box(0.1, 0.3, 1.9, 0xd8dde2, X + s * 3.5, 6.2 + s * 0.5, Z); });
+            room.actions.push({ x: X, z: Z + 2.4, reach: 1.6, label: 'LOOK AT SPACE OBSERVER', run: () => UI.toast('Space Observer, by Bjorn Schulke, 2010. The real one stands in Terminal B in San Jose: 26 feet tall, on three legs, and it watches the people walking by.', 6000) });
+        }
         // the ways to the gates: Boarding Area A at the back in the middle, G at the back on the right
         // (like the real International Terminal), each a long hall of its own (`concourse`)
-        [['A', -1], ['G', 12]].forEach(([letter, x]) => {
+        const HALLS = Airport.halls(place.airport);                            // ('A' and 'G'; San Jose: Terminals 'A' and 'B')
+        [[HALLS[0], -1], [HALLS[1], 12]].forEach(([letter, x]) => {
             room.box(6, 3.6, 0.1, 0x20262e, x, 1.8, -29.9);
             sign('GATES ' + letter + '1 - ' + letter + '12', '#2fd06a', x, 4.4, -29.8);
             room.actions.push({ x, z: -28, reach: 2.6, toGates: letter, label: 'GO TO GATES ' + letter + '1 - ' + letter + '12', run: () => { const c = concourse(place, letter); moveTo(c); } });
@@ -1074,14 +1086,14 @@ window.Places = (function () {
             k.secure = true;
             if (room.shut) { room.blocks.splice(room.blocks.indexOf(room.shut), 1); room.shut = null; }
             const o = room.group.localToWorld(new THREE.Vector3(0, 0, -0.5)); Walk.pos.x = o.x; Walk.pos.z = o.z;
-            no('Bags on the belt, shoes off, through the arch: no beep. You are through security. ' + 'Your gate is ' + k.gate + ': GATES A are at the back in the middle, GATES G on the right.' + (k.cls === 'economy' ? '' : ' The LOUNGE is at the back on the left.'));
+            no('Bags on the belt, shoes off, through the arch: no beep. You are through security. ' + 'Your gate is ' + k.gate + ': GATES ' + HALLS[0] + ' are at the back in the middle, GATES ' + HALLS[1] + ' on the right.' + (k.cls === 'economy' ? '' : ' The LOUNGE is at the back on the left.'));
         } });
         room.actions.push({ x: -10, z: -10.6, reach: 1.8, label: 'GO INTO THE LOUNGE', run: () => {
             if (inLounge) no('"Welcome to the lounge." Have a seat, the buffet is free.');
             else no('"Sorry, the lounge is for Business and Premium Economy."');
         } });
         room.actions.push({ x: -13, z: -27.3, reach: 1.8, label: 'EAT AT THE BUFFET', run: () => no('You had sushi, fruit and a hot chocolate. It is free in the lounge.') });
-        room.hint = 'Check in at the islands, go through SECURITY, then to your gate: GATES A at the back in the middle, GATES G at the back on the right.' + (t ? ' Your flight leaves at ' + Airport.clock(t.dep) + ' from gate ' + t.gate + '.' : '');
+        room.hint = 'Check in at the islands, go through SECURITY, then to your gate: GATES ' + HALLS[0] + ' at the back in the middle, GATES ' + HALLS[1] + ' at the back on the right.' + (t ? ' Your flight leaves at ' + Airport.clock(t.dep) + ' from gate ' + t.gate + '.' : '');
         return finishRoom(room, () => {
             const uniform = (shirt) => ({ shirt, pants: 0x1d2633 });
             ISLANDS.forEach(x => [-1, 1].forEach(s => stander(room, x + s * 0.45, 16, s * Math.PI / 2, uniform(0x1b4f9c))));
