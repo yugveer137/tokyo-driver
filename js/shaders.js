@@ -72,6 +72,7 @@ window.Shaders = (function () {
     S.active = () => S.ready && S.on && !S.low;
 
     S.render = function () {
+        Snow.beforeDraw(renderer, camera);
         if (!S.active()) { renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
         // our picture is as big as the screen's own (the game changes its resolution as it runs)
         renderer.getDrawingBufferSize(size);

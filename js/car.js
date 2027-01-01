@@ -411,7 +411,7 @@ window.Car = (function () {
         // every 1.2 s; the WIPERS button sets them going at speed 1, 2 or 3 whatever the weather.
         // Turned off, or when the rain stops, they finish the sweep they are on and lie down
         if (u.wipers) {
-            const wet = C.wipers > 0 || (!!window.Sky && Sky.rain > 0.1);
+            const wet = C.wipers > 0 || (!!window.Sky && (Sky.rain > 0.1 || Sky.snow > 0.15));
             if (C.off) { /* switched off: they stay where they are */ }
             else if (wet || wipe > 0) { wipe += dt / WIPE_TIME[C.wipers || 0]; if (wipe >= 1) wipe = wet ? wipe - 1 : 0; }
             const up = 0.5 - 0.5 * Math.cos(wipe * Math.PI * 2);                // 0 lying down .. 1 upright

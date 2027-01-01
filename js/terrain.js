@@ -34,7 +34,7 @@ window.Terrain = (function () {
 
     T.init = function (sc, w) {
         scene = sc; world = w;
-        material = new THREE.MeshStandardMaterial({ color: 0x3f7a26, map: Tex.grass, roughness: 0.95, metalness: 0, vertexColors: true });
+        material = Snow.on(new THREE.MeshStandardMaterial({ color: 0x3f7a26, map: Tex.grass, roughness: 0.95, metalness: 0, vertexColors: true }));
     };
 
     // The land is not one green all over: broad patches run from lush to sun-dried, painted into

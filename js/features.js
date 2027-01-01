@@ -69,6 +69,8 @@ window.Features = (function () {
     const showery = (minute) => stir(minute) % 5 === 0;
     const rainsIn = (minute) => showery(minute) && !showery(minute - 1);
     const weatherClock = () => (window.Multiplayer && Multiplayer.now) ? Multiplayer.now() : Date.now();
+    // (up where it snows the same showers and storms come down as snow: snow.js)
+    const tooCold = () => window.Snow && Snow.here > 0.5;
     function raining() {
         const now = weatherClock(), minute = Math.floor(now / 60000);
         return now < R.testUntil || rainsIn(minute) || storming();
@@ -108,8 +110,8 @@ window.Features = (function () {
         R.flash = 1;
     }
     function updateStorm(dt, indoors) {
-        const want = storming();
-        if (want !== R.stormWas) { R.stormWas = want; UI.toast(want ? 'A rainstorm is coming in. Drive carefully!' : 'The storm has passed'); }
+        const on = storming(), want = on && !tooCold();                     // (in the snow: no lightning and no darker sky)
+        if (on !== R.stormWas) { R.stormWas = on; UI.toast(on ? (tooCold() ? 'A snowstorm is coming in. Drive carefully!' : 'A rainstorm is coming in. Drive carefully!') : 'The storm has passed'); }
         R.storm = Math.max(0, Math.min(1, (R.storm || 0) + (want ? dt : -dt) / 6));
         Sky.storm = R.storm;
         if (R.storm > 0.6 && (R.nextFlash = (R.nextFlash === undefined ? 4 : R.nextFlash) - dt) < 0) {
@@ -201,12 +203,12 @@ window.Features = (function () {
     }
     function updateRain(dt) {
         const atWheel = Car.view === 'cockpit' && !Car.chauffeur && !(window.Uber && Uber.riding()) && !(window.Walk && Walk.active) && !(window.Train && Train.riding);   // (from the back seat the glass is too far off)
-        updateDrops(dt, atWheel ? R.amount : 0);
+        updateDrops(dt, atWheel ? Math.max(R.amount, 0.7 * (Sky.snow || 0)) : 0);      // (snowflakes melt on the warm glass)
         if (!atWheel && R.drops) R.drops.length = 0;
-        const want = raining();
+        const want = raining() && !tooCold();
         if (want !== R.was) {                                              // (a shower of the weather's own: say so)
             R.was = want;
-            if (!storming() && !R.stormWas) UI.toast(want ? 'It is starting to rain' : 'The rain has stopped');
+            if (!storming() && !R.stormWas) UI.toast(want ? 'It is starting to rain' : raining() ? 'The rain is turning to snow' : 'The rain has stopped');
         }
         updateStorm(dt, !!(window.Walk && Walk.active && Walk.room));
         R.amount = Math.max(0, Math.min(1, R.amount + (want ? dt : -dt) / 4));

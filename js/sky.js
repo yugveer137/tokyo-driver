@@ -238,9 +238,16 @@ window.Sky = (function () {
         hemi.intensity = 0.22 + 0.08 * dl;
         ambient.intensity = 0.1 - 0.04 * dl;
 
+        // snow (snow.js): the whole sky goes the pale grey of a snow cloud, the sun is weak, and
+        // you see less far (a kilometre or so, in heavy snow)
+        const snow = S.snow || 0;
+        if (snow > 0) {
+            tmpA.setRGB(0.62, 0.67, 0.74).multiplyScalar(0.05 + 0.95 * dl);
+            u.uTop.value.lerp(tmpA, 0.85 * snow); u.uHorizon.value.lerp(tmpA, 0.9 * snow); sun.intensity *= 1 - 0.55 * snow;
+        }
         scene.fog.color.copy(u.uHorizon.value);
         // rain: thicker air, a darker sky, half the sun and grey clouds, all by how hard it is raining
-        scene.fog.density = (0.0025 - 0.0017 * dl) * (1 + 0.8 * rain) * (S.fogBoost || 1);
+        scene.fog.density = (0.0025 - 0.0017 * dl) * (1 + 0.8 * rain + 1.5 * snow) * (S.fogBoost || 1);
         if (rain > 0) { u.uTop.value.multiplyScalar(1 - 0.45 * rain); u.uHorizon.value.multiplyScalar(1 - 0.3 * rain); sun.intensity *= 1 - 0.5 * rain; }
         // a rainstorm (features.js): darker again, and the sky lights up white for a lightning flash
         const storm = S.storm || 0, flash = S.flash || 0;
@@ -249,7 +256,7 @@ window.Sky = (function () {
         // the clouds take the colour of the hour (nothing lights them): white by day, warm at dusk,
         // dark blue-grey at night, and rain-grey in a shower
         cloudMat.color.copy(col.cloudNight).lerp(col.cloudDay, dl).lerp(col.dusk, dusk * 0.4);
-        cloudMat.color.lerp(tmpA.copy(col.cloudWet).multiplyScalar(0.25 + 0.75 * dl), rain * 0.85);
+        cloudMat.color.lerp(tmpA.copy(col.cloudWet).multiplyScalar(0.25 + 0.75 * dl), Math.max(rain, snow) * 0.85);
         if (renderer) renderer.toneMappingExposure = 0.8 - 0.2 * dl;
         if (S.envDay) { const want = dl > 0.4 ? S.envDay : S.envNight; if (scene.environment !== want) scene.environment = want; }
         unsaved += dt;

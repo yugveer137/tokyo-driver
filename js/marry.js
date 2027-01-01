@@ -1561,6 +1561,7 @@ window.Marry = (function () {
         if (driving && Car.interior && !Car.interior.userData.her) return;                // (she is not in this car: an Uber, a hired driver)
         if (M.driving()) line = any(['Is this fast enough for you?', 'I love this car!', 'Wheee!', 'Do not tell the police.']);
         else if (driving && Car.mph > 120) line = any(['Whoa, slow down a little!', 'You drive like a racing driver!']);
+        else if (window.Sky && Sky.snow > 0.2) line = any(['Snow! Look at it all!', 'It is so pretty up here. Can we build a snowman?', 'I am glad the car is warm.']);
         else if (window.Sky && Sky.rain > 0.3) line = any(['I love the rain. From inside.', 'It is raining! Did you bring an umbrella?']);
         else if (window.Sky && Sky.night > 0.7) line = any(['Look at all the lights.', 'It is getting late. Shall we go home?']);
         else if (driving) line = any(['I like this road.', 'Where are we going?', 'Can we stop for a coffee?', 'Put some music on!']);

@@ -12,7 +12,7 @@ window.Trees = (function () {
         trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 1, 6); trunkGeo.translate(0, 0.5, 0);     // one unit tall, standing on its base
         crownGeo = new THREE.IcosahedronGeometry(1, 1);
         trunkMat = new THREE.MeshStandardMaterial({ color: 0x5b3f2a, roughness: 1 });
-        crownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });   // (each crown brings its own green)
+        crownMat = Snow.on(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }));   // (each crown brings its own green)
     };
 
     // A repeatable random number from a seed: the same chunk grows the same trees every time it loads

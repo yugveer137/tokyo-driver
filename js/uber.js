@@ -390,7 +390,7 @@ window.Uber = (function () {
         if (has(/your name|who are you|what are you called/)) return { text: 'I\'m ' + me + '. Nice to meet you.' };
         if (has(/how are you|how is it going|how's it going|you ok|you okay|how do you do|whats up|what's up/)) return { text: 'Doing well, thanks. Good day for a drive.' };
         if (has(/what time|the time|clock/)) { const c = document.getElementById('hud-clock'); return { text: 'It is ' + (c ? c.textContent : 'day time') + '.' }; }
-        if (has(/rain|weather|sunny|\bsun\b|cloud/)) return { text: window.Sky && Sky.rain > 0.3 ? 'It is raining. I\'ll keep both hands on the wheel.' : window.Sky && Sky.night > 0.5 ? 'A clear night.' : 'Nice and dry. It rains for a minute now and then.' };
+        if (has(/rain|weather|sunny|\bsun\b|cloud/)) return { text: window.Sky && Sky.snow > 0.2 ? 'Snow! I\'ll take it easy on the bends.' : window.Sky && Sky.rain > 0.3 ? 'It is raining. I\'ll keep both hands on the wheel.' : window.Sky && Sky.night > 0.5 ? 'A clear night.' : 'Nice and dry. It rains for a minute now and then.' };
         if (has(/music|radio|song|sing/)) return { text: 'No radio in this car, I\'m afraid. It is a quiet ride.' };
         if (has(/robot|waymo|\bai\b|real person|human|self driving/)) return { text: 'A robot? No! The Waymo is the robot. I\'m ' + me + ', and I do my own steering.' };
         if (has(/police|cops?\b|ticket/)) return { text: 'The police do not bother me. Well, not today.' };

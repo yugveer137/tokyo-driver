@@ -102,7 +102,7 @@ window.City = (function () {
         shopMat = new THREE.MeshStandardMaterial({ map: shopTex, emissiveMap: shopLitTex, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.6, metalness: 0.1 });
         C.nightMats.push(shopMat);
         // plain painted parts in any colour (roof slabs, rooftop machinery): see batch.js for how one material carries many colours
-        trimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+        trimMat = Snow.on(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
         beaconMat = new THREE.MeshStandardMaterial({ color: 0x400808, emissive: 0xff2a1a, emissiveIntensity: 1.6 });   // the red light on top of a tower
         headMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
         lampMat = new THREE.MeshStandardMaterial({ color: 0xfff2cc, emissive: 0xffe6a0, emissiveIntensity: 0 });
@@ -197,7 +197,7 @@ window.City = (function () {
         city.lightAt = (i, j) => city.lightMap[i + ',' + j];
         // intersections: crosswalk patch, traffic lights, street blades, lamps
         // (one material for every junction in the game, so the rain can wet them along with the streets)
-        const patchMat = junctionMat || (junctionMat = Tex.wets(new THREE.MeshStandardMaterial({ map: patchTex, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })));
+        const patchMat = junctionMat || (junctionMat = Tex.wets(Snow.on(new THREE.MeshStandardMaterial({ map: patchTex, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }))));
         for (let i = 0; i <= city.rows; i++) for (let j = 0; j <= city.cols; j++) {
             const c = city.toWorld(city.streetX(j), city.streetZ(i));
             city.meshes.push(Road.drapedQuad(c.x, c.z, city.street, city.heading, patchMat, Road.DRAPE + 0.01, 8));   // (a vertex every 2 m: see Road.strip on why)
@@ -246,8 +246,8 @@ window.City = (function () {
     let walkMat = null, parkMat = null;
     function buildBlockRow(city, i) {
         const half = city.street / 2, B = city.block;
-        walkMat = walkMat || new THREE.MeshStandardMaterial({ color: 0xb5b5b0, map: Tex.concrete, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        parkMat = parkMat || new THREE.MeshStandardMaterial({ color: 0x3a8030, map: Tex.grass, roughness: 1 });
+        walkMat = walkMat || Snow.on(new THREE.MeshStandardMaterial({ color: 0xb5b5b0, map: Tex.concrete, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        parkMat = parkMat || Snow.on(new THREE.MeshStandardMaterial({ color: 0x3a8030, map: Tex.grass, roughness: 1 }));
         const downtown = city.downtown || { lx: 0, lz: 0 };
         for (let j = 0; j < city.cols; j++) {
             const cx = (city.streetX(j) + city.streetX(j + 1)) / 2, cz = (city.streetZ(i) + city.streetZ(i + 1)) / 2;
@@ -305,8 +305,8 @@ window.City = (function () {
     function wallMat(set, tall) {
         const key = set + (tall ? 't' : 'l');
         if (!wallMats[key]) {
-            wallMats[key] = new THREE.MeshStandardMaterial({ vertexColors: true, map: windowSets[set].map, emissiveMap: windowSets[set].emissive, emissive: 0xffffff, emissiveIntensity: 0,
-                roughnessMap: windowSets[set].gloss, metalnessMap: windowSets[set].gloss, roughness: tall ? 0.75 : 1, metalness: tall ? 1 : 0.8 });   // (times the gloss map: towers a little shinier all over)
+            wallMats[key] = Snow.on(new THREE.MeshStandardMaterial({ vertexColors: true, map: windowSets[set].map, emissiveMap: windowSets[set].emissive, emissive: 0xffffff, emissiveIntensity: 0,
+                roughnessMap: windowSets[set].gloss, metalnessMap: windowSets[set].gloss, roughness: tall ? 0.75 : 1, metalness: tall ? 1 : 0.8 }));   // (times the gloss map: towers a little shinier all over)
             C.nightMats.push(wallMats[key]);
         }
         return wallMats[key];
@@ -478,8 +478,8 @@ window.City = (function () {
         const { w, d, h, facing, ground } = plan, p = plan.centre;
         const yaw = city.heading;
         // (painted stucco and roof tiles: one material each for every house, the colour goes into the vertices)
-        if (!houseWallMat) { houseWallMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); houseRoofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); }
-        if (!houseTrimMat) { houseTrimMat = new THREE.MeshStandardMaterial({ color: 0xf7f7f2, roughness: 0.7 }); housePathMat = new THREE.MeshStandardMaterial({ color: 0x9a9a94, roughness: 1 }); houseChimneyMat = new THREE.MeshStandardMaterial({ color: 0x8a5a48, roughness: 0.95 }); }
+        if (!houseWallMat) { houseWallMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); houseRoofMat = Snow.on(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })); }
+        if (!houseTrimMat) { houseTrimMat = new THREE.MeshStandardMaterial({ color: 0xf7f7f2, roughness: 0.7 }); housePathMat = Snow.on(new THREE.MeshStandardMaterial({ color: 0x9a9a94, roughness: 1 })); houseChimneyMat = Snow.on(new THREE.MeshStandardMaterial({ color: 0x8a5a48, roughness: 0.95 })); }
         // this house's own choices
         const r = seeded(hashOf(plan.key)), choose = (arr) => arr[Math.floor(r() * arr.length)];
         const floors = r() < 0.35 ? 2 : 1, H = floors === 2 ? h + 2.9 : h;      // the wall height

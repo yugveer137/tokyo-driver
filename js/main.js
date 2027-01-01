@@ -293,7 +293,7 @@
             }
             Freeze.part('the little map');
             Minimap.update(Car.body.position, Car.yaw());
-            Features.update(dt);
+            Snow.update(dt); Features.update(dt);                              // (snow first: where it snows it does not rain)
             Freeze.part('people, houses, police and robbery');
             Walk.update(dt); Places.update(dt); Shop.update(dt); Peds.update(dt, Walk.active ? Walk.pos : focus); Police.update(dt); Robbery.update(dt);
             Races.update(dt);

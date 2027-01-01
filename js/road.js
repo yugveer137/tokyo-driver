@@ -126,14 +126,16 @@ window.Road = (function () {
     R.stripTexture = stripTexture;
 
     const mats = {};
-    function concreteMat() { return mats.concrete || (mats.concrete = new THREE.MeshStandardMaterial({ color: 0xa8a8a2, map: Tex.concrete, roughness: 0.9 })); }
-    function deckMat() { return mats.deck || (mats.deck = new THREE.MeshStandardMaterial({ color: 0x8d8d88, map: Tex.concrete, roughness: 0.95 })); }
-    function pierMat() { return mats.pier || (mats.pier = new THREE.MeshStandardMaterial({ color: 0x8a8a84, map: Tex.concrete, roughness: 0.95 })); }
+    function concreteMat() { return mats.concrete || (mats.concrete = Snow.on(new THREE.MeshStandardMaterial({ color: 0xa8a8a2, map: Tex.concrete, roughness: 0.9 }))); }
+    function deckMat() { return mats.deck || (mats.deck = Snow.on(new THREE.MeshStandardMaterial({ color: 0x8d8d88, map: Tex.concrete, roughness: 0.95 }))); }
+    function pierMat() { return mats.pier || (mats.pier = Snow.on(new THREE.MeshStandardMaterial({ color: 0x8a8a84, map: Tex.concrete, roughness: 0.95 }))); }
+    // (where the wheels run on this type of road: snow is worn thin there, snow.js)
+    function tracksOf(type) { const t = R.types[type]; return { width: widthOf(t), shoulder: t.shoulder, lane: t.laneW, lanes: t.lanes, twoWay: t.twoWay }; }
     function surfMat(type, conform) {
         const k = type + (conform ? '_c' : '');
         const strip = stripTexture(type);
-        return mats[k] || (mats[k] = Tex.wets(new THREE.MeshStandardMaterial({ color: 0x9a9aa0, map: strip, bumpMap: bumpCache[type], bumpScale: 0.025, roughness: 0.9, metalness: 0.05,   // (the asphalt photo is pale: the tint brings it down to road grey)
-            polygonOffset: !!conform, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })));                    // (and it shines in the rain)
+        return mats[k] || (mats[k] = Tex.wets(Snow.on(new THREE.MeshStandardMaterial({ color: 0x9a9aa0, map: strip, bumpMap: bumpCache[type], bumpScale: 0.025, roughness: 0.9, metalness: 0.05,   // (the asphalt photo is pale: the tint brings it down to road grey)
+            polygonOffset: !!conform, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), tracksOf(type))));                    // (and it shines in the rain)
     }
 
     // Frames along the curve: points, tangents, rights, ups. `right` is the DRIVER's right when
