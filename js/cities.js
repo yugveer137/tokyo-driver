@@ -47,14 +47,6 @@ window.CITIES = (function () {
             m.rotation.y = city.heading + (k ? -Math.PI / 2 : Math.PI);
         });
     }
-    function transamerica(city, h) {
-        const m = new THREE.Mesh(new THREE.ConeGeometry(14, 170, 4), std(0xe9e4d8));
-        m.rotation.y = Math.PI / 4;
-        const lx = 0, lz = 0;
-        put(h, city, m, lx, lz, 85);
-        const p = lm(city, lx, lz);
-        h.addBox(20, 170, 20, p.x, Terrain.height(p.x, p.z) + 85, p.z, 0);
-    }
     // The bay north of the city: terrain drops to the sea bed, a water sheet sits at sea level.
     // Registered at define time so the land is shaped before anything is built on it.
     const BAY = { from: 60, to: 640, depth: 10 };            // local lz past the grid edge
@@ -314,12 +306,10 @@ window.CITIES = (function () {
 
         {
             id: 'sf', name: 'San Francisco', sub: 'Downtown', rows: 8, cols: 8, block: 56, street: 18, suburb: 2,   // (keep cols + suburb even: the Golden Gate leaves by the middle street)
-            hills: (lx, lz) => 4.5 * Math.sin(lx / 80) * Math.cos(lz / 65) + 2 * Math.sin((lx + lz) / 50),
-            streets: { ns: ['Divisadero St', 'Fillmore St', 'Van Ness Ave', 'Polk St', 'Powell St', 'Grant Ave', 'Kearny St', 'Montgomery St', 'Embarcadero'],
-                       ew: ['Market St', 'Mission St', 'Geary St', 'Lombard St', 'Bush St', 'California St', 'Broadway'] },
-            skyline: (d) => d < 0.3 ? [60, 150] : d < 0.6 ? [15, 40] : [8, 16],
+            // the real city's streets, hills, skyline and famous places: sanfrancisco.js
+            hills: SanFrancisco.hills, streets: SanFrancisco.streets, skyline: SanFrancisco.skyline, reserved: SanFrancisco.reserved,
             palette: [0xf2ead9, 0xe6d9c4, 0xd9c8b4, 0xbfc9d6, 0xf7f3ea],
-            landmarks: [transamerica, goldenGate], extraRoads: goldenGateRoad, shape: sfBay, satellite: sausalito, side: -1, bridge: { to: 'oakland', name: 'I-80 Bay Bridge', style: 'suspension' }, exitNumber: 1, parks: [[1, 4], [4, 1], [6, 6]]
+            landmarks: [goldenGate, ...SanFrancisco.landmarks], extraRoads: goldenGateRoad, shape: sfBay, satellite: sausalito, side: -1, bridge: { to: 'oakland', name: 'I-80 Bay Bridge', style: 'suspension' }, exitNumber: 1, parks: [[1, 4]]
         },
         {
             id: 'sanmateo', name: 'San Mateo', sub: 'Downtown', rows: 6, cols: 7, block: 56, street: 18, side: -1, suburb: 2,

@@ -259,6 +259,15 @@ window.Job = (function () {
     J.update = function (dt) {
         load();
         slots[cur] = st;
+        // San Francisco's buildings were laid out again in Jan 2027 (sanfrancisco.js): a building
+        // rented there before that, whose door is gone, becomes the nearest shop's
+        const sf = City.all.find(c => c.id === 'sf');
+        if (sf && sf.loaded && sf.places && sf.places.length) slots.forEach(s => {
+            if (!s || !s.key || s.city !== 'sf' || sf.places.some(pl => keyOf(pl) === s.key)) return;
+            const d = (pl) => Math.hypot(pl.p.x - s.x, pl.p.z - s.z);
+            const pl = sf.places.filter(q => q.kind === 'shop' && !slots.some(o => o && o.key === keyOf(q))).sort((a, b) => d(a) - d(b))[0];
+            if (pl) { s.key = keyOf(pl); s.x = pl.p.x; s.y = pl.p.y; s.z = pl.p.z; s.place = pl.name; store(); }
+        });
         if (!Game.started || !slots.some(s => s && s.key)) { last = null; return; }
         // the game day goes by: rent when it is up, and a little from the customers meanwhile,
         // for each job that has a building

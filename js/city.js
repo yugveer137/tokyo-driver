@@ -274,7 +274,7 @@ window.City = (function () {
                 continue;
             }
             if (j < city.suburbCols) { buildHouses(city, i, j, cx, cz, B); continue; }
-            buildLots(city, cx, cz, B, dNorm);
+            if (!(city.reserved && city.reserved.some(p => p[0] === j && p[1] === i))) buildLots(city, cx, cz, B, dNorm);   // (a reserved block is a landmark's: sanfrancisco.js)
             streetTrees(city, cx, cz, B);
         }
     }
@@ -282,7 +282,7 @@ window.City = (function () {
     function buildLots(city, cx, cz, B, dNorm) {
         // 3x3 lots per block, 2.5-unit sidewalk margin; centre lot becomes a small plaza / parking
         const n = 3, lot = (B - 6) / n, margin = 3;
-        const [minH, maxH] = city.skyline(dNorm);
+        const [minH, maxH] = city.skyline(dNorm, cx, cz);
         for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) {
             const lx = cx - B / 2 + margin + lot * (a + 0.5), lz = cz - B / 2 + margin + lot * (b + 0.5);
             if (a === 1 && b === 1 && rand() < 0.6) continue;         // courtyard gap

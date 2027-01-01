@@ -111,10 +111,12 @@ window.Airport = (function () {
             a.y = Math.max(3, Math.round(Terrain.height(a.x, a.z)));
             // the land is level from 480 m east of the middle to 760 m west (the runways) and
             // 620 m north to 680 m south, and eases back into the hills over the next 200 m
-            const pad = (x, z, h) => { const k = Math.min(1, 1 - Math.max(a.x - 480 - x, x - a.x - 760, a.z - 620 - z, z - a.z - 680) / 200); return k <= 0 ? h : h + (a.y - h) * k * k * (3 - 2 * k); };
-            pad.reach = { x: a.x + 140, z: a.z + 30, r: 1250 };
+            const E = a.id === 'lax' ? 760 : 480;                               // (the runways of Los Angeles reach as far east as west)
+            const pad = (x, z, h) => { const k = Math.min(1, 1 - Math.max(a.x - E - x, x - a.x - 760, a.z - 620 - z, z - a.z - 680) / 200); return k <= 0 ? h : h + (a.y - h) * k * k * (3 - 2 * k); };
+            pad.reach = { x: a.x + 140, z: a.z + 30, r: 1450 };
             Terrain.shapers.push(pad);
-            a.door = new THREE.Vector3(a.x, a.y, a.z + 118);                   // in front of ARRIVALS: where you stand after a flight
+            a.out = a.id === 'lax' ? -Math.PI / 2 : Math.PI;                    // the way you look, coming out of the doors
+            a.door = a.id === 'lax' ? new THREE.Vector3(a.x + 218, a.y, a.z - 40) : new THREE.Vector3(a.x, a.y, a.z + 118);                   // in front of ARRIVALS: where you stand after a flight
             if (a.road) {
                 // Airport Blvd: out of the west side of San Francisco (one street south of the
                 // middle one, which John Daly Blvd uses), round to the south and in through the
@@ -148,7 +150,7 @@ window.Airport = (function () {
     A.covers = function (x, z) {
         for (let i = 0; i < A.list.length; i++) {
             const a = A.list[i];
-            if (x > a.x - 520 && x < a.x + 800 && z > a.z - 660 && z < a.z + 720) return true;
+            if (x > a.x - (a.id === 'lax' ? 800 : 520) && x < a.x + 800 && z > a.z - 660 && z < a.z + 720) return true;
             const pts = a.points || [];
             for (let j = 0; j < pts.length - 1; j++) {
                 const ax = pts[j][0], az = pts[j][2], dx = pts[j + 1][0] - ax, dz = pts[j + 1][2] - az;
@@ -555,6 +557,153 @@ window.Airport = (function () {
         }));
     }
 
+    // ---------- what the two California airports have of the real ones ----------
+    // (the owner asked, Jan 2027: search the real San Francisco and LAX and copy them)
+    // the number painted on a runway's end; `ry` turns its top the way a landing plane flies
+    // (0 north, Math.PI south, -Math.PI / 2 west, Math.PI / 2 east)
+    function runwayNumber(K, text, x, z, ry) {
+        const tex = Tex.textCanvas(256, 256, (c, w, h) => {
+            c.fillStyle = '#2b2d30'; c.fillRect(0, 0, w, h); c.fillStyle = '#f2f2ee';
+            c.font = 'bold 150px Helvetica, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, h * 0.36);
+            for (let i = 0; i < 8; i++) c.fillRect(14 + i * 30, h * 0.72, 18, h * 0.26);      // the piano keys at the very end
+        });
+        const o = K.sheet(new THREE.PlaneGeometry(36, 36), 0xffffff, tex, 0.12); o.position.x = x; o.position.z = z; o.rotation.y = ry;
+    }
+    // San Francisco: the boarding areas A to G round the ring, the terminals' names, the runway
+    // numbers, the AirTrain on its track over the road (it moves: A.update) and the hotel
+    function sfoReal(a, K) {
+        const at = (deg, r) => ({ x: Math.sin(deg * RAD) * r, z: -Math.cos(deg * RAD) * r });
+        [['A', 226], ['B', 272], ['C', 318], ['D', 42], ['E', 88], ['F', 134], ['G', 180]].forEach(([letter, deg]) => {
+            const p = at(deg, 370.5); K.board('BOARDING AREA ' + letter, 20, 2.4, p.x, 8, p.z, Math.PI - deg * RAD, '#f2c200', '#14161a');
+        });
+        [['HARVEY MILK TERMINAL 1', 292], ['TERMINAL 2', 62], ['TERMINAL 3', 112]].forEach(([name, deg]) => {
+            const p = at(deg, 160.6); K.board(name, 30, 2.8, p.x, 12.4, p.z, -deg * RAD, '#12233a');
+        });
+        [[610, '1L', '19R'], [500, '1R', '19L']].forEach(([x, south, north]) => { runwayNumber(K, south, x, 528, 0); runwayNumber(K, north, x, -528, Math.PI); });
+        [[480, '28R', '10L'], [580, '28L', '10R']].forEach(([z, east, west]) => { runwayNumber(K, east, -408, z, -Math.PI / 2); runwayNumber(K, west, 678, z, Math.PI / 2); });
+        // the AirTrain's ring
+        const track = K.put(new THREE.TorusGeometry(112, 1.5, 4, 72), 0xb9bdc2, 0, 9, 0); track.rotation.x = Math.PI / 2;
+        for (let deg = 18; deg < 360; deg += 36) { const p = at(deg, 112); K.put(new THREE.CylinderGeometry(0.9, 0.9, 9, 10), 0xb9bdc2, p.x, 4.5, p.z); Solids.add(a, a.x + p.x, a.y, a.z + p.z, 1, 9); }
+        a.trains = [0, Math.PI].map(() => {
+            const t = new THREE.Group(); t.userData.keep = true;
+            [[2.6, 2.8, 11, 0xf3f5f7, 0], [2.7, 1.1, 10.4, 0x1c2b3c, 0.35], [2.7, 0.35, 11.1, 0xc8202c, -0.7]].forEach(([w, h, d, color, y]) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: lin(color), roughness: 0.4 })); o.position.y = y; t.add(o); });
+            K.g.add(t); return t;
+        });
+        // the hotel at the way in, twelve floors of glass
+        K.box(64, 44, 18, K.WHITE, -250, 22, -430); K.solid(64, 44, 18, -250, -430);
+        for (let y = 5; y < 42; y += 3.7) K.box(64.6, 2.1, 18.6, GLASS, -250, y, -430);
+        K.board('AIRPORT HOTEL', 30, 3, -250, 45.6, -439.4, Math.PI, '#12233a');
+    }
+    function moveTrains(a) {
+        const now = Multiplayer.now() / 1000;
+        a.trains.forEach((t, i) => { const an = now * 0.09 + i * Math.PI; t.position.set(Math.cos(an) * 112, 11.3, Math.sin(an) * 112); t.rotation.y = -an; });
+    }
+
+    // Los Angeles as it really lies (x grows to the west, z to the south): World Way, a long loop
+    // open to the east, with Terminals 1, 2 and 3 along its north side, 8, 7, 6, 5 and 4 along
+    // its south side and the Tom Bradley International Terminal across its west end; the car
+    // parks, the white arches of the Theme Building and the 84 m (277 ft) control tower in the
+    // middle; the big LAX letters and the ring of light pylons at the way in; and four runways
+    // side by side, two north and two south, all east to west. About a third of the real size.
+    const LAX_TAKE = { x: -650, z: 400, yaw: Math.PI / 2 };                     // (planes leave to the west on 25R, as they really do)
+    function* laxSteps(a, K) {
+        const { put, box, solid, sheet, board, WALL, DARK, GREY, WHITE, paint, g } = K;
+        const flat = (w, d, x, z, color, y, map) => { const o = sheet(new THREE.PlaneGeometry(w, d), color, map, y); o.position.x = x; o.position.z = z; return o; };
+        flat(880, 700, 0, -20, 0x9a9c9c, 0.05);
+        [[-520, '24R', '6L'], [-420, '24L', '6R'], [400, '25R', '7L'], [500, '25L', '7R']].forEach(([z, east, west]) => {
+            const tex = runwayPicture().clone(); tex.needsUpdate = true; tex.repeat.set(1, 1320 / 60);
+            const o = flat(45, 1320, 0, z, 0xffffff, 0.07, tex); o.rotation.y = Math.PI / 2;
+            runwayNumber(K, east, -638, z, -Math.PI / 2); runwayNumber(K, west, 638, z, Math.PI / 2);
+        });
+        [-300, 0, 300].forEach(x => { flat(24, 150, x, -445, 0x6f7376, 0.06); flat(24, 190, x, 405, 0x6f7376, 0.06); });
+        // World Way: in from the east, round the west end and out again, with its kerbs
+        [-100, 100].forEach(z => { flat(700, 26, -133, z, 0x34373b, 0.09); flat(660, 0.4, -140, z, 0xf2f2ee, 0.11); flat(660, 5, -120, z + Math.sign(z) * 15.5, 0xb9b4a8, 0.1); });
+        flat(26, 226, 204, 0, 0x34373b, 0.095); flat(5, 190, 220, 0, 0xb9b4a8, 0.1);
+        yield;
+
+        // the car parks in the middle, either side of the Theme Building
+        [-400, -300, -200, 135].forEach(x => [-42, 42].forEach(z => {
+            box(88, 13, 66, GREY, x, 6.5, z); solid(88, 13, 66, x, z);
+            [2.8, 6.2, 9.6].forEach(y => box(88.6, 1.3, 66.6, DARK, x, y, z));
+        }));
+        // the Theme Building: two pairs of white legs crossing over a round restaurant up in the air
+        const TX = -35, legs = (ry) => {
+            const pts = []; for (let i = 0; i <= 24; i++) { const u = i / 12 - 1; pts.push(new THREE.Vector3(u * 52, 41 * (1 - u * u), 0)); }
+            put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 36, 2, 8, false), WHITE, TX, 0, 0, ry);
+            [1, -1].forEach(s => Solids.add(a, a.x + TX + s * 50 * Math.cos(ry), a.y, a.z - s * 50 * Math.sin(ry), 2.4, 8));
+        };
+        legs(0.62); legs(-0.62);
+        put(new THREE.CylinderGeometry(7, 9, 15, 24), WHITE, TX, 7.5, 0); solid(13, 15, 13, TX, 0);
+        put(new THREE.CylinderGeometry(21, 15, 3.4, 40), WHITE, TX, 16.5, 0);
+        put(new THREE.CylinderGeometry(20, 20, 4, 40), GLASS, TX, 20, 0);
+        put(new THREE.CylinderGeometry(17, 21.5, 2.4, 40), WHITE, TX, 23.2, 0);
+        // the control tower, 84 m: a slim shaft, the arched cab and the glass on top
+        const CX = -122;
+        put(new THREE.CylinderGeometry(3.4, 4.6, 62, 16), WHITE, CX, 31, 0); solid(8, 62, 8, CX, 0);
+        [-1, 1].forEach(s => box(1.4, 62, 9, GREY, CX + s * 4.2, 31, 0));
+        put(new THREE.CylinderGeometry(9, 4, 8, 20), WHITE, CX, 66, 0); put(new THREE.CylinderGeometry(9.6, 8.6, 6, 20), GLASS, CX, 73, 0);
+        put(new THREE.CylinderGeometry(10.6, 10.6, 1, 20), WHITE, CX, 76.5, 0); put(new THREE.CylinderGeometry(4, 9, 3, 20), WHITE, CX, 78.5, 0); box(0.3, 5, 0.3, DARK, CX, 82, 0);
+        const palm = (x, z) => {
+            put(new THREE.CylinderGeometry(0.2, 0.35, 13, 7), 0x7a5a3a, x, 6.5, z);
+            for (let k = 0; k < 6; k++) { const leaf = box(3.6, 0.12, 0.8, 0x2f8a3c, x + Math.cos(k * 1.05) * 1.6, 12.8, z + Math.sin(k * 1.05) * 1.6, -k * 1.05); leaf.rotation.z = -0.4; }
+            Solids.add(a, a.x + x, a.y, a.z + z, 0.4, 8);
+        };
+        for (let x = -440; x <= 180; x += 40) [-81.5, 81.5].forEach(z => palm(x, z));
+        yield;
+
+        // the way in: the letters, 10 m high, and the pylons of coloured light
+        const LX = -462, stroke = (h, u, y, tilt, w) => { const o = box(1.6, h, w || 2.2, WHITE, LX, y, u - 13); if (tilt) o.rotation.x = tilt; };
+        stroke(10, 1, 5); stroke(2.2, 4, 1.1, 0, 7);                            // L (read by somebody coming in, looking along +x: -z is on the left)
+        stroke(10.6, 11.2, 5, -0.33); stroke(10.6, 14.6, 5, 0.33); stroke(1.8, 12.9, 3.4, 0, 4);   // A
+        stroke(11.6, 22.4, 5, 0.52); stroke(11.6, 22.4, 5, -0.52);              // X
+        solid(1.6, 10, 28, LX, 0);
+        const glow = ['#5ad1ff', '#8f7bff', '#ff6fb5', '#63e6a8'].map(c => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(c) }); return m; });
+        for (let i = 0; i < 15; i++) {
+            const an = i / 15 * Math.PI * 2, x = -520 + Math.cos(an) * 42, z = Math.sin(an) * 42, o = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 30, 14), glow[i % 4]);
+            o.position.set(x, 15, z); g.add(o); Solids.add(a, a.x + x, a.y, a.z + z, 2, 30);
+        }
+        yield;
+
+        // a plane nose-in at a gate: the pier runs north-south at `x`, `s` the side it stands on
+        const park = (air, x, half, z, s, size) => {
+            const off = half + 5 + 19.4 * size, j = jet(air, size, paint);
+            j.position.set(x + s * off, 0, z); j.rotation.y = -s * Math.PI / 2; g.add(j);
+            box(12, 2.6, 3, WHITE, x + s * (half + 6), 4.3 * size, z - 3.3 * size); box(0.6, 3, 0.6, GREY, x + s * (half + 10), 1.5, z - 3.3 * size);
+            [-12, 0, 12].forEach(d => Solids.add(a, a.x + x + s * off + d * size, a.y, a.z + z, 2.1, 5));
+        };
+        // the eight terminals, each with the airline really found there: [number, x, side, airline]
+        const LIST = [[1, -250, -1, 'Southwest'], [2, -90, -1, 'Delta'], [3, 70, -1, 'Delta'], [8, -330, 1, 'United'], [7, -210, 1, 'United'], [6, -90, 1, 'Alaska'], [5, 30, 1, 'JetBlue'], [4, 150, 1, 'American']];
+        for (const [no, x, s, want] of LIST) {
+            const air = airlineKey(want), w = s < 0 ? 130 : 104, len = s < 0 ? 158 : 122;
+            box(w, 15, 34, WALL, x, 7.5, s * 136); solid(w, 15, 34, x, s * 136); box(w + 1, 0.6, 35, DARK, x, 15.3, s * 136);
+            box(w - 8, 9, 0.5, GLASS, x, 7, s * 118.9); box(w - 10, 0.7, 7, GREY, x, 6.2, s * 115.6);
+            board('TERMINAL ' + no, 24, 2.4, x, 13.2, s * 118.6, s < 0 ? 0 : Math.PI, '#0d4f9e');
+            const cz = s * (153 + len / 2);
+            box(22, 9, len, WALL, x, 4.5, cz); solid(22, 9, len, x, cz); box(22.8, 0.5, len + 0.8, DARK, x, 9.25, cz);
+            [1, -1].forEach(q => box(0.4, 3.2, len - 8, GLASS, x + q * 11.1, 5.6, cz));
+            (s < 0 ? [182, 230, 278] : [184, 234]).forEach(z => [1, -1].forEach(q => park(air, x, 11, s * z, q, 1)));
+            yield;
+        }
+
+        // the Tom Bradley International Terminal across the west end: a roof in waves like the sea,
+        // and behind it the long concourse where the biggest planes stand
+        box(40, 24, 176, WHITE, 254, 12, 0); solid(40, 24, 176, 254, 0); box(0.5, 15, 160, GLASS, 233.8, 9, 0);
+        for (let i = 0; i < 6; i++) { const r = put(new THREE.CylinderGeometry(19, 19, 52, 20, 1, true, 0.67, 1.8), GREY, 254, 13.6, -75 + i * 30); r.rotation.z = Math.PI / 2; r.rotation.y = 0; }
+        box(10, 0.8, 176, GREY, 229, 6.5, 0); for (let z = -80; z <= 80; z += 20) box(0.8, 6.5, 0.8, GREY, 224.6, 3.25, z);
+        [-40, 40].forEach(z => box(0.3, 3.2, 7, DARK, 233.5, 1.6, z));
+        board('TOM BRADLEY INTERNATIONAL TERMINAL', 90, 6, 233.4, 19.6, 0, -Math.PI / 2);
+        board('DEPARTURES', 34, 3.2, 223.9, 8.6, 40, -Math.PI / 2, '#0d4f9e'); board('ARRIVALS', 34, 3.2, 223.9, 8.6, -40, -Math.PI / 2, '#1d7a3a');
+        box(26, 14, 520, WALL, 287, 7, 0); solid(26, 14, 520, 287, 0); box(27, 0.6, 521, DARK, 287, 14.3, 0); box(0.5, 7, 500, GLASS, 300.2, 8, 0);
+        const all = Object.keys(AIRLINES).filter(k => !AIRLINES[k].cargo);
+        [-222, -148, -74, 0, 74, 148, 222].forEach((z, i) => park(a.airlines[i % a.airlines.length] || all[i % all.length], 287, 13, z, 1, 1.45));
+        for (let i = 0; i < 8; i++) {
+            const p = Peds.person(Peds.lookFor(a.id + ' traveller ' + i));
+            p.position.set(222 - (i % 3) * 1.6, 0.1, -70 + i * 20 + (i % 2) * 4); p.rotation.y = -Math.PI / 2 + (i % 3 - 1) * 0.5; g.add(p);
+        }
+        yield;
+    }
+    const airlineKey = (name) => Object.keys(AIRLINES).find(k => !AIRLINES[k].cargo && (k + ' ' + AIRLINES[k].name).toLowerCase().includes(name.toLowerCase())) || Object.keys(AIRLINES)[0];
+
     // ---------- building one airport, a share a frame ----------
     // Everything is laid out round the middle of the ring: `deg` is a compass bearing from it
     // (0 = north, where the road comes in; 180 = south, the International Terminal).
@@ -582,6 +731,8 @@ window.Airport = (function () {
             o.position.set(x, y, z); o.rotation.y = ry; o.userData.keep = true; g.add(o); return o;
         };
 
+        const K = { g, paint, put, box, solid, sheet, board, WALL, DARK, GREY, WHITE };
+        if (a.id === 'lax') yield* laxSteps(a, K); else {
         // the ground: the concrete the planes stand on (with a gap for the road in), the road
         // side inside the ring, two pairs of runways that cross, and taxiways out to them
         const gap = a.road ? 4.5 : 0;
@@ -662,10 +813,13 @@ window.Airport = (function () {
             const p = Peds.person(Peds.lookFor(a.id + ' traveller ' + i));
             p.position.set(-70 + i * 20 + (i % 2) * 4, 0.1, 124 - (i % 3) * 2.2); p.rotation.y = Math.PI + (i % 3 - 1) * 0.5; g.add(p);
         }
+        if (a.id === 'sfo') sfoReal(a, K);
         yield;
+        }
         Batch.merge(g);
         scene.add(g); a.group = g; a.loaded = true;
-        a.place = { kind: 'airport', name: 'AIRPORT', airport: a, p: new THREE.Vector3(a.x - 40, a.y + 0.1, a.z + 134), centre: new THREE.Vector3(a.x - 40, a.y, a.z + 165), yaw: Math.PI };
+        if (a.id === 'lax') a.place = { kind: 'airport', name: 'AIRPORT', airport: a, p: new THREE.Vector3(a.x + 232, a.y + 0.1, a.z + 40), centre: new THREE.Vector3(a.x + 263, a.y, a.z + 40), yaw: -Math.PI / 2 };
+        else a.place = { kind: 'airport', name: 'AIRPORT', airport: a, p: new THREE.Vector3(a.x - 40, a.y + 0.1, a.z + 134), centre: new THREE.Vector3(a.x - 40, a.y, a.z + 165), yaw: Math.PI };
         Places.extra.push(a.place);
     }
     function landmark(a, put, box, board) {
@@ -675,11 +829,7 @@ window.Airport = (function () {
             for (let k = 0; k < 6; k++) { const leaf = box(4.2, 0.12, 0.9, 0x2f8a3c, x + Math.cos(k * 1.05) * 1.9, 8.7, z + Math.sin(k * 1.05) * 1.9, -k * 1.05); leaf.rotation.z = -0.35; }
             Solids.add(a, a.x + x, a.y, a.z + z, 0.4, 8);
         };
-        if (a.id === 'lax') {                                                   // the white arches with the saucer between them
-            [0, Math.PI / 2].forEach(ry => put(new THREE.TorusGeometry(26, 1.5, 8, 24, Math.PI), WHITE, X, 0, Z, ry));
-            put(new THREE.CylinderGeometry(12, 12, 3, 24), WHITE, X, 14, Z); put(new THREE.CylinderGeometry(3, 3, 14, 12), WHITE, X, 7, Z);
-            for (let k = 0; k < 8; k++) palm(X + 50 + k * 14, Z - 40);
-        } else if (a.id === 'las') {                                            // a black glass pyramid and the welcome sign
+        if (a.id === 'las') {                                            // a black glass pyramid and the welcome sign
             put(new THREE.ConeGeometry(46, 52, 4), 0x1a1d24, X, 26, Z, Math.PI / 4);
             board('WELCOME TO FABULOUS LAS VEGAS', 40, 4, X + 90, 7, Z + 40, 0, '#b3141f');
         } else if (a.id === 'sea') {                                            // the needle
@@ -694,7 +844,7 @@ window.Airport = (function () {
     }
 
     function drop(a) {
-        if (a.group) { scene.remove(a.group); a.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); a.group = null; }
+        if (a.group) { scene.remove(a.group); a.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); a.group = null; a.trains = null; }
         Road.takeOut(a.bodies); a.bodies = [];
         Solids.drop(a);
         if (a.roadRec) { Road.remove(a.roadRec); a.roadRec = null; }
@@ -769,7 +919,7 @@ window.Airport = (function () {
         UI.closeModals();
         A.ticket = { from, to, air, airline: AIRLINES[air].name, hours: route.hours, cls: A.cls, className: c[0], seat: c[2], checked: false, secure: false, dep: nextDep(from, to, air), gate: gateOf(from, to, air) };
         if (!Walk.active) Walk.getOut();
-        if (!Walk.room) { Walk.pos.set(from.x - 40, from.y, from.z + 132.2); Walk.yaw = 0; }   // (outside the DEPARTURES door)
+        if (!Walk.room) { if (from.id === 'lax') Walk.pos.set(from.x + 230.2, from.y, from.z + 40); else Walk.pos.set(from.x - 40, from.y, from.z + 132.2); Walk.yaw = from.out + Math.PI; }   // (outside the DEPARTURES door)
         UI.toast('Ticket booked: ' + A.ticket.airline + ' to ' + to.city + ', ' + c[0] + ', leaving at ' + A.clock(A.ticket.dep) + ' from gate ' + A.ticket.gate + '. Boarding closes 10 minutes before: don\'t miss it! Go in at DEPARTURES (E), check in, go through security, then to your gate.', 8000);
         return true;
     };
@@ -786,9 +936,11 @@ window.Airport = (function () {
     function hideCar(hidden) { Car.group.visible = !hidden; Car.wheels.forEach(w => { w.visible = !hidden; }); }
     // the plane you fly in, on a runway: `along` metres from the runway's north end, `up` metres high
     function placeJet(f, a, along, up, pitch) {
-        f.jet.position.set(a.x + 500, a.y + up, a.z - 550 + along); f.jet.rotation.x = pitch;
-        camera.position.set(f.jet.position.x + 24, f.jet.position.y + 8, f.jet.position.z - 50);
-        camera.lookAt(f.jet.position.x, f.jet.position.y + 3, f.jet.position.z + 8);
+        const T = a.id === 'lax' ? LAX_TAKE : { x: 500, z: -550, yaw: 0 }, sn = Math.sin(T.yaw), cs = Math.cos(T.yaw);
+        const J = f.jet.position; J.set(a.x + T.x + sn * along, a.y + up, a.z + T.z + cs * along);
+        f.jet.rotation.order = 'YXZ'; f.jet.rotation.y = T.yaw; f.jet.rotation.x = pitch;
+        camera.position.set(J.x + cs * 24 - sn * 50, J.y + 8, J.z - sn * 24 - cs * 50);   // (24 m to the side and 50 behind)
+        camera.lookAt(J.x + sn * 8, J.y + 3, J.z + cs * 8);
         f.eye = camera.position.clone();                                             // (main.js builds the land and the sky round this while the plane is watched)
     }
     function fly(dt) {
@@ -811,7 +963,7 @@ window.Airport = (function () {
                 const spot = f.to.door;
                 Terrain.update(spot); World.update(spot, true); stream(spot, true);
                 Car.frozen = true; Car.teleport(spot.x, spot.y + 0.8, spot.z, 0); hideCar(true);
-                if (!f.seat) { f.anchor = spot.clone(); Walk.pos.copy(spot); Walk.yaw = Math.PI; }   // (in a seat you stay in it)
+                if (!f.seat) { f.anchor = spot.clone(); Walk.pos.copy(spot); Walk.yaw = f.to.out; }   // (in a seat you stay in it)
                 f.phase = 'cruise'; f.t = 0; f.wait = f.seat ? 8 + f.hours : 2.5 + f.hours * 0.8; fade(false);
                 banner(line + '<br><span style="font-weight:600;font-size:15px">Flying to ' + f.to.city + ' &middot; a real flight takes ' + hoursText(f.hours) + '</span>');
             }
@@ -830,7 +982,7 @@ window.Airport = (function () {
     function land(f) {
         scene.remove(f.jet); f.jet.traverse(o => { if (o.geometry) o.geometry.dispose(); });
         A.flight = null; banner(''); fade(false);
-        if (Walk.room) { Places.leave(); Walk.pos.copy(f.to.door); Walk.yaw = Math.PI; Walk.vy = 0; }   // (off the plane: in front of ARRIVALS)
+        if (Walk.room) { Places.leave(); Walk.pos.copy(f.to.door); Walk.yaw = f.to.out; Walk.vy = 0; }   // (off the plane: in front of ARRIVALS)
         if (Walk.avatar) Walk.avatar.visible = true;
         const l = A.left;
         if (l && l.id === f.to.id) {                                           // back where the car was left: there it stands
@@ -870,6 +1022,7 @@ window.Airport = (function () {
         if (frame++ % 10 === 0) stream(lesson || (A.flight ? (A.flight.eye || Car.body.position) : pos));   // (on a flight you sit in the cabin back at the airport you left: build round the plane, or the airport you fly to was taken down)
         A.list.forEach(a => { if (a.steps && a.steps.next().done) a.steps = null; });
         if (frame % 15 === 0) clockOnButton();
+        A.list.forEach(a => { if (a.loaded && a.trains) moveTrains(a); });
         if (A.flight) { fly(dt); return; }
         if (!A.left) return;
         // away from the car: it is kept under your feet, out of sight
