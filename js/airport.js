@@ -49,8 +49,8 @@ window.Airport = (function () {
     // the airports. Only San Francisco's has a road; the rest stand far out east of the map,
     // 6 km and more apart so that only one is ever built.
     const PLACES = [
-        { id: 'sfo', code: 'SFO', name: 'San Francisco Airport', city: 'San Francisco', x: 950, z: 2850, road: true, piers: [42, 88, 134, 180, 226, 272, 318] },
-        { id: 'lax', code: 'LAX', name: 'Los Angeles Airport', city: 'Los Angeles', x: -2400, z: 51000,   /* beside Los Angeles, across US-101 from downtown (it stood far out east until the road to Los Angeles was built) */ piers: [50, 100, 150, 210, 260, 310] },
+        { id: 'sfo', code: 'SFO', name: 'San Francisco Airport', city: 'San Francisco', x: 950, z: 2850, road: 'Airport Blvd', from: 'on the west side of San Francisco', short: 'SF Airport', town: 'sf', piers: [42, 88, 134, 180, 226, 272, 318] },
+        { id: 'lax', code: 'LAX', name: 'Los Angeles Airport', city: 'Los Angeles', x: -2400, z: 51000, road: 'Century Blvd', from: 'off the frontage road in Los Angeles', short: 'LA Airport', town: 'la',   /* beside Los Angeles, across US-101 from downtown (it stood far out east until the road to Los Angeles was built) */ piers: [50, 100, 150, 210, 260, 310] },
         { id: 'sea', code: 'SEA', name: 'Seattle Airport', city: 'Seattle', x: -30000, z: -6000, piers: [50, 115, 180, 245, 310] },
         { id: 'las', code: 'LAS', name: 'Las Vegas Airport', city: 'Las Vegas', x: -36000, z: 12000, piers: [50, 115, 180, 245, 310] },
         { id: 'jfk', code: 'JFK', name: 'New York JFK Airport', city: 'New York', x: -42000, z: 3000, piers: [42, 88, 134, 180, 226, 272, 318] },
@@ -117,7 +117,16 @@ window.Airport = (function () {
             Terrain.shapers.push(pad);
             a.out = a.id === 'lax' ? -Math.PI / 2 : Math.PI;                    // the way you look, coming out of the doors
             a.door = a.id === 'lax' ? new THREE.Vector3(a.x + 218, a.y, a.z - 40) : new THREE.Vector3(a.x, a.y, a.z + 118);                   // in front of ARRIVALS: where you stand after a flight
-            if (a.road) {
+            if (a.id === 'lax') {
+                // Century Blvd (the owner asked, Jan 2 2027: drive to the Los Angeles airport): off
+                // Los Angeles' frontage road between the police station and the on-ramp, under
+                // US-101, west along the north side of the runways, round their end and in on
+                // World Way, past the doors of the last terminal, where it ends
+                const la = World.cities.find(c => c.id === 'la'), q = Road.at(la.fw, la.s + 32, la.side * 48).p;
+                a.points = [[q.x, 0, q.z], [q.x - 110, 0, q.z], [q.x - 340, 0, q.z], [-800, 0, a.z - 420], [-1400, 0, a.z - 600], [a.x + 500, 0, a.z - 620], [a.x - 560, 0, a.z - 620], [a.x - 690, 0, a.z - 560], [a.x - 725, 0, a.z - 400], [a.x - 690, 0, a.z - 180], [a.x - 570, 0, a.z - 102], [a.x - 400, 0, a.z - 100], [a.x + 150, 0, a.z - 100], [a.x + 192, 0, a.z - 88], [a.x + 204, 0, a.z - 50], [a.x + 204, 0, a.z + 88]];
+                a.under = la.fw;
+                a.gate = new THREE.Vector3(a.x + 204, a.y, a.z - 30);
+            } else if (a.road) {
                 // Airport Blvd: out of the west side of San Francisco (one street south of the
                 // middle one, which John Daly Blvd uses), round to the south and in through the
                 // gap in the ring of terminals
@@ -160,7 +169,37 @@ window.Airport = (function () {
         }
         return false;
     };
-    // on the big map: a blue square for San Francisco Airport and its road (selfdrive.js)
+    // how far a spot is from an airport's road (straight lines between its points)
+    function offRoad(a, p) {
+        let d = Infinity; const pts = a.points || [];
+        for (let j = 0; j < pts.length - 1; j++) {
+            const ax = pts[j][0], az = pts[j][2], dx = pts[j + 1][0] - ax, dz = pts[j + 1][2] - az;
+            const t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / (dx * dx + dz * dz || 1)));
+            d = Math.min(d, Math.hypot(p.x - ax - dx * t, p.z - az - dz * t));
+        }
+        return d;
+    }
+    // the airport with a road that a spot is at, or on the road to (past its first 25 m)
+    A.side = function (p) {
+        return A.list.find(a => {
+            if (!a.road) return false;
+            if (Math.hypot(p.x - a.x, p.z - a.z) < 620) return true;
+            if (!a.roadRec || !Object.keys(a.roadRec.chunks).length) return false;
+            const n = Road.nearest(a.roadRec, p);
+            return n.dist < 12 && n.s > 25 && Math.abs(n.frame.p.y - p.y) < 5;
+        }) || null;
+    };
+    // A trip to an airport or away from one goes by the start of its road: self-drive judges by
+    // straight lines and would look for the airport across the runways. The spot to drive to
+    // first (selfdrive.js, uber.js), or null when there is no need.
+    A.leg = function (from, to) {
+        const f = A.side(from), t = A.side(to);
+        if (f === t) return null;
+        const a = t || f, r = a.roadRec;
+        if (t && r && Object.keys(r.chunks).length) return Road.at(r, 45, 0).p.clone();      // (onto the road itself)
+        const q = a.points[0]; return new THREE.Vector3(q[0], Terrain.height(q[0], q[2]), q[2]);
+    };
+    // on the big map: a blue square for each airport with a road, and the road (selfdrive.js)
     A.onMap = function (ctx, toMap, hits) {
         A.list.forEach(a => {
             if (!a.road) return;
@@ -169,7 +208,7 @@ window.Airport = (function () {
             ctx.stroke();
             const m = toMap(new THREE.Vector3(a.x, 0, a.z));
             ctx.fillStyle = '#3aa0ff'; ctx.fillRect(m.x - 5, m.y - 5, 10, 10); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.strokeRect(m.x - 5, m.y - 5, 10, 10);
-            ctx.fillStyle = '#cfe6ff'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('SF Airport', m.x, m.y + 17);
+            ctx.fillStyle = '#cfe6ff'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(a.short, m.x, m.y + 17);
             hits.push({ airport: a, x0: m.x - 30, x1: m.x + 30, y0: m.y - 9, y1: m.y + 21 });
         });
     };
@@ -847,8 +886,6 @@ window.Airport = (function () {
         if (a.group) { scene.remove(a.group); a.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); a.group = null; a.trains = null; }
         Road.takeOut(a.bodies); a.bodies = [];
         Solids.drop(a);
-        if (a.roadRec) { Road.remove(a.roadRec); a.roadRec = null; }
-        a.signs.forEach(s => scene.remove(s)); a.signs = [];
         a.steps = null; a.loaded = false;
         if (a.place) { Places.extra = Places.extra.filter(p => p !== a.place); a.place = null; }
     }
@@ -856,21 +893,31 @@ window.Airport = (function () {
     function stream(pos, now) {
         A.list.forEach(a => {
             let d = Math.hypot(pos.x - a.x, pos.z - a.z);
-            if (a.road) d = Math.min(d, Math.hypot(pos.x - a.points[0][0], pos.z - a.points[0][2]));
-            if (!a.loaded && !a.steps && d < 1900) {
-                a.steps = buildSteps(a);
-                if (a.road) {
-                    a.roadRec = Road.build({ type: 'avenue', name: 'Airport Blvd', conform: true, points: a.points });
+            // (the road comes and goes by itself: it is there as soon as you are near any part of it)
+            if (a.road) {
+                const off = offRoad(a, pos);
+                if (!a.roadRec && off < 1500) {
+                    a.roadRec = Road.build({ type: 'avenue', name: a.road, conform: true, points: a.points });
+                    a.roadRec.toAirport = true;
+                    if (a.under) { a.roadRec.underFreeway = a.roadRec.openRoad = true; Road.removePiersNear(a.under, a.roadRec); }
                     const f = Road.at(a.roadRec, 14, a.roadRec.width / 2 + 2.5);
                     f.p.y = Terrain.height(f.p.x, f.p.z) + 0.3;
-                    a.signs.push(Signs.plain(f.p, Signs.facingFrom(f.tan), 'AIRPORT BLVD', 'SAN FRANCISCO AIRPORT', 5, 2.4));
+                    a.signs.push(Signs.plain(f.p, Signs.facingFrom(f.tan), a.road.toUpperCase(), a.short.toUpperCase(), 5, 2.4));
+                } else if (a.roadRec && off > 2300) {
+                    Road.remove(a.roadRec); a.roadRec = null;
+                    a.signs.forEach(s => scene.remove(s)); a.signs = [];
                 }
-            } else if ((a.loaded || a.steps) && d > 2700) drop(a);
+            }
+            if (!a.loaded && !a.steps && d < 1900) a.steps = buildSteps(a);
+            else if ((a.loaded || a.steps) && d > 2700) drop(a);
             if (a.steps && now) { while (!a.steps.next().done); a.steps = null; }
         });
     }
 
     // ---------- the ticket panel ----------
+    // the nearest airport you can drive to
+    function nearest() { const p = me(), d = (a) => Math.hypot(a.x - p.x, a.z - p.z); return A.list.filter(a => a.road).sort((a, b) => d(a) - d(b))[0]; }
+    A.nearest = () => nearest();
     A.open = function () { render(); document.getElementById('flight-modal').classList.add('open'); };
     function render() {
         const body = document.getElementById('flight-body'), coins = document.getElementById('flight-coins');
@@ -882,7 +929,7 @@ window.Airport = (function () {
         if (A.ticket && !A.flight) h += '<p style="color:#7ed957">Your ticket: ' + A.ticket.airline + ' to ' + A.ticket.to.city + ', ' + A.ticket.className + ', seat ' + A.ticket.seat + '. It leaves at ' + A.clock(A.ticket.dep) + ' from gate ' + A.ticket.gate + ' (boarding closes 10 minutes before). Go in at DEPARTURES, check in, go through security, then to your gate.</p>';
         if (A.flight) h += '<p>You are on a flight.</p>';
         else if (!here) {
-            h += '<p>You have to be at an airport to fly. San Francisco Airport is at the end of <b>Airport Blvd</b>, the road out of the west side of San Francisco. Park by the terminal and open this again.</p>'
+            h += '<p>You have to be at an airport to fly. ' + nearest().name + ' is at the end of <b>' + nearest().road + '</b>, ' + nearest().from + '. Park by the terminal and open this again.</p>'
                + '<button class="toggle-btn" id="flight-way">SHOW ME THE WAY</button>';
         } else {
             h += '<p>You are at <b>' + here.name + ' (' + here.code + ')</b>. Pick a class, then a flight and an airline. Your car stays here.</p><div style="margin-bottom:8px">'
@@ -900,7 +947,7 @@ window.Airport = (function () {
         body.querySelectorAll('[data-cls]').forEach(b => { b.onclick = () => { A.cls = b.dataset.cls; render(); }; });
         body.querySelectorAll('[data-to]').forEach(b => { b.onclick = () => A.book(b.dataset.to, b.dataset.air); });
         const way = document.getElementById('flight-way');
-        if (way) way.onclick = () => { UI.closeModals(); SelfDrive.setPin(byId('sfo').gate.clone(), 'San Francisco Airport'); UI.toast('San Francisco Airport is set on your map: take Airport Blvd out of the west side of San Francisco', 5000); };
+        if (way) way.onclick = () => { UI.closeModals(); SelfDrive.setPin(nearest().gate.clone(), nearest().name); UI.toast(nearest().name + ' is set on your map: take ' + nearest().road + ', ' + nearest().from, 5000); };
     }
 
     // buy a ticket and go. Says why not when it cannot be done.
@@ -992,6 +1039,7 @@ window.Airport = (function () {
     }
     // the car comes back to you by itself when something else takes over (fast travel, GO THERE,
     // an Uber): then it is no longer "left at the airport"
+    A.release = () => { if (A.left) release(); };
     function release() { A.left = null; Car.frozen = false; hideCar(false); }
     // G while the car is at another airport, or during a flight: true, and it says why not (walk.js asks)
     A.noCar = function () {

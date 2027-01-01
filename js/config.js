@@ -35,12 +35,12 @@ window.CFG = {
 // numbers on the same roads, not roads hundreds of miles long). The map is far smaller than
 // the real California and not by the same amount everywhere, so a metre of the game counts as
 // `Real.k(x, z)` real metres by where it lies: 3 round the bay (San Francisco to San Jose is
-// 25 km here and 48 miles really), 24.5 on the road south to Los Angeles (380 miles from San
-// Francisco), and 10 then 14 on the road to Sacramento and up to Truckee. What the player reads (the sat-nav,
+// 25 km here and 48 miles really), 25.8 on the road south to Los Angeles (380 miles from San
+// Francisco) but 6.5 in Los Angeles itself (its airport is 10 miles from downtown), and 10 then 14 on the road to Sacramento and up to Truckee. What the player reads (the sat-nav,
 // the maps, the trip and the odometer) and what the battery uses are real miles by this.
 window.Real = (function () {
     const R = {};
-    R.k = (x, z) => (z > 29100 ? 24.5 : z < -7100 ? 14 : x < -5500 ? 10 : 3);
+    R.k = (x, z) => (z > 49500 ? 6.5 : z > 29100 ? 25.8 : z < -7100 ? 14 : x < -5500 ? 10 : 3);
     // real metres between two spots, in a straight line
     R.dist = function (a, b) {
         const d = Math.hypot(b.x - a.x, b.z - a.z), N = 16; let sum = 0;

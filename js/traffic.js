@@ -101,7 +101,7 @@ window.Traffic = (function () {
         if (T.cars.some(c => c.road === r && c.lane === lane && Math.abs(c.s - s) < 18)) return;
         if (standing.some(f => f.road === r && f.lane === lane && Math.abs(f.s - s) < 30)) return;   // (not in among the road works)
         const look = newLook(), made = build(look);
-        const limit = r.type === 'freeway' ? rnd(26, 34) : rnd(11, 16);   // units/s (~60-75 mph, ~25-35 mph)
+        const limit = r.type === 'freeway' ? rnd(26, 34) : r.openRoad ? rnd(19, 25) : rnd(11, 16);   // units/s (~60-75 mph, ~25-35 mph)
         T.cars.push({ id: nextId++, look, road: r, lane, s, dir: lane.dir, speed: limit * 0.8, limit, mesh: made.mesh, body: made.body, cross: null, cooldown: 0 });
     }
     // the mesh and the kinematic box of a car that looks like `look`
@@ -272,7 +272,7 @@ window.Traffic = (function () {
                 c.cross.t += c.speed * dt / c.cross.len;
                 if (c.cross.t >= 1) {
                     c.road = c.cross.road; c.lane = c.cross.lane; c.dir = c.cross.dir; c.s = c.cross.s; c.cross = null;
-                    c.limit = c.road.type === 'freeway' ? rnd(26, 34) : c.road.type === 'ramp' ? rnd(14, 18) : rnd(11, 16);
+                    c.limit = c.road.type === 'freeway' ? rnd(26, 34) : c.road.type === 'ramp' ? rnd(14, 18) : c.road.openRoad ? rnd(19, 25) : rnd(11, 16);
                 } else {
                     const k = c.cross.t;
                     c.mesh.position.lerpVectors(c.cross.p0, c.cross.p1, k);
@@ -308,7 +308,7 @@ window.Traffic = (function () {
                     if (crossed && Math.random() < l.p && Object.keys(l.to.chunks).length) {
                         const lane = laneFor(l.to, l.toDir, l.to.typeDef.lanes - 1);
                         c.road = l.to; c.s = l.sTo; c.lane = lane; c.dir = l.toDir; c.cooldown = 3;
-                        c.limit = c.road.type === 'freeway' ? rnd(26, 34) : c.road.type === 'ramp' ? rnd(14, 18) : rnd(11, 16);
+                        c.limit = c.road.type === 'freeway' ? rnd(26, 34) : c.road.type === 'ramp' ? rnd(14, 18) : c.road.openRoad ? rnd(19, 25) : rnd(11, 16);
                         break;
                     }
                 }

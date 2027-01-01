@@ -227,14 +227,21 @@ window.Nav = (function () {
                 if (n.dist < 14 && Math.abs(n.frame.p.y - me.y) < 4) {
                     const pts = []; for (let i = 0; i <= 40; i++) pts.push(Road.at(r, n.s + (r.length - n.s) * i / 40, 0).p);
                     pts.push(pin.p);
-                    return { pts, text: 'Follow Airport Blvd' + last + ' \u00b7 ' + far(r.length - n.s) };
+                    return { pts, text: 'Follow ' + ap.road + last + ' \u00b7 ' + far(r.length - n.s) };
                 }
             }
-            const q = ap.points[0], start = { p: V(q[0], me.y, q[2]), label: 'Airport Blvd, on the west side of San Francisco' };
+            const q = ap.points[0], start = { p: V(q[0], me.y, q[2]), label: ap.road + ', ' + ap.from };
             const res = plan(me, yaw, start);
-            res.text += ', then Airport Blvd' + last;
+            res.text += ', then ' + ap.road + last;
             if (r && built(r)) whole(r).forEach(w => res.pts.push(w));
             return res;
+        }
+        // (and away from an airport: back along its road to the city)
+        const off = window.Airport && !ap && Airport.side(me), back = off && off.roadRec;
+        if (back && built(back)) {
+            const n = Road.nearest(back, me), pts = [me];
+            for (let i = 0; i <= 40; i++) pts.push(Road.at(back, n.s * (1 - i / 40), 0).p);
+            return { pts, text: 'Follow ' + off.road + ' to ' + off.city + ' \u00b7 ' + far(n.s) };
         }
         const here = where(me, yaw), dist = flat(me, pin.p);
         // (an address on the freeway where it passes a city is on the freeway, not in the city's streets)

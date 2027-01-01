@@ -244,7 +244,7 @@ window.SelfDrive = (function () {
         });
         if (!small) {
             ctx.fillStyle = '#9ab'; ctx.font = '12px sans-serif'; ctx.textAlign = 'left';
-            ctx.fillText(drives() ? 'Click a street corner and ' + (who() || 'the Waymo') + ' drives there.' : 'Click a street corner to set your address. You drive there yourself: the little map shows the way.', PAD, H - 12);
+            ctx.fillText(S.pick ? 'Click the street corner you want the Uber to take you to.' : drives() ? 'Click a street corner and ' + (who() || 'the Waymo') + ' drives there.' : 'Click a street corner to set your address. You drive there yourself: the little map shows the way.', PAD, H - 12);
         }
     }
     // draw a city's street map on any canvas (the robbery side map)
@@ -264,7 +264,7 @@ window.SelfDrive = (function () {
         const mx = (e.clientX - r.left) * W / r.width, my = (e.clientY - r.top) * H / r.height;
         if (S.view.kind === 'overview') {
             const hit = hits.find(h => mx >= h.x0 && mx <= h.x1 && my >= h.y0 && my <= h.y1);
-            if (S.pick) { if (hit && hit.city) S.pick(hit.city); else UI.toast('Click a city on the map', 2000); return; }
+            if (S.pick) { if (hit && hit.city) S.showCity(hit.city); else if (hit && hit.airport) S.pick(World.cities.find(c => c.id === hit.airport.town), hit.airport.gate.clone(), hit.airport.name); else UI.toast('Click a city on the map', 2000); return; }
             if (hit && hit.airport) {                                          // San Francisco Airport: the address is on Airport Blvd, by the terminals
                 UI.closeModals();
                 const go = drives(), label = hit.airport.name;
@@ -289,6 +289,7 @@ window.SelfDrive = (function () {
         }
         const c = S.view.city, m = cityScale(c, mainG());
         const a = addressAt(c, m.fromX(mx), m.fromZ(my)), spot = c.toWorld(a.lx, a.lz), label = a.name + ', ' + c.name;
+        if (S.pick) { S.pick(c, new THREE.Vector3(spot.x, Terrain.height(spot.x, spot.z), spot.z), label); return; }   // (where the Uber is to take you)
         UI.closeModals();
         const go = drives();
         S.setPin(spot, label, go);
@@ -299,6 +300,12 @@ window.SelfDrive = (function () {
     S.goTo = function (point, opts) {
         S.offRoad = null;                                                  // (a new trip: the aim across the road starts from where the car is)
         opts = opts || {};
+        // (to or from an airport: by the start of its road first, then on: airport.js)
+        const leg = window.Airport && !opts.tow ? Airport.leg(Car.body.position, point) : null;
+        if (leg) {
+            const goal = point, then = Object.assign({}, opts, { quiet: true });
+            point = leg; opts = Object.assign({}, opts, { onArrive: () => S.goTo(goal, then) });
+        }
         if (!opts.tow && !opts.ride && !opts.wife && !canSelfDrive()) {   // (opts.wife: your girlfriend or wife is driving, marry.js)
         UI.toast('Only the Waymo drives itself — pick it in the GARAGE', 3000); return; }   // (opts.ride: an Uber's driver is driving, see uber.js)
         if (!opts.tow && !opts.ride && !opts.wife && who()) opts = Object.assign({ top: Driver.TOP, who: who() }, opts);   // (a hired driver at the wheel: her speed, her words)
@@ -313,7 +320,7 @@ window.SelfDrive = (function () {
         // freeway, or a bridge ramp a mile off, so the city stays the goal until its streets exist)
         S.destCity = null;
         const city = World.cities.find(c => Math.hypot(c.center.x - point.x, c.center.z - point.z) < c.radius + 60);
-        if (city && !(best && bd < 60 && city.roads.indexOf(best.r) !== -1)) { S.destCity = city; S.dest = point.clone(); S.destRoad = null; S.target = point.clone(); }
+        if (city && !(best && bd < 60 && (city.roads.indexOf(best.r) !== -1 || best.r.toAirport))) { S.destCity = city; S.dest = point.clone(); S.destRoad = null; S.target = point.clone(); }
         // (the Tech Museum is built only when you are near, as a city is, and its road runs 48 m
         // from Highway 236: an address there stays the goal until Museum Way exists, or the trip
         // ended on the freeway beside it)
@@ -821,6 +828,9 @@ window.SelfDrive = (function () {
             Road.all.forEach(o => {
                 if (o === S.road || o.type === 'ramp' || !Object.keys(o.chunks).length) return;
                 const f0 = Road.at(o, 0, 0), f1 = Road.at(o, o.length, 0);
+                // (the road to an airport, with the address on it: that is the way in, though its far
+                // end lies further off than the address)
+                if (o.toAirport && S.destRoad === o && f0.p.distanceTo(pos) < 16) { cand.push({ road: o, dir: 1, far: f1.p, s: 0, d: 0, beat: Infinity }); return; }
                 // (never a road we are facing away from: that is a turn round, which only a ramp is worth)
                 if (f0.p.distanceTo(pos) < 16 && fx * f0.tan.x + fz * f0.tan.z > -0.3) cand.push({ road: o, dir: 1, far: f1.p, s: 0 });
                 if (f1.p.distanceTo(pos) < 16 && o.typeDef.twoWay && -(fx * f1.tan.x + fz * f1.tan.z) > -0.3) cand.push({ road: o, dir: -1, far: f0.p, s: o.length });
@@ -865,7 +875,7 @@ window.SelfDrive = (function () {
         // lock, braked for being "well off its lane", slid and hit the freeway's wall at 134 mph
         // (before the I-80 exit, Dec 2026). On a new road it starts from where the car is.
         let off = lane.offset;
-        if (onFreeway) {
+        if (onFreeway || S.road.openRoad) {
             const fr = n.frame, lat = (pos.x - fr.p.x) * fr.right.x + (pos.z - fr.p.z) * fr.right.z;
             if (S.offTurn && Math.abs(S.off - lat) < 2.5 && alignedWith(n) > 0.9) S.offTurn = false;   // (the turn round at I-80's end is done: in the lane and facing along it)
             if (S.offRoad !== S.road || S.offDir !== S.dir || (Math.abs(S.off - lat) > 5 && !S.offTurn)) { S.off = lat; S.offRoad = S.road; S.offDir = S.dir; S.offTurn = false; }   // (or put somewhere else: a new trip, a knock)
@@ -902,7 +912,7 @@ window.SelfDrive = (function () {
         // exit still works), 40 on ramps and streets; the tow truck is in a hurry too: 200 / 90
         const tow = !!(S.opts && S.opts.tow);
         const top = (S.opts && S.opts.top) || 200;                               // (an Uber's top speed depends on the ride you paid for)
-        const limit = S.road.type === 'freeway' ? top : (tow ? 90 : 40);
+        const limit = S.road.type === 'freeway' ? top : (tow ? 90 : S.road.openRoad ? Math.min(top, 85) : 40);   // (openRoad: the long empty road to the Los Angeles airport)
         let target = limit;
         if (S.opts && S.opts.slow) target = Math.min(target, World.speedLimitAt(pos) || 65);       // (her slow mode: never over the speed limit)
         if (!onFreeway) S.slide = 0;
@@ -911,10 +921,14 @@ window.SelfDrive = (function () {
         const crossing = S.exitDist > 500 && Math.abs(lane.offset - off) > 0.5;
         if (onFreeway && !tow) target = Math.min(target, S.exitDist < 350 ? 45 : S.exitDist < 900 && !crossing ? 90 : top);
         if ((S.road.isBridge || (S.roaming && onFreeway && !(S.road.joinStart && S.dir === -1) && !(S.road.joinEnd && S.dir === 1)) || (onFreeway && S.road.spec.flushEnd && S.dir === 1) || (onFreeway && S.road.branch && S.dir === -1)) && !tow) target = Math.min(target, toEnd < 350 ? 45 : toEnd < 900 ? 90 : top);   // (a roaming Waymo also eases off before a freeway's open end)   // the end of a bridge is a ramp: slow for it as for an exit
-        if (bend > 0.12) target = Math.min(target, tow ? 60 : 25);
+        // (on an open road as fast as the bend allows, from how round it is: half a g sideways; and down to street speed by its ends)
+        const byBend = (angle, far) => 2.237 * Math.sqrt(5 * far / Math.max(0.01, angle));
+        if (S.road.openRoad && !tow) target = Math.min(target, byBend(bend, 30), toEnd < 220 ? 40 : 200);
+        else if (bend > 0.12) target = Math.min(target, tow ? 60 : 25);
         // and a bend further on (a tight ramp curve needs braking well before 40 m)
         const t3 = Road.at(S.road, Math.max(0, Math.min(S.road.length, n.s + S.dir * 90)), 0).tan;
-        if (!onFreeway && Math.acos(Math.max(-1, Math.min(1, t1.dot(t3)))) > 0.5) target = Math.min(target, tow ? 60 : 25);
+        if (S.road.openRoad && !tow) target = Math.min(target, 12 + byBend(Math.acos(Math.max(-1, Math.min(1, t1.dot(t3)))), 80));
+        else if (!onFreeway && Math.acos(Math.max(-1, Math.min(1, t1.dot(t3)))) > 0.5) target = Math.min(target, tow ? 60 : 25);
         // well off our lane (just joined a road, or knocked aside): get back into it before speeding up
         if (laneErr > 4 && !tow) target = Math.min(target, 45);
         if (Math.abs(e) > 0.25) target = Math.min(target, tow ? 45 : 18);

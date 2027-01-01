@@ -1406,9 +1406,9 @@ window.Marry = (function () {
             if (!window.Airport || !/\b(going|go|take|let|lets|want|wanna|fly|book|now|today)\b/.test(text)) return fresh(['I would love to fly somewhere with you. Say "we are going on an airplane".', 'Planes are fun. I always want the window seat.']);
             const kids = kidsHere().length ? ' The kids are coming too!' : '';
             if (Airport.here()) { setTimeout(() => Airport.open(), 900); return 'We are at the airport already! Pick where we fly. I want the seat next to yours.' + kids; }
-            const sfo = (Airport.list || []).find(a => a.id === 'sfo');
-            if (window.SelfDrive && sfo && sfo.gate) SelfDrive.setPin(sfo.gate.clone(), 'San Francisco Airport');
-            return fresh(['An airplane! Where are we flying? I will pack a bag.', 'A trip! I love flying with you.']) + ' San Francisco Airport is on the map now: drive us there and press BOOK A FLIGHT.' + kids;
+            const port = Airport.nearest();
+            if (window.SelfDrive && port && port.gate) SelfDrive.setPin(port.gate.clone(), port.name);
+            return fresh(['An airplane! Where are we flying? I will pack a bag.', 'A trip! I love flying with you.']) + ' ' + port.name + ' is on the map now: drive us there and press BOOK A FLIGHT.' + kids;
         }],
         // a date is planned only when you ask for one; "I like coffee" is just talk
         [/\b(coffee|cafe)\b/, (m, text) => asks(text) ? (setTimeout(() => M.plan('coffee'), 700), 'Coffee? Yes please!') : fresh(['I love coffee too. Shall we go for one? Say "let us get coffee".', 'Mmm, coffee. With lots of milk for me.'])],

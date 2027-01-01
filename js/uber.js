@@ -104,6 +104,7 @@ window.Uber = (function () {
         if (Walk.active) {
             dir = at.lateral >= 0 || !lanesOf(road, -1).length ? 1 : -1;                 // the side of the road you are standing on
             stop = at.s;
+            if (window.Airport && Airport.list.some(a => a.roadRec === road)) dir = -1;   // (an airport's road ends at its doors: come along the way out)
         } else {
             const yaw = Car.yaw(), f = near.n.frame;
             dir = Math.sin(yaw) * f.tan.x + Math.cos(yaw) * f.tan.z >= 0 || !lanesOf(road, -1).length ? 1 : -1;
@@ -132,7 +133,11 @@ window.Uber = (function () {
         if (!Car.body) return 'Not yet';
         if (window.Train && Train.riding) return 'Get off the train first';
         if (window.OSM && OSM.isReal()) return 'No Uber on the real map';
-        if (Car.towed || Car.frozen) return 'Not right now';
+        if (window.Airport && Airport.flight) return 'Not on the plane';
+        // (after a flight your own car is at the other airport and kept frozen: an Uber comes all the same)
+        const port = window.Airport && Airport.here();
+        if (port && !port.road) return 'No road leads out of ' + port.name + ': BOOK A FLIGHT';
+        if (Car.towed || (Car.frozen && !(window.Airport && Airport.left))) return 'Not right now';
         if (Walk.active && Walk.room) return 'Step outside first';
         if (Walk.active && (Walk.cuffed || Walk.ride)) return 'Not right now';
         if (Walk.passenger) return 'Get out of your friend\'s car first';
@@ -154,21 +159,22 @@ window.Uber = (function () {
         const p = city.toWorld(city.streetX(Math.round(city.cols / 2)), city.streetZ(Math.round(city.rows / 2)));
         return new THREE.Vector3(p.x, Terrain.height(p.x, p.z), p.z);
     }
-    function pickCity(city) {
-        const p = here();
-        if (Math.hypot(city.center.x - p.x, city.center.z - p.z) < city.radius + 150) { say('You are already in ' + city.name + '.'); return; }
+    // the place asked for on the map: a street corner in a city (also the one you are in), or an airport
+    function pickCity(city, spot, label) {
+        const p = here(); spot = spot || dropPoint(city); label = label || city.name;
+        if (Math.hypot(spot.x - p.x, spot.z - p.z) < 60) { say('You are already there.'); return; }
         const el = document.getElementById('uber-options'); if (!el) return;
-        const km = dropPoint(city).distanceTo(p) / 1000, coins = Game.state.coins;
-        el.innerHTML = '<h3>Uber to ' + city.name + '</h3>' +
-            '<div style="font-size:0.8rem;opacity:0.75">About ' + Real.say(Real.dist(p, dropPoint(city))) + ' away. You have ' + coins + ' coins. Your own car will be waiting for you there.</div>' +
+        const km = spot.distanceTo(p) / 1000, coins = Game.state.coins;
+        el.innerHTML = '<h3>Uber to ' + label + '</h3>' +
+            '<div style="font-size:0.8rem;opacity:0.75">About ' + Real.say(Real.dist(p, spot)) + ' away. You have ' + coins + ' coins. Your own car will be waiting for you there.</div>' +
             KINDS.map(k => {
                 const cost = pay(km, k);
                 return '<button class="ride" data-kind="' + k.id + '"' + (cost > coins ? ' disabled' : '') + '><div><b>' + k.name + '</b></div>' +
                     '<div class="what">' + k.car + ' · ' + k.top + ' mph · about ' + minutes(km, k) + ' min</div>' +
                     '<div class="cost">' + cost + ' coins' + (cost > coins ? ' (not enough)' : '') + '</div></button>';
             }).join('') +
-            '<button class="toggle-btn" id="uber-back" style="margin-top:14px">&#9664; ANOTHER CITY</button>';
-        el.querySelectorAll('.ride').forEach(b => { b.onclick = () => request(city, KINDS.find(k => k.id === b.dataset.kind)); });
+            '<button class="toggle-btn" id="uber-back" style="margin-top:14px">&#9664; ANOTHER PLACE</button>';
+        el.querySelectorAll('.ride').forEach(b => { b.onclick = () => request(city, KINDS.find(k => k.id === b.dataset.kind), spot, label); });
         document.getElementById('uber-back').onclick = U.hideOptions;
         el.classList.add('open');
         document.getElementById('map-canvas').style.display = 'none';        // (the rides take the map's place: on a phone there is no room for both)
@@ -178,12 +184,12 @@ window.Uber = (function () {
         const map = document.getElementById('map-canvas'); if (map) map.style.display = '';
     };
 
-    function request(city, kind) {
+    function request(city, kind, spot, label) {
         U.hideOptions(); SelfDrive.pick = null; UI.closeModals();
         const no = refusal(); if (no || U.phase !== 'idle') { if (no) say(no); return; }
-        const cost = pay(dropPoint(city).distanceTo(here()) / 1000, kind);
+        const cost = pay(spot.distanceTo(here()) / 1000, kind);
         if (cost > Game.state.coins) { say('Not enough coins for that ride.'); return; }
-        U.city = city; U.kind = kind; U.cost = cost; U.early = false; U.tries = 0;
+        U.city = city; U.goal = spot; U.place = label; U.kind = kind; U.cost = cost; U.early = false; U.tries = 0;
         U.driver = DRIVERS[Math.floor(Math.random() * DRIVERS.length)];
         U.car = makeCar(kind);
         plan(170);
@@ -220,7 +226,7 @@ window.Uber = (function () {
         if (!city || city === U.city || city.satellite === U.city || near.r === city.collector) return null;
         if (city.fw !== U.city.fw && (city.beside || U.city.beside)) return null;
         const road = city.collector, built = (r) => Object.keys(r.chunks).length > 0;
-        const goal = SelfDrive.wayOut(p, dropPoint(U.city)) || dropPoint(U.city);   // (out of San Ramon the way to anywhere is north, back up I-680)
+        const goal = SelfDrive.wayOut(p, U.goal) || U.goal;   // (out of San Ramon the way to anywhere is north, back up I-680)
         const along = (q) => onRoad(road, Road.nearest(road, q), q).s;       // how far along the frontage road a point is
         // the side streets that reach the frontage road (every second row of the grid: world.js)
         const corners = [];
@@ -241,10 +247,10 @@ window.Uber = (function () {
         return Road.at(road, best.c, 0).p.clone();
     }
     function go() {
-        const opts = { ride: true, quiet: true, top: U.top, label: U.city.name };
+        const opts = { ride: true, quiet: true, top: U.top, label: U.place };
         U.done = false; U.hop = false; U.best = Infinity; U.since = U.t; U.anchor = null;       // (a new goal: the watch for a lost driver starts again)
         if (U.via) SelfDrive.goTo(U.via, Object.assign(opts, { onArrive: () => { U.via = null; U.hop = true; } }));
-        else SelfDrive.goTo(dropPoint(U.city), Object.assign(opts, { onArrive: () => { U.done = true; } }));
+        else SelfDrive.goTo(U.goal, Object.assign(opts, { onArrive: () => { U.done = true; } }));
     }
     // The driver is lost or stuck for good: the ride skips ahead (a fade) to the freeway a mile
     // before the city's exit, where fast travel would put you, and carries on from there.
@@ -256,7 +262,11 @@ window.Uber = (function () {
     }
     // you get in: the Uber becomes the car, and your own is gone until you get out
     function board() {
+        // (at an airport whose doors are off the road, San Francisco's: the ride starts on the road)
+        const port = window.Airport && Airport.here();
+        if (port && port.roadRec && !U.run) place(U.car, { road: port.roadRec, s: port.roadRec.length - 20, dir: -1, lane: lanesOf(port.roadRec, -1)[0] });
         const at = U.car.position, yaw = U.car.rotation.y;
+        if (window.Airport) Airport.release();                               // (your own car is no longer left at another airport: it comes along)
         if (Walk.active) Walk.getIn();
         if (SelfDrive.active) SelfDrive.cancel(true);
         scene.remove(U.car); U.car = null;
@@ -266,10 +276,12 @@ window.Uber = (function () {
         const s = sign(); s.position.set(0, ground + U.kind.roof + 0.17, -0.25); Car.group.add(s);
         Car.handsOff = true; Car.cruise = null;
         Game.addCoins(-U.cost);
-        U.via = wayOut(); U.cut = false; U.skip = 0; U.top = U.kind.top;
+        // (from an airport: down its road into the city first, and the way out of there is worked out then)
+        const from = window.Airport && Airport.side(Car.body.position), leg = from && Airport.leg(Car.body.position, U.goal);
+        U.fromAir = !!leg; U.via = leg || wayOut(); U.cut = false; U.skip = 0; U.top = U.kind.top;
         go();
         lines.length = 0; waiting.length = 0; U.seen = {}; U.shrugs = 0;
-        driverSays('Hi! ' + U.city.name + ', right? Off we go.');
+        driverSays('Hi! ' + U.place + ', right? Off we go.');
     }
     // you get out: your own car stands where the Uber stopped, and the Uber pulls away
     function alight() {
@@ -347,7 +359,7 @@ window.Uber = (function () {
         const a = answer(text.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').replace(/\s+/g, ' ').trim());
         waiting.push({ at: U.t + 0.8, text: a.text, then: a.then });
     };
-    const kmLeft = () => Car.body.position.distanceTo(dropPoint(U.city)) / 1000;
+    const kmLeft = () => Car.body.position.distanceTo(U.goal) / 1000;
     function setTop(mph) { U.top = mph; if (SelfDrive.opts && SelfDrive.opts.ride) SelfDrive.opts.top = mph; }
     // what the driver says to a message (lower case, no punctuation), and what he then does
     function answer(m) {
@@ -358,7 +370,7 @@ window.Uber = (function () {
             if (city === U.city) return { text: 'That is where we are going!' };
             const more = pay(dropPoint(city).distanceTo(Car.body.position) / 1000, U.kind);
             if (more > Game.state.coins) return { text: city.name + ' would be ' + more + ' more coins, and you do not have that. We stay on course.' };
-            return { text: 'Change of plan: ' + city.name + '. That is ' + more + ' more coins. On our way.', then: () => { Game.addCoins(-more); U.cost += more; U.city = city; U.cut = false; U.via = wayOut(); go(); } };
+            return { text: 'Change of plan: ' + city.name + '. That is ' + more + ' more coins. On our way.', then: () => { Game.addCoins(-more); U.cost += more; U.city = city; U.goal = dropPoint(city); U.place = city.name; U.cut = false; U.via = wayOut(); go(); } };
         }
         if (has(/\b(stop|let me out|get out|pull over|drop me)\b/)) return { text: 'Sure, I\'ll pull over here.', then: () => { if (U.phase === 'ride') { SelfDrive.cancel(true); U.early = true; setPhase('out'); } } };
         if (has(/\b(fast|faster|hurry|speed up|step on it|floor it|quick|quicker|late|go go)\b/) && !has(/too fast|so fast|not so fast/)) {
@@ -460,20 +472,20 @@ window.Uber = (function () {
             if (U.t > 0.45) { board(); fade(false); setPhase('ride'); }
         } else if (U.phase === 'ride') {
             if (!Car.data || !Car.data.isUber) { if (SelfDrive.opts && SelfDrive.opts.ride) SelfDrive.cancel(true); Car.handsOff = false; status(''); setPhase('idle'); return; }   // (another car was picked in the garage: the ride is over)
-            status(U.kind.name + ' to ' + U.city.name + ' · ' + (Car.body.position.distanceTo(dropPoint(U.city)) / 1000).toFixed(1) + ' km to go');
+            status(U.kind.name + ' to ' + U.place + ' · ' + (Car.body.position.distanceTo(U.goal) / 1000).toFixed(1) + ' km to go');
             if (Car.mph > 20) U.tries = 0;
-            if (U.done) { say('You have arrived in ' + U.city.name + '.', 3000); setPhase('out'); return; }
+            if (U.done) { say('You have arrived: ' + U.place + '.', 3000); setPhase('out'); return; }
             chatter();
             if (U.skip) {                                                    // (mid-shortcut: the screen is dark)
                 if (U.t - U.skip > 0.45) { U.skip = 0; shortcut(); fade(false); }
                 return;
             }
-            if (U.hop) { go(); return; }                                     // on the frontage road: now for the city itself
+            if (U.hop) { U.via = U.fromAir ? wayOut() : null; U.fromAir = false; go(); return; }                                     // on the frontage road: now for the city itself
             // Lost (three minutes without getting 900 m from where it was: going round in circles;
             // or five minutes without getting any nearer), or stuck three times: take the
             // shortcut, once. Stuck again after that and the driver lets you out, for nothing.
             // (Getting nearer alone is no test: the way to a bridge or a U-turn loop leads away first.)
-            const spot = Car.body.position, left = spot.distanceTo(U.via || dropPoint(U.city));
+            const spot = Car.body.position, left = spot.distanceTo(U.via || U.goal);
             if (left < U.best - 150) { U.best = left; U.since = U.t; }
             if (!U.anchor || spot.distanceTo(U.anchor) > 900) { U.anchor = new THREE.Vector3(spot.x, spot.y, spot.z); U.anchored = U.t; }
             const lost = U.t - U.anchored > 180 || U.t - U.since > 300;
@@ -492,7 +504,7 @@ window.Uber = (function () {
             if (U.fading && U.t - U.fading > 0.45) {
                 U.fading = 0;
                 alight(); fade(false); status('');
-                if (!U.early) say('Here you are: ' + U.city.name + '. Your car is ready.', 3500);
+                if (!U.early) say('Here you are: ' + U.place + '. Your car is ready.', 3500);
                 setPhase('leaving');
             }
         } else if (U.phase === 'leaving') {
