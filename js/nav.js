@@ -79,14 +79,22 @@ window.Nav = (function () {
             if (a && b) add(a, b, a.s + b.s, { kind: 'join', fw, t: -1, onto: other });
         });
         // a town on a freeway that leaves another one by an interchange (San Ramon on I-680,
-        // off I-580, off Highway 256): from the place that interchange is on the freeway all the
+        // off I-80, off Highway 256): from the place that interchange is on the freeway all the
         // others hang on (`root`), to the cities either way along it and along the freeway that
         // starts back to back with it
         World.freeways.forEach(fw => {
             const on = World.cities.filter(c => c.fw === fw && !c.parentCity).sort((a, b) => a.s - b.s);
             if (!fw.branch || !on.length) return;
             let root = fw, rootS = 0, far = on[0].s, first = fw;
-            while (root.branch) { first = root; far += rootS; rootS = root.branch.s; root = root.branch.from; }
+            while (root.branch) {
+                first = root; far += rootS; rootS = root.branch.s; root = root.branch.from;
+                // (the towns on a road passed on the way up: San Ramon on I-680 to Vallejo and the rest of I-80)
+                if (root.branch) {
+                    const r = root, rs = rootS, f1 = first, base = far;
+                    World.cities.forEach(c => { if (!c.parentCity && c.fw === r) both(on[0], c, base + Math.abs(c.s - rs), { kind: 'branch', root: r, rootS: rs, first: f1 }); });
+                    links.push({ town: on[0], root: r, rootS: rs, first: f1, base });
+                }
+            }
             World.cities.forEach(c => {
                 if (c.parentCity) return;
                 const d = c.fw === root ? Math.abs(c.s - rootS) : root.joinStart && c.fw === root.joinStart ? rootS + c.s : -1;
@@ -107,7 +115,7 @@ window.Nav = (function () {
             if (b2) links.push({ town: last, root: b2.from, rootS: b2.s, first: on2, base: (fw.length - last.s) + on2.length });
         });
     }
-    // a freeway and the ones it is reached by, nearest first: I-680, I-580, Highway 256
+    // a freeway and the ones it is reached by, nearest first: I-680, I-80, Highway 256
     const chain = (fw) => { const out = []; for (let f = fw; f; f = f.branch && f.branch.from) out.push(f); return out; };
     // the shortest way from wherever `start` says ({ city id: metres to it }) to a city:
     // [{ city, via: the edge that leads to it }]
@@ -230,7 +238,7 @@ window.Nav = (function () {
         const deck = World.freewayAt(pin.p), onDeck = deck.n.dist < deck.fw.halfW + 3;
         const inCity = onDeck ? null : cityAt(pin.p, 150, 30);
         const spot = inCity ? null : deck;                                    // an address out on a freeway
-        // (an address on a freeway with no city of its own, I-580: the way there is the way to the
+        // (an address on a freeway with no city of its own, I-80: the way there is the way to the
         // nearest city on the road it leaves, Highway 256, and then its exit)
         const onFw = (f) => World.cities.filter(c => c.fw === f && !c.parentCity);
         let home = spot && spot.fw, homeS = spot && spot.n.s;
@@ -291,10 +299,14 @@ window.Nav = (function () {
                 return left > 0 ? { pts: along(fw, s, spot.n.s, t), text: 'Your spot is ' + far(left) + ' ahead on ' + fw.name }
                     : { pts: along(fw, s, s + t * 500, t), text: 'Turn round: your spot is ' + far(-left) + ' behind you.' };
             }
-            // the address is on, or by, a freeway that leaves this one at an interchange: I-580 off Highway 256, I-680 off I-580
+            // the address is on, or by, a freeway that leaves this one at an interchange: I-80 off Highway 256, I-680 off I-80
             const off = goal.find(f => f.branch && f.branch.from === fw);
             if (off && off.branch.exit[t] === undefined) return { pts: along(fw, s, s + t * 500, t), text: 'Turn round: the ' + off.name + ' exit is on the other side of ' + fw.name + '. Take the next exit and come back.' };
             if (off) return leg(off.branch.exit[t], off.name + ' ' + off.branch.label, off === goal[0] ? '' : ', then ' + goal[goal.indexOf(off) - 1].name, rampAt(fw, off.branch.exit[t], t, World.forks || []));
+            // (a town further up the road this one left, past the interchange: from I-680 to Vallejo
+            // and on toward Truckee it is the exit 320 m before I-680's start, I-80 East)
+            if (t === -1 && fw.branch && fw.branch.up && dest && !spot && dest.fw === fw.branch.from && dest.s > fw.branch.s)
+                return leg(320, fw.branch.from.name + ' ' + fw.branch.up, ' to ' + dest.name, rampAt(fw, 320, t, World.forks || []));
             // Two freeways that meet end to end, each reached by an interchange at its start
             // (I-680 and Highway 236, with San Ramon between): a road with two ways out. For an
             // address on neither, the end to make for is the one the shortest way from here
@@ -321,12 +333,12 @@ window.Nav = (function () {
             }
             // On such a freeway itself, with the address somewhere else: it only goes back to the
             // road it left, by the exit 320 m before its start for the way that road's s grows
-            // (I-580 to Highway 256 North, the bridge and Napa) or straight on at its start for the
+            // (I-80 to Highway 256 North, the bridge and Napa) or straight on at its start for the
             // other (256 South, Oakland). Which, is the first city on the shortest way; I-680 has
-            // nothing up I-580 to go to but an address on its last kilometre.
+            // nothing up I-80 to go to but an address on its last kilometre.
             if (fw.branch && !fw.joinEnd && goal.indexOf(fw) === -1) {
                 const b = fw.branch, to = b.from;
-                if (t === 1) return { pts: along(fw, s, fw.length, t), text: 'Turn round where ' + fw.name + ' stops: ' + to.name + ' is behind you.' };
+                if (t === 1) return { pts: along(fw, s, fw.length, t), text: (onFw(fw).length ? 'Turn round at the next exit: ' : 'Turn round where ' + fw.name + ' stops: ') + to.name + ' is behind you.' };
                 const from = {};
                 World.cities.forEach(c => { if (c.parentCity) return; if (c.fw === to) from[c.id] = Math.abs(c.s - b.s); else if (to.joinStart && c.fw === to.joinStart) from[c.id] = b.s + c.s; });
                 const path = way(from, dest), first = path && path[0].city;
@@ -364,7 +376,7 @@ window.Nav = (function () {
                 return leg(sLeave, b.name, ' to ' + (west ? b.other.fw.name : b.owner.fw.name), rampAt(fw, sLeave, t, [b.owner]));
             }
             if (next.via.kind === 'merge') return { pts: along(fw, s, fw.length, t), text: 'Stay on ' + fw.name + ': it joins ' + next.city.fw.name + ' before ' + next.city.name };
-            // (a town up a freeway that leaves the one this runs into: San Ramon from I-880, by Highway 256 and I-580)
+            // (a town up a freeway that leaves the one this runs into: San Ramon from I-880, by Highway 256 and I-80)
             if (next.via.kind === 'branch' && next.via.root === fw) {
                 const f1 = next.via.first, sx = f1.branch.exit[t];
                 if (sx === undefined) return { pts: along(fw, s, s + t * 500, t), text: 'Turn round: the ' + f1.name + ' exit is on the other side of ' + fw.name + '. Take the next exit and come back.' };

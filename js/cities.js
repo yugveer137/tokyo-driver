@@ -425,6 +425,73 @@ window.CITIES = (function () {
             palette: [0xf3e7d0, 0xe6d6b8, 0xd9c7a6, 0xc7d1d8, 0xf6f1e6],
             landmarks: [], exitNumber: 18, parks: [[2, 2]]
         },
+        // --- I-80 (fw: 5) runs east and then north to Truckee (the owner asked, Dec 31 2026: the
+        // real freeway to Truckee and its real cities): in the order you pass them, as on the real
+        // road. Sacramento is a city, the rest are towns. world.js gives each its place. ---
+        {
+            id: 'vallejo', name: 'Vallejo', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            streets: { ns: ['Sonoma Blvd', 'Tuolumne St', 'Broadway', 'Amador St', 'Sacramento St'], ew: ['Georgia St', 'Tennessee St', 'Redwood St', 'Springs Rd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 30
+        },
+        {
+            id: 'fairfield', name: 'Fairfield', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            streets: { ns: ['Pennsylvania Ave', 'Jefferson St', 'Union Ave', 'Washington St', 'Beck Ave'], ew: ['Texas St', 'Travis Blvd', 'Air Base Pkwy', 'Kentucky St'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 44
+        },
+        {
+            id: 'vacaville', name: 'Vacaville', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            streets: { ns: ['Merchant St', 'Davis St', 'Depot St', 'Peabody Rd', 'Nut Tree Rd'], ew: ['Monte Vista Ave', 'Alamo Dr', 'Elmira Rd', 'Marshall Rd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 55
+        },
+        {
+            id: 'davis', name: 'Davis', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            streets: { ns: ['Anderson Rd', 'B St', 'F St', 'Pole Line Rd', 'Mace Blvd'], ew: ['Russell Blvd', 'Covell Blvd', '5th St', 'Cowell Blvd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 72
+        },
+        {
+            id: 'sacramento', name: 'Sacramento', sub: 'Downtown', rows: 6, cols: 7, block: 56, street: 18, fw: 5, side: 1, suburb: 2,
+            streets: { ns: ['3rd St', '5th St', '7th St', '9th St', '10th St', '12th St', '15th St', '16th St'],
+                       ew: ['I St', 'J St', 'K St', 'L St', 'Capitol Mall', 'N St', 'P St'] },
+            skyline: () => [8, 22],
+            palette: [0xf3e7d0, 0xe6d6b8, 0xd9c7a6, 0xc7d1d8, 0xf6f1e6],
+            landmarks: [], exitNumber: 86, parks: [[2, 3]]
+        },
+        {
+            id: 'roseville', name: 'Roseville', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            streets: { ns: ['Sunrise Ave', 'Harding Blvd', 'Riverside Ave', 'Vernon St', 'Foothills Blvd'], ew: ['Douglas Blvd', 'Atlantic St', 'Cirby Way', 'Eureka Rd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 103
+        },
+        {
+            id: 'auburn', name: 'Auburn', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            streets: { ns: ['High St', 'Lincoln Way', 'Nevada St', 'Auburn Folsom Rd', 'Bell Rd'], ew: ['Elm Ave', 'Maple St', 'Sacramento St', 'Foresthill Rd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 119
+        },
+        {
+            id: 'colfax', name: 'Colfax', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            streets: { ns: ['Main St', 'Auburn St', 'Church St', 'Rising Sun Rd', 'Canyon Way'], ew: ['Grass Valley St', 'Depot St', 'Oak St', 'Placer Hills Rd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 135
+        },
+        {
+            id: 'truckee', name: 'Truckee', sub: 'Downtown', town: true, rows: 5, cols: 2, suburb: 3, block: 44, street: 14, fw: 5,
+            streets: { ns: ['Donner Pass Rd', 'Bridge St', 'Spring St', 'Jibboom St', 'Glenshire Dr'], ew: ['Commercial Row', 'West River St', 'Brockway Rd', 'Northwoods Blvd'] },
+            skyline: () => [5, 10],
+            palette: [0xf1e8d6, 0xe3d6c0, 0xd6c9b2, 0xc6d0da, 0xf5f1e8],
+            landmarks: [], exitNumber: 185
+        },
         // --- I-680 (fw: 6) has one town, San Ramon (the owner asked, Dec 2026: "an exit called
         // Farm Hill Road. You take that exit, and you go a little bit on Farm Hill Road, and then
         // you reach San Ramon"). `exitName` is what its exit boards say over the town's name, and

@@ -315,10 +315,10 @@ window.World = (function () {
             Terrain.shapers.push(forkPad);
             // ---- I-680 (the owner asked, Dec 2026: "after 580, there'll be an exit that will say
             // 680. After a little bit on 680, there'll be an exit called Farm Hill Road... and then
-            // you reach San Ramon"). 1600 m along I-580 the same interchange again: I-680 leaves to
+            // you reach San Ramon"). 1600 m along I-80 the same interchange again: I-680 leaves to
             // the south and runs 3.3 km, with the town of San Ramon 1700 m down it. The town's exit
             // and its frontage road are both called Farm Hill Road (cities.js). Past the 680 exit
-            // I-580 still carries on a kilometre and stops, and so does 680 past San Ramon. ----
+            // I-80 still carries on a kilometre and stops, and so does 680 past San Ramon. ----
             const sFork2 = 1600, x680 = xF - sFork2, z680 = zF + 200, LEN680 = 3300;
             // (a block of level land, back to the land's own shape 200 m beyond its edges)
             const flatPad = (xa, xb, za, zb) => {
@@ -328,7 +328,6 @@ window.World = (function () {
                 Terrain.shapers.push(pad);
             };
             flatPad(x680 - 800, x680 + 800, zF - 150, zF + 600);                // under the 680 interchange
-            levelPad(xF - FORK_LEN, zF);                                        // where 580 stops, flat on the ground
             // (the four gaps an interchange like this leaves in the walls of the road it is on: the same as a bridge leaves in I-880's)
             const forkGaps = (at) => ({ gapsLeft: [[at + 220, at + 550], [at - 550, at - 220]], gapsRight: [[at - 10, at + 320], [at - 380, at - 50]] });
             const fw256 = defineFreeway('Highway 256', p, napa, () => flat - 3000, Object.assign({ groundEnds: true, highStart: true, flushEnd: true, lift }, forkGaps(sFork)));
@@ -336,10 +335,28 @@ window.World = (function () {
             // (a freeway that starts up at an interchange and stops on the ground: no walls on its last
             // 60 m, the middle one neither, so there is room to turn round where it stops)
             const stub = { groundEnds: true, highStart: true, flushEnd: true, openStart: 40, openEnd: 60 };
-            const p580 = []; for (let x = xF; x > xF - FORK_LEN + 100; x -= 400) p580.push([x, 0, zF]);
-            p580.push([xF - FORK_LEN, 0, zF]);
+            // ---- I-80 to Truckee (the owner asked, Dec 31 2026: the real freeway to Truckee with the
+            // real cities on it; he chose to rename this road, which was a 2.6 km stub called I-580).
+            // It runs 12.4 km east past the 680 exit with Vallejo, Fairfield, Vacaville and Davis,
+            // turns north in one 1200 m bend, and runs 15.6 km north with Sacramento (a city),
+            // Roseville, Auburn, Colfax and Truckee, where it stops on the ground. The land rises
+            // 90 m toward Truckee (`sierra`), as the real road climbs to Donner Pass. ----
+            const EAST = 12400, R80 = 1200, NORTH = 15615;
+            const xB = xF - EAST, xN = xB - R80, zN = zF - R80, zEnd80 = zN - NORTH;
+            const sierra = (x, z, h) => {
+                const k = Math.max(0, Math.min(1, (-9500 - z) / 10000)) * Math.max(0, Math.min(1, (3500 - Math.abs(x - xN)) / 1500));
+                return h + 90 * k * k * (3 - 2 * k);
+            };
+            sierra.reach = { x: xN, z: -16000, r: 7600 };
+            Terrain.shapers.push(sierra);
+            levelPad(xN, zEnd80);                                               // where it stops, flat on the ground
+            const p580 = []; for (let x = xF; x > xB + 100; x -= 400) p580.push([x, 0, zF]);
+            for (let k = 0; k <= 6; k++) { const h = k * Math.PI / 12; p580.push([xB - R80 * Math.sin(h), 0, zN + R80 * Math.cos(h)]); }
+            for (let z = zN - 400; z > zEnd80 + 100; z -= 400) p580.push([xN, 0, z]);
+            p580.push([xN, 0, zEnd80]);
             const g2 = forkGaps(sFork2);
-            const fw580 = defineFreeway('I-580', p580, [], () => 0, Object.assign({}, stub, { gapsRight: [[160, 370]].concat(g2.gapsRight), gapsLeft: [[160, 370]].concat(g2.gapsLeft) }));
+            const on80 = CITIES.filter(c => c.fw === 5), at80 = [4000, 6400, 8800, 10900, 16200, 20300, 22700, 25100, 28300];
+            const fw580 = defineFreeway('I-80', p580, on80, k => at80[k], Object.assign({}, stub, { gapsRight: [[160, 370]].concat(g2.gapsRight), gapsLeft: [[160, 370]].concat(g2.gapsLeft) }));
             fw580.noRail = true;
             const p680 = []; for (let z = z680; z < z680 + LEN680 - 100; z += 400) p680.push([x680, 0, z]);
             p680.push([x680, 0, z680 + LEN680]);
@@ -393,8 +410,8 @@ window.World = (function () {
             fw680.branch = { from: fw580, s: sFork2, exit: { 1: sFork2 + 100, '-1': sFork2 + 440 }, label: 'South', stay: 'West', up: 'East' };
             // (the interchanges themselves: `a`..`b` is the line each is streamed by, see updateFork)
             W.forks = [
-                { fw: fw256, to: fw580, s: sFork, tab: 'EXIT 580', upTo: napa[0] ? napa[0].name : 'North', stayTo: 'Oakland', a: { x: -BAY_W, z: zF }, b: { x: xF - sFork2, z: zF }, roads: [], signs: [] },
-                { fw: fw580, to: fw680, s: sFork2, tab: 'EXIT 680', upTo: 'No outlet', stayTo: fw256.name, a: { x: xF - sFork2 + 600, z: zF }, b: { x: xF - FORK_LEN, z: zF }, c: { x: x680, z: z680 + 900 }, roads: [], signs: [] },
+                { fw: fw256, to: fw580, s: sFork, tab: 'EXIT 80', upTo: napa[0] ? napa[0].name : 'North', stayTo: 'Oakland', a: { x: -BAY_W, z: zF }, b: { x: xF - sFork2, z: zF }, roads: [], signs: [] },
+                { fw: fw580, to: fw680, s: sFork2, tab: 'EXIT 680', upTo: 'Sacramento', stayTo: fw256.name, a: { x: xF - sFork2 + 600, z: zF }, b: { x: xF - FORK_LEN, z: zF }, c: { x: x680, z: z680 + 900 }, roads: [], signs: [] },
                 { fw: fw1, to: fw236, s: S236, tab: 'EXIT 236', flip: true, stayTo: (byId('fremont') || { name: 'South' }).name, a: { x: -BAY_W, z: zJ }, b: { x: -BAY_W - 900, z: zJ }, roads: [], signs: [] }
             ];
             // (it and I-880 start at the same spot, back to back and at the same height: traffic and
@@ -543,8 +560,8 @@ window.World = (function () {
         });
     }
 
-    // An interchange where one freeway leaves another (W.forks, see W.build: I-580 off Highway
-    // 256, I-680 off I-580): six ramps and their boards, built when the player is within 1800 m
+    // An interchange where one freeway leaves another (W.forks, see W.build: I-80 off Highway
+    // 256, I-680 off I-80): six ramps and their boards, built when the player is within 1800 m
     // of it and dropped past 2600. It is the I-880 end of a bay bridge (bridgeSteps) turned half round, so every
     // distance along the freeway is the same. The points are given by the freeway's own frame
     // at the junction: `out` metres toward the side the new freeway leaves by (its left), and

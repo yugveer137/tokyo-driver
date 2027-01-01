@@ -37,14 +37,23 @@ window.SelfDrive = (function () {
     };
     S.clearPin = function () { S.pin = null; };
     let hits = [];                                                     // city boxes on the overview, for clicks
-    const MAP = { z0: -7100, z1: 29100,                                // (z -7100: Highway 256 runs north to Napa and round the top of the bay, whose water ends at -6600)
- x0: -5500, x1: 5100, top: 22, bottom: 36 };   // the world rectangle shown, and the canvas margins
-    const mapX = (z) => PAD + (z - MAP.z0) / (MAP.z1 - MAP.z0) * (W - 2 * PAD);
-    const mapY = (x) => MAP.top + (MAP.x1 - x) / (MAP.x1 - MAP.x0) * (H - MAP.top - MAP.bottom);
+    const MAP = { z0: -21600, z1: 29100,                               // (z -21600 and x -17200: I-80 runs east to Davis and then north to Truckee)
+ x0: -17200, x1: 5100, top: 22, bottom: 36,     // the world rectangle shown, and the canvas margins
+ zm: -7100, zShare: 0.17, xm: -5500, xShare: 0.8 };
+    // The plan is drawn at two scales: the Bay Area itself (z from zm, x down to xm) keeps most of
+    // the canvas, as it had before I-80 was built, and the long road to Truckee beyond those two
+    // lines is squeezed into the strip that is left (with one scale the bay's names ran together).
+    const fz = (z) => z < MAP.zm ? MAP.zShare * (z - MAP.z0) / (MAP.zm - MAP.z0) : MAP.zShare + (1 - MAP.zShare) * (z - MAP.zm) / (MAP.z1 - MAP.zm);
+    const fx = (x) => x > MAP.xm ? MAP.xShare * (MAP.x1 - x) / (MAP.x1 - MAP.xm) : MAP.xShare + (1 - MAP.xShare) * (MAP.xm - x) / (MAP.xm - MAP.x0);
+    const mapX = (z) => PAD + fz(z) * (W - 2 * PAD);
+    const mapY = (x) => MAP.top + fx(x) * (H - MAP.top - MAP.bottom);
+    // (and back, from a spot on the canvas to the world)
+    const worldZ = (mx) => { const f = (mx - PAD) / (W - 2 * PAD); return f < MAP.zShare ? MAP.z0 + f / MAP.zShare * (MAP.zm - MAP.z0) : MAP.zm + (f - MAP.zShare) / (1 - MAP.zShare) * (MAP.z1 - MAP.zm); };
+    const worldX = (my) => { const f = (my - MAP.top) / (H - MAP.top - MAP.bottom); return f < MAP.xShare ? MAP.x1 - f / MAP.xShare * (MAP.x1 - MAP.xm) : MAP.xm - (f - MAP.xShare) / (1 - MAP.xShare) * (MAP.xm - MAP.x0); };
     const toMap = (p) => ({ x: mapX(p.z), y: mapY(p.x) });
     // a click on open ground means the nearest spot on a freeway (cities are caught before this)
     function fromMap(mx, my) {
-        const p = new THREE.Vector3(MAP.x1 - (my - MAP.top) / (H - MAP.top - MAP.bottom) * (MAP.x1 - MAP.x0), 8, MAP.z0 + (mx - PAD) / (W - 2 * PAD) * (MAP.z1 - MAP.z0));
+        const p = new THREE.Vector3(worldX(my), 8, worldZ(mx));
         let best = null;
         World.freeways.forEach(fw => { const n = Road.nearest(fw, p); if (!best || n.dist < best.n.dist) best = { fw, n }; });
         return Road.at(best.fw, best.n.s, 0).p;
@@ -113,7 +122,7 @@ window.SelfDrive = (function () {
             const end = fw.frames[fw.frames.length - 1].p; pts.push([end.x, end.z]);
             line(pts, '#cfd3d8', 4);
             ctx.fillStyle = '#9ab'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'left';
-            // (a freeway that branches off another, I-580, is named at its far end: its start lies on the other road's line)
+            // (a freeway that branches off another, I-80, is named at its far end: its start lies on the other road's line)
             // (and two that meet end to end, I-680 and Highway 236, each half way along)
             const mid = fw.frames[Math.floor(fw.frames.length / 2)].p;
             if (fw.joinEnd) ctx.fillText(fw.name, mapX(mid.z) - 30, mapY(mid.x) - 6);
@@ -123,7 +132,7 @@ window.SelfDrive = (function () {
         // cities: box + name (click one for its street map)
         World.cities.forEach(c => {
             const m = toMap(new THREE.Vector3(c.center.x, 0, c.center.z));
-            const w = Math.max(14, c.D / (MAP.z1 - MAP.z0) * (W - 2 * PAD)), h = Math.max(10, c.W / (MAP.x1 - MAP.x0) * (H - MAP.top - MAP.bottom));
+            const w = Math.max(14, mapX(c.center.z + c.D / 2) - mapX(c.center.z - c.D / 2)), h = Math.max(10, mapY(c.center.x - c.W / 2) - mapY(c.center.x + c.W / 2));
             ctx.fillStyle = c.loaded ? 'rgba(124,247,168,0.35)' : 'rgba(120,140,170,0.45)';
             ctx.fillRect(m.x - w / 2, m.y - h / 2, w, h);
             ctx.strokeStyle = '#7cf7a8'; ctx.lineWidth = 1; ctx.strokeRect(m.x - w / 2, m.y - h / 2, w, h);
@@ -344,7 +353,7 @@ window.SelfDrive = (function () {
         return fwd.dot(n.frame.tan) >= 0 || !road.typeDef.twoWay ? 1 : -1;
     }
     // the city the destination is in (or nearest to, within its plateau)
-    // I-580, I-680 and Highway 236 hang off other freeways (`branch`), and I-680 with its town,
+    // I-80, I-680 and Highway 236 hang off other freeways (`branch`), and I-680 with its town,
     // San Ramon, runs on into Highway 236 (`joinEnd`): together a road from the top of the bay
     // (Highway 256) round to I-880 south of Hayward, with nothing else on the way. By straight
     // lines, which is how everything here judges a road, the way out of it is often the wrong
@@ -390,10 +399,10 @@ window.SelfDrive = (function () {
         if (dir !== want.dir) return ahead.find(u => want.dir === -1 ? u.s > want.s + 50 : u.s < want.s - 50) || null;   // (a city's own loop at s+1300 leads back to its exit at s+1200)
         return ahead[0] || null;
     }
-    // A freeway that hangs off another one (`branch`: I-580, I-680, Highway 236) leads somewhere
+    // A freeway that hangs off another one (`branch`: I-80, I-680, Highway 236) leads somewhere
     // only when the address is on it, in its town, on a freeway that hangs off it in turn, or on
     // the one that runs on from its end. Judged by straight lines I-680, which runs south toward Oakland and stops, was
-    // the best way from I-580 to Oakland, and the car turned off for it.
+    // the best way from I-80 to Oakland, and the car turned off for it.
     const NOWHERE = new THREE.Vector3(1e7, 0, 1e7);
     let realm = { p: null };
     function inRealm(fw) {
@@ -577,7 +586,7 @@ window.SelfDrive = (function () {
         });
         if (!opts.length) return null;
         // (landing on the start of a freeway: a ramp that begins on its other carriageway is across
-        // the median wall and no way on. The exit onto I-580 ends 19 m from where the on-ramp
+        // the median wall and no way on. The exit onto I-80 ends 19 m from where the on-ramp
         // back to Highway 256 begins, and the car drove at the wall between them)
         const deck = opts.find(c => c.road.type === 'freeway');
         const side = (p) => { const f = Road.nearest(deck.road, p).frame; return (p.x - f.p.x) * f.right.x + (p.z - f.p.z) * f.right.z; };
@@ -732,7 +741,7 @@ window.SelfDrive = (function () {
             if (link) { S.laneIndex = S.road.typeDef.lanes - 1; if (S.exitDist < 40) { S.road = link.to; S.dir = 1; S.laneIndex = 0; n = Road.nearest(S.road, pos); } }
             // (a freeway that starts at an interchange, driven back to its start: every lane runs
             // onto the one ramp that begins at its outer lane, so that is an exit to be in lane for.
-            // Arriving in the middle lane the car bumped the ramp's edge and stuck: I-580, Dec 2026)
+            // Arriving in the middle lane the car bumped the ramp's edge and stuck: I-80, Dec 2026)
             else if (S.road.branch && S.dir === -1) { S.exitDist = n.s; if (n.s < 800) S.laneIndex = S.road.typeDef.lanes - 1; }
         } else S.exitDist = Infinity;
         const toEnd = S.dir === 1 ? S.road.length - n.s : n.s;
@@ -741,7 +750,7 @@ window.SelfDrive = (function () {
         if (toEnd < 10 && (!onFreeway || S.road.isBridge || (S.road.spec.flushEnd && S.dir === 1) || ((S.road.joinStart || S.road.branch) && S.dir === -1) || (S.road.joinEnd && S.dir === 1))) {   // (joinEnd: another freeway ends head on with this one, I-680 and Highway 236) (joinStart: another freeway starts back to back with this one, I-880 and Highway 256)
             const nx = chooseNext();
             if (nx) { S.road = nx.road; S.dir = nx.dir; S.laneIndex = openLane(S.road, S.dir, nearestLane(S.road, S.dir, pos)); }   // (keep the lane we arrive in: a ramp joins a bridge's outer lane)
-            // where I-580 just stops there is no next road: round on the level ground past its end
+            // where I-80 just stops there is no next road: round on the level ground past its end
             // (no walls there) and back up the other side. It used to drive off the end and go
             // round in circles on the grass.
             // (only once the car is 10 m past the end: turning a moment sooner it drove into the
@@ -769,7 +778,7 @@ window.SelfDrive = (function () {
             if (pos.distanceTo(S.dest) > 800) Road.all.forEach(o => {
                 if (o.type !== 'ramp' || o.isExit || o === S.road || !Object.keys(o.chunks).length) return;
                 const f0 = Road.at(o, 0, 0), at = Road.nearest(S.road, f0.p);
-                // (a ramp that starts under or over this road does not leave it: the exit onto I-580
+                // (a ramp that starts under or over this road does not leave it: the exit onto I-80
                 // crosses 7 m above where the ground ramp to 580 begins, and the car took that for an
                 // on-ramp it had driven past and turned round on the exit)
                 if (at.dist >= 12 || Math.abs(f0.p.y - at.frame.p.y) > 3) return;
@@ -847,11 +856,11 @@ window.SelfDrive = (function () {
         // across the road it is aiming now, on its way to the lane's own offset. Aimed straight
         // at a lane two over (the exit lane, 900 m before an exit) at 200 mph it went onto full
         // lock, braked for being "well off its lane", slid and hit the freeway's wall at 134 mph
-        // (before the I-580 exit, Dec 2026). On a new road it starts from where the car is.
+        // (before the I-80 exit, Dec 2026). On a new road it starts from where the car is.
         let off = lane.offset;
         if (onFreeway) {
             const fr = n.frame, lat = (pos.x - fr.p.x) * fr.right.x + (pos.z - fr.p.z) * fr.right.z;
-            if (S.offTurn && Math.abs(S.off - lat) < 2.5 && alignedWith(n) > 0.9) S.offTurn = false;   // (the turn round at I-580's end is done: in the lane and facing along it)
+            if (S.offTurn && Math.abs(S.off - lat) < 2.5 && alignedWith(n) > 0.9) S.offTurn = false;   // (the turn round at I-80's end is done: in the lane and facing along it)
             if (S.offRoad !== S.road || S.offDir !== S.dir || (Math.abs(S.off - lat) > 5 && !S.offTurn)) { S.off = lat; S.offRoad = S.road; S.offDir = S.dir; S.offTurn = false; }   // (or put somewhere else: a new trip, a knock)
             const across = S.opts && S.opts.drift ? 4.5 : 3;                   // (drift mode swings across faster)
             S.off += Math.max(-across * dt, Math.min(across * dt, lane.offset - S.off));
@@ -909,7 +918,7 @@ window.SelfDrive = (function () {
         if (toEnd < 30 && !onFreeway && !S.road.isOnramp) target = Math.min(target, tow ? 40 : 16);   // (an on-ramp's end is a merge: keep rolling)
         if (S.road.isOnramp && n.s < 80 && !tow) target = Math.min(target, 20);                      // turning off a street onto the ramp: take it slowly or we swing wide
         if (wrongWay) target = Math.min(target, 6);                                                   // turning round: at a crawl
-        if (S.offTurn && !tow) target = Math.min(target, 18);                                         // ...and round the end of I-580, until back in a lane (the turn is 36 m across)
+        if (S.offTurn && !tow) target = Math.min(target, 18);                                         // ...and round the end of I-80, until back in a lane (the turn is 36 m across)
         if (S.flipSoon && !onFreeway && !tow) target = Math.min(target, 10);                          // ...and slow before a turn round we can see coming
         if (!onFreeway && !tow && !wrongWay && alignedWith(n) < 0.9) target = Math.min(target, 12);   // not lined up with the road yet (out of a turn): ease back onto it
         if (pos.distanceTo(S.dest) < 60) target = Math.min(target, tow ? 25 : 12);
